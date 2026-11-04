@@ -15,6 +15,9 @@ NARRATION_USD_PER_MILLION_CHARACTERS = Decimal("30")
 
 IMAGE_OPTION = "core"
 IMAGE_MODEL_ID = "stability.stable-image-core-v1:1"
+NARRATION_VOICE = "Andres"
+NARRATION_ENGINE = "generative"
+NARRATION_LANGUAGE = "es-MX"
 SPEND_LIMIT_USD = Decimal("50")
 
 # The agreed limit is about 50 pages, so a slightly longer document still passes.

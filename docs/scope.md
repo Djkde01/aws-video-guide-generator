@@ -58,7 +58,7 @@ Everything runs in `us-west-2`, the region verified for these models.
 | Script writing | Claude Sonnet 5.5 on Amazon Bedrock, with structured output |
 | Illustrations | Stable Image Core on Amazon Bedrock, chosen by the owner from samples. |
 | Concept maps | Graphviz |
-| Narration | Amazon Polly generative, es-MX. The voice (Mía or Andrés) is chosen by ear. |
+| Narration | Amazon Polly generative, es-MX, with the voice Andrés, chosen by the owner by ear. |
 | Rendering | ffmpeg on a container-image Lambda |
 | Orchestration | AWS Step Functions Standard, with an inline Map and limited concurrency |
 | Storage | Private S3 bucket, with signed URLs |
@@ -120,5 +120,5 @@ None of these has been measured on AWS yet.
 | Stable Image Core keeps a consistent style | Partly: the palette holds, and some images come out more realistic | Tune the fixed style text while building illustrations |
 | Image resolution on Bedrock reaches 1080p | Yes: Core returned 2016x1152 for 16:9, which is 7:4, so rendering crops it | Spike on 2026-11-04 |
 | Graphviz and ffmpeg package and run well on Lambda | Tested locally only | Spike in M1 |
-| Spanish quality of Polly is good enough | Unknown | Listening test in M1 |
+| Spanish quality of Polly is good enough | Yes: the owner chose Andrés by ear on 2026-11-04 | Listening test in M1 |
 | AWS credits cover Marketplace-billed models | Bedrock is listed in the credit terms; Marketplace is not confirmed | First invoice lines in the Billing console |
