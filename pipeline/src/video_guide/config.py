@@ -13,6 +13,8 @@ SCRIPT_OUTPUT_USD_PER_MILLION_TOKENS = Decimal("11")
 IMAGE_USD = {"core": Decimal("0.04"), "style_guide": Decimal("0.07")}
 NARRATION_USD_PER_MILLION_CHARACTERS = Decimal("30")
 
+IMAGE_OPTION = "core"
+IMAGE_MODEL_ID = "stability.stable-image-core-v1:1"
 SPEND_LIMIT_USD = Decimal("50")
 
 # The agreed limit is about 50 pages, so a slightly longer document still passes.

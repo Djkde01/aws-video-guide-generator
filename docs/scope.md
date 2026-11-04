@@ -56,7 +56,7 @@ Everything runs in `us-west-2`, the region verified for these models.
 |------|-----------------|
 | Text extraction | pypdf |
 | Script writing | Claude Sonnet 5.5 on Amazon Bedrock, with structured output |
-| Illustrations | Stable Image Core on Amazon Bedrock. Style Guide is added only if the spike shows it is needed. |
+| Illustrations | Stable Image Core on Amazon Bedrock, chosen by the owner from samples. |
 | Concept maps | Graphviz |
 | Narration | Amazon Polly generative, es-MX. The voice (Mía or Andrés) is chosen by ear. |
 | Rendering | ffmpeg on a container-image Lambda |
@@ -117,8 +117,8 @@ None of these has been measured on AWS yet.
 | Cost of a 10-minute video | 0.61 to 1.79 USD | Measurement in M4 |
 | Warm generation time for 5 minutes | 3 to 5 minutes | Spike in M1 |
 | Warm generation time for 4 minutes | 2 to 3 minutes, derived from the line above | Rehearsal of the demo configuration |
-| Stable Image Core keeps a consistent style | Unknown | Spike in M1 |
-| Image resolution on Bedrock reaches 1080p | Unknown; 720p may be the honest target | Spike in M1 |
+| Stable Image Core keeps a consistent style | Partly: the palette holds, and some images come out more realistic | Tune the fixed style text while building illustrations |
+| Image resolution on Bedrock reaches 1080p | Yes: Core returned 2016x1152 for 16:9, which is 7:4, so rendering crops it | Spike on 2026-11-04 |
 | Graphviz and ffmpeg package and run well on Lambda | Tested locally only | Spike in M1 |
 | Spanish quality of Polly is good enough | Unknown | Listening test in M1 |
-| AWS credits cover Marketplace-billed models | Unknown | Credit terms in the Billing console, then the first invoice lines |
+| AWS credits cover Marketplace-billed models | Bedrock is listed in the credit terms; Marketplace is not confirmed | First invoice lines in the Billing console |
