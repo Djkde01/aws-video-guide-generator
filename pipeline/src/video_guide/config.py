@@ -2,6 +2,8 @@
 
 from decimal import Decimal
 
+from video_guide.limits import Limits
+
 REGION = "us-west-2"
 SCRIPT_MODEL_ID = "us.anthropic.claude-sonnet-5-5"
 
@@ -17,3 +19,6 @@ SPEND_LIMIT_USD = Decimal("50")
 MAX_DOCUMENT_PAGES = 60
 MAX_TEXT_CHARACTERS = MAX_DOCUMENT_PAGES * 3_000
 MAX_DOCUMENT_BYTES = 25 * 1024 * 1024
+
+DEFAULT_LIMITS = Limits(max_videos=5, min_minutes=3, max_minutes=10)
+DEMO_LIMITS = Limits(max_videos=1, min_minutes=3, max_minutes=4)

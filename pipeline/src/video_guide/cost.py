@@ -28,15 +28,14 @@ class CostLedger:
             )
         return call()
 
+    def tokens_usd(self, input_tokens: int, output_tokens: int) -> Decimal:
+        return (
+            input_tokens * config.SCRIPT_INPUT_USD_PER_MILLION_TOKENS
+            + output_tokens * config.SCRIPT_OUTPUT_USD_PER_MILLION_TOKENS
+        ) / MILLION
+
     def record_tokens(self, video_id: str, input_tokens: int, output_tokens: int) -> Decimal:
-        return self._record(
-            video_id,
-            (
-                input_tokens * config.SCRIPT_INPUT_USD_PER_MILLION_TOKENS
-                + output_tokens * config.SCRIPT_OUTPUT_USD_PER_MILLION_TOKENS
-            )
-            / MILLION,
-        )
+        return self._record(video_id, self.tokens_usd(input_tokens, output_tokens))
 
     def record_images(self, video_id: str, option: str, count: int) -> Decimal:
         return self._record(video_id, count * config.IMAGE_USD[option])

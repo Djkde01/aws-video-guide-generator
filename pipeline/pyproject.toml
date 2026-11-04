@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "Pipeline steps that turn a document into narrated videos"
 requires-python = ">=3.12"
 dependencies = [
+    "jsonschema>=4.26.0",
     "pypdf>=6.21.4",
 ]
 

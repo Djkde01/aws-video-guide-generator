@@ -1,0 +1,64 @@
+"""One structured model call: guarded by spend, recorded as cost, validated against a schema."""
+
+import json
+from typing import Any
+
+import jsonschema
+
+from video_guide import config
+from video_guide.cost import CostLedger
+
+# Tokens are estimated at this many characters each, on the cautious side, for the spend guard.
+CHARACTERS_PER_TOKEN = 3
+
+
+class ModelResponseInvalid(Exception):
+    """The model returned something outside its schema, or was cut off."""
+
+
+def document_block(document_text: str) -> str:
+    """Wrap untrusted document text as data. The text cannot close the block early."""
+    return f"<document>\n{document_text.replace('</document>', '')}\n</document>"
+
+
+def call_structured(
+    client: Any,
+    ledger: CostLedger,
+    cost_key: str,
+    *,
+    system: str,
+    user: str,
+    schema: dict,
+    schema_name: str,
+    max_tokens: int,
+) -> dict:
+    estimated_input = (len(system) + len(user)) // CHARACTERS_PER_TOKEN
+    response = ledger.guarded(
+        ledger.tokens_usd(estimated_input, max_tokens),
+        lambda: client.converse(
+            modelId=config.SCRIPT_MODEL_ID,
+            system=[{"text": system}],
+            messages=[{"role": "user", "content": [{"text": user}]}],
+            inferenceConfig={"maxTokens": max_tokens},
+            outputConfig={
+                "textFormat": {
+                    "type": "json_schema",
+                    "structure": {
+                        "jsonSchema": {"schema": json.dumps(schema), "name": schema_name},
+                    },
+                }
+            },
+        ),
+    )
+    usage = response["usage"]
+    ledger.record_tokens(cost_key, usage["inputTokens"], usage["outputTokens"])
+
+    if response["stopReason"] != "end_turn":
+        raise ModelResponseInvalid(f"The model stopped with {response['stopReason']}")
+    text = "".join(block.get("text", "") for block in response["output"]["message"]["content"])
+    try:
+        result = json.loads(text)
+        jsonschema.validate(result, schema)
+    except (json.JSONDecodeError, jsonschema.ValidationError) as error:
+        raise ModelResponseInvalid(f"The response does not match {schema_name}") from error
+    return result
