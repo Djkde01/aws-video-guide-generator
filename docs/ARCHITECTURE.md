@@ -46,9 +46,7 @@ React with Vite, served from a private S3 bucket behind CloudFront. The API requ
 
 Single-tenant CDK stack in TypeScript, deployed to `us-west-2`. The workflow state and the video metadata store are decided in M2, with no store chosen yet.
 
-## Proposed layout
-
-Proposed, not created:
+## Layout
 
 ```text
 pipeline/           # Python Lambdas, managed with uv
@@ -57,6 +55,7 @@ pipeline/           # Python Lambdas, managed with uv
 infra/              # CDK stack in TypeScript
 web/                # React with Vite
   e2e/              # Playwright tests with video evidence
+scripts/            # Evidence gate and its test
 ```
 
 `pipeline/` is a Python project. `infra/` and `web/` form a pnpm workspace at the repository root.

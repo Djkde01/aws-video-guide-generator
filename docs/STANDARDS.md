@@ -1,6 +1,6 @@
 # Coding standards
 
-These are the conventions to start from, since no code exists yet. When linter configuration lands, the configuration wins over this page and this page gets updated.
+When this page and the linter configuration disagree, the configuration wins and this page gets updated.
 
 ## Language and naming
 

@@ -1,6 +1,6 @@
 # Development commands
 
-Run these from the repository root. **Verified** commands have run here. **Proposed** commands have not, because their packages do not exist yet. The task that creates each package verifies its commands and updates this page.
+Run these from the repository root. **Verified** commands have run here. **Proposed** commands have not.
 
 ## Harness
 
@@ -29,36 +29,43 @@ grep -m1 '^version:' .agents/skills/deepworkplan/SKILL.md .agents/skills/ai-diff
 
 Status: verified on 2026-11-04 with skills CLI through npx. The installed files matched the owner's global copies byte for byte.
 
-## Pipeline (proposed)
+## Pipeline
+
+Verified on 2026-11-04 with one smoke test.
 
 | Task | Command | Kind |
 |------|---------|------|
 | Install | `uv sync --directory pipeline` | full |
 | Test | `uv run --directory pipeline pytest` | full |
-| Test one file | `uv run --directory pipeline pytest tests/test_quotes.py` | scoped |
-| Test by name | `uv run --directory pipeline pytest -k quote` | scoped |
+| Test one file | `uv run --directory pipeline pytest tests/test_smoke.py` | scoped |
+| Test by name | `uv run --directory pipeline pytest -k smoke` | scoped |
 | Lint | `uv run --directory pipeline ruff check .` | full |
-| Lint one file | `uv run --directory pipeline ruff check src/video_guide/quotes.py` | scoped |
+| Lint one file | `uv run --directory pipeline ruff check tests/test_smoke.py` | scoped |
 | Format | `uv run --directory pipeline ruff format .` | full |
 
-## Infrastructure and web (proposed)
+## Infrastructure and web
+
+Verified on 2026-11-04 with one test per package and one end-to-end test.
 
 | Task | Command | Kind |
 |------|---------|------|
 | Install | `pnpm install` | full |
-| Test everything | `pnpm -r test` | full |
-| Test one package | `pnpm --filter web test` | scoped |
-| Test one file | `pnpm --filter web exec vitest run src/Player.test.tsx` | scoped |
+| Install the browser | `pnpm --filter web exec playwright install chromium` | full |
+| Test one package | `pnpm --filter web exec vitest run` | scoped |
+| Test one file | `pnpm --filter web exec vitest run src/App.test.tsx` | scoped |
 | Lint and type-check | `pnpm -r lint && pnpm -r typecheck` | full |
 | Type-check one package | `pnpm --filter infra typecheck` | scoped |
 | Synthesize the stack | `pnpm --filter infra exec cdk synth` | full |
 | Run the web app | `pnpm --filter web dev` | full |
-| End to end | `pnpm --filter web exec playwright test` | full |
-| One end-to-end criterion | `pnpm --filter web exec playwright test -g "AC-3:"` | scoped |
+| End to end | `bash scripts/e2e-gate.sh --all` | full |
+| One end-to-end criterion | `bash scripts/e2e-gate.sh AC-toolchain-runs` | scoped |
+| Test the evidence gate | `bash scripts/test-e2e-gate.sh` | full |
+
+`pnpm -r test` exits 0 even when a package has no test script, so gates call Vitest directly, which fails when it selects no tests. Only `esbuild` may run install scripts, through `allowBuilds` in `pnpm-workspace.yaml`.
 
 ## Commands that change AWS
 
-These require the owner's explicit authorization, and are never validation gates. They are proposed, and `cdk` is not installed globally here.
+These require the owner's explicit authorization, and are never validation gates. They have not run yet.
 
 | Task | Command |
 |------|---------|
@@ -72,5 +79,6 @@ These require the owner's explicit authorization, and are never validation gates
 | Tool | State on the development machine |
 |------|----------------------------------|
 | Node 24, pnpm 11, uv 0.12, Python 3.12, Docker 29, ffmpeg 6.1, AWS CLI 2.38 | Installed |
+| Playwright browser | Installed in the user cache by the command above |
 | Graphviz (`dot`) | Not installed; it is needed in the Lambda image, and optionally locally |
-| AWS CDK | Not installed; it comes in as an `infra/` dependency |
+| AWS CDK | An `infra/` dependency, with no global install |

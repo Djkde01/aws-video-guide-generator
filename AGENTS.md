@@ -4,7 +4,7 @@ Turn a document (PDF, TXT, MD) into 1 to 5 narrated explainer videos in Spanish,
 
 DWP standard: 7.0.0 (onboarded 2026-11-04; skill 7.9.0)
 
-> **State of the repository:** only documentation and the agent harness exist. There is no application code yet, so every toolchain command below marked *proposed* has not been run. M1 of the [roadmap](docs/roadmap.md) replaces proposals with verified commands.
+> **State of the repository:** the packages are scaffolded and the toolchain commands are verified. Pipeline steps, the stack and the web pages arrive through the active plan.
 
 ## Documentation index
 
@@ -14,7 +14,7 @@ DWP standard: 7.0.0 (onboarded 2026-11-04; skill 7.9.0)
 | [docs/PRODUCT_SPEC.md](docs/PRODUCT_SPEC.md) | What the product is and why it exists |
 | [docs/scope.md](docs/scope.md) | Agreed MVP scope and definition of done |
 | [docs/roadmap.md](docs/roadmap.md) | Milestones, checkpoints and account setup |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Pipeline, services and proposed layout |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Pipeline, services and layout |
 | [docs/STANDARDS.md](docs/STANDARDS.md) | Coding conventions and anti-patterns |
 | [docs/TESTING_GUIDE.md](docs/TESTING_GUIDE.md) | Validation gates, mapping and test posture |
 | [docs/DEVELOPMENT_COMMANDS.md](docs/DEVELOPMENT_COMMANDS.md) | Complete command reference |
@@ -32,6 +32,10 @@ DWP standard: 7.0.0 (onboarded 2026-11-04; skill 7.9.0)
 .
 ├── AGENTS.md                 # This file; CLAUDE.md is a symlink to it
 ├── docs/                     # Product, scope, roadmap and engineering guides
+├── pipeline/                 # Python Lambdas, managed with uv
+├── infra/                    # CDK stack in TypeScript
+├── web/                      # React with Vite; e2e/ holds the Playwright evidence
+├── scripts/                  # Evidence gate and its test
 ├── .agents/                  # Agent kit; .claude and .cursor are symlinks to it
 │   ├── agents/               # Worker personas
 │   ├── commands/             # /dwp-* delegators and /commit
@@ -43,7 +47,7 @@ DWP standard: 7.0.0 (onboarded 2026-11-04; skill 7.9.0)
 └── tmp/                      # Gitignored scratch space
 ```
 
-The proposed layout for application code (`pipeline/`, `infra/`, `web/`) is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Those directories do not exist yet.
+The layout for application code is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Mandatory rules
 
@@ -111,17 +115,15 @@ Work with autonomy, ownership and sound judgment. Pursue correctness, clarity, s
 |------|---------|------|--------|
 | Check harness conformance | `bash .agents/skills/deepworkplan/verify/conformance.sh --repo-only .` | full | Verified |
 | Install third-party skills | See [docs/DEVELOPMENT_COMMANDS.md](docs/DEVELOPMENT_COMMANDS.md#third-party-skills) | full | Verified |
-| Test the pipeline | `uv run --directory pipeline pytest` | full | Proposed |
-| Test one pipeline file | `uv run --directory pipeline pytest tests/test_quotes.py` | scoped | Proposed |
-| Lint the pipeline | `uv run --directory pipeline ruff check .` | full | Proposed |
-| Test infra and web | `pnpm -r test` | full | Proposed |
-| Test one package | `pnpm --filter web test` | scoped | Proposed |
-| Lint and type-check TypeScript | `pnpm -r lint && pnpm -r typecheck` | full | Proposed |
-| Validate infrastructure | `pnpm --filter infra exec cdk synth` | full | Proposed |
-| End-to-end evidence | `pnpm --filter web exec playwright test` | full | Proposed |
-| One end-to-end criterion | `pnpm --filter web exec playwright test -g "AC-3:"` | scoped | Proposed |
-
-*Proposed* means the command has never run here. The first plan task that creates each package must verify its command and update this table.
+| Test the pipeline | `uv run --directory pipeline pytest` | full | Verified |
+| Test one pipeline file | `uv run --directory pipeline pytest tests/test_smoke.py` | scoped | Verified |
+| Lint the pipeline | `uv run --directory pipeline ruff check .` | full | Verified |
+| Test infra and web | `pnpm --filter infra exec vitest run && pnpm --filter web exec vitest run` | full | Verified |
+| Test one package | `pnpm --filter web exec vitest run` | scoped | Verified |
+| Lint and type-check TypeScript | `pnpm -r lint && pnpm -r typecheck` | full | Verified |
+| Validate infrastructure | `pnpm --filter infra exec cdk synth` | full | Verified |
+| End-to-end evidence | `bash scripts/e2e-gate.sh --all` | full | Verified |
+| One end-to-end criterion | `bash scripts/e2e-gate.sh AC-toolchain-runs` | scoped | Verified |
 
 ## Deep Work Plans: invocation
 

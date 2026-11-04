@@ -1,13 +1,13 @@
 # Documentation index
 
-Guides for the AWS Video Guide Generator, a tool that turns a document into narrated explainer videos on AWS. Application code does not exist yet, so commands and layouts marked *proposed* have not been verified.
+Guides for the AWS Video Guide Generator, a tool that turns a document into narrated explainer videos on AWS. Commands marked verified have run here. The application is being built through the active plan.
 
 | Guide | Purpose |
 |-------|---------|
 | [PRODUCT_SPEC.md](PRODUCT_SPEC.md) | The product and why it exists |
 | [scope.md](scope.md) | Agreed MVP scope and definition of done |
 | [roadmap.md](roadmap.md) | Milestones, checkpoints and AWS account setup |
-| [ARCHITECTURE.md](ARCHITECTURE.md) | Pipeline, services and proposed layout |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | Pipeline, services and layout |
 | [STANDARDS.md](STANDARDS.md) | Coding conventions and anti-patterns |
 | [TESTING_GUIDE.md](TESTING_GUIDE.md) | Gates, source-to-test mapping and test posture |
 | [DEVELOPMENT_COMMANDS.md](DEVELOPMENT_COMMANDS.md) | Complete command reference |
