@@ -45,6 +45,22 @@ Each Lambda gets its own role with only what its step needs:
 
 Scope to prefixes and model ARNs, not `*`. The Marketplace permissions (`aws-marketplace:Subscribe`, `Unsubscribe`, `ViewSubscriptions`) are for the identity making the first invocation of each model, and application roles do not need them afterward.
 
+### Deployment identity
+
+`infra/iam/` holds three policies, with `ACCOUNT_ID` as a placeholder:
+
+| Policy | Attached to | Limits |
+|--------|-------------|--------|
+| `video-guide-operator` | The IAM user that deploys | Stacks, roles and resources named `VideoGuide*` or `videoguide*`, this project's bootstrap assets, the chosen models, Polly |
+| `video-guide-first-invocation` | The same user, until Claude answers its first call | Marketplace subscribe to the Claude product only, and view |
+| `video-guide-boundary` | Every role in the stacks, through `@aws-cdk/core:permissionsBoundary` | What pipeline roles can ever hold |
+
+Stacks use `CliCredentialsStackSynthesizer`, so CloudFormation acts with the operator's own permissions and the bootstrap roles stay unused. An administrator runs `cdk bootstrap` once, because writing unbounded roles would let the operator grant itself anything: a role whose trust policy names a user in the same account needs no `sts:AssumeRole` on that user.
+
+The project has its own bootstrap, with the qualifier `videoguide` and the stack `CDKToolkit-videoguide`. This leaves any other CDK project in the account untouched: the default bootstrap's assets decide what its administrator role deploys, so the operator must not write to them.
+
+Add a service to the operator and boundary policies when a stack starts using it. Detach `video-guide-first-invocation` once Claude has answered.
+
 ## Untrusted input
 
 - **Uploaded documents** can contain instructions aimed at the model. Treat document text as data in prompts, and treat model output as untrusted: validate it against its schema and verify quotes in code.

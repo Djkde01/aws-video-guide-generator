@@ -1,0 +1,27 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "SubscribeToClaude",
+      "Effect": "Allow",
+      "Action": "aws-marketplace:Subscribe",
+      "Resource": "*",
+      "Condition": {
+        "ForAllValues:StringEquals": {
+          "aws-marketplace:ProductId": [
+            "prod-pjfguoisodbd6"
+          ]
+        },
+        "Null": {
+          "aws-marketplace:ProductId": "false"
+        }
+      }
+    },
+    {
+      "Sid": "ViewSubscriptions",
+      "Effect": "Allow",
+      "Action": "aws-marketplace:ViewSubscriptions",
+      "Resource": "*"
+    }
+  ]
+}

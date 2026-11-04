@@ -1,0 +1,65 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "ProductLogs",
+      "Effect": "Allow",
+      "Action": [
+        "logs:CreateLogGroup",
+        "logs:CreateLogStream",
+        "logs:PutLogEvents"
+      ],
+      "Resource": [
+        "arn:aws:logs:us-west-2:ACCOUNT_ID:log-group:VideoGuide*",
+        "arn:aws:logs:us-west-2:ACCOUNT_ID:log-group:/aws/lambda/VideoGuide*"
+      ]
+    },
+    {
+      "Sid": "ProductStorage",
+      "Effect": "Allow",
+      "Action": "s3:*",
+      "Resource": [
+        "arn:aws:s3:::videoguide*",
+        "arn:aws:s3:::videoguide*/*"
+      ]
+    },
+    {
+      "Sid": "ProductOrchestration",
+      "Effect": "Allow",
+      "Action": [
+        "lambda:InvokeFunction",
+        "states:StartExecution",
+        "states:DescribeExecution",
+        "states:StopExecution",
+        "dynamodb:GetItem",
+        "dynamodb:PutItem",
+        "dynamodb:UpdateItem",
+        "dynamodb:Query"
+      ],
+      "Resource": [
+        "arn:aws:lambda:us-west-2:ACCOUNT_ID:function:VideoGuide*",
+        "arn:aws:states:us-west-2:ACCOUNT_ID:stateMachine:VideoGuide*",
+        "arn:aws:states:us-west-2:ACCOUNT_ID:execution:VideoGuide*",
+        "arn:aws:dynamodb:us-west-2:ACCOUNT_ID:table/VideoGuide*"
+      ]
+    },
+    {
+      "Sid": "ChosenModels",
+      "Effect": "Allow",
+      "Action": "bedrock:InvokeModel",
+      "Resource": [
+        "arn:aws:bedrock:us-west-2:ACCOUNT_ID:inference-profile/us.anthropic.claude-sonnet-5-5",
+        "arn:aws:bedrock:us-east-1::foundation-model/anthropic.claude-sonnet-5-5",
+        "arn:aws:bedrock:us-east-2::foundation-model/anthropic.claude-sonnet-5-5",
+        "arn:aws:bedrock:us-west-2::foundation-model/anthropic.claude-sonnet-5-5",
+        "arn:aws:bedrock:us-west-2::foundation-model/stability.stable-image-core-v1:1"
+      ]
+    },
+    {
+      "Sid": "Narration",
+      "Effect": "Allow",
+      "Action": "polly:SynthesizeSpeech",
+      "Resource": "*"
+    }
+  ]
+}
