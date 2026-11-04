@@ -7,7 +7,7 @@ import xml.etree.ElementTree as ElementTree
 import jsonschema
 import pytest
 
-from video_guide.maps import MapError, dot_source, render_stages
+from video_guide.maps import HEIGHT, WIDTH, MapError, dot_source, render_stages
 
 SVG = "{http://www.w3.org/2000/svg}"
 
@@ -154,6 +154,26 @@ def test_labels_are_large_enough_to_read_in_a_1080p_frame(concept_map):
 
     assert sizes
     assert min(sizes) >= 28
+
+
+@pytest.mark.parametrize("concept_map", [PRODUCT_MAP, CYCLE_MAP, FLOW_MAP])
+def test_a_map_of_realistic_size_leaves_the_frame_border_clear(concept_map, tmp_path):
+    last = render_stages(concept_map, tmp_path)[-1]
+    pixels = subprocess.run(
+        ["ffmpeg", "-nostdin", "-v", "error", "-i", str(last)]
+        + ["-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
+        check=True,
+        capture_output=True,
+    ).stdout
+    background = pixels[:3]
+    border = [
+        pixels[(y * WIDTH + x) * 3 : (y * WIDTH + x) * 3 + 3]
+        for y in range(HEIGHT)
+        for x in range(WIDTH)
+        if x in (0, WIDTH - 1) or y in (0, HEIGHT - 1)
+    ]
+
+    assert set(border) == {background}
 
 
 def test_escaped_hostile_label_cannot_change_the_graph():

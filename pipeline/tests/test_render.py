@@ -1,4 +1,5 @@
 import json
+import re
 import subprocess
 from pathlib import Path
 
@@ -33,9 +34,30 @@ def probe(path):
     return json.loads(output)
 
 
-def frame_at(video, seconds, target):
-    ffmpeg("-ss", seconds, "-i", video, "-frames:v", 1, target)
-    return target.read_bytes()
+def frame_at(video, seconds):
+    """A small grayscale frame, because encoding changes the exact bytes of equal frames."""
+    return subprocess.run(
+        ["ffmpeg", "-nostdin", "-v", "error", "-ss", str(seconds), "-i", str(video)]
+        + ["-frames:v", "1", "-vf", "scale=192:108", "-f", "rawvideo", "-pix_fmt", "gray", "-"],
+        check=True,
+        capture_output=True,
+    ).stdout
+
+
+def difference(first, second):
+    return sum(abs(a - b) for a, b in zip(first, second, strict=True)) / len(first)
+
+
+def silences(video):
+    """The start and end of each silence in the video's audio, in seconds."""
+    log = subprocess.run(
+        ["ffmpeg", "-nostdin", "-i", str(video), "-af", "silencedetect=n=-50dB:d=0.5"]
+        + ["-f", "null", "-"],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stderr
+    return [float(value) for value in re.findall(r"silence_(?:start|end): ([\d.]+)", log)]
 
 
 @pytest.fixture(scope="module")
@@ -45,7 +67,7 @@ def media(tmp_path_factory):
     illustration = directory / "illustration.png"
     ffmpeg("-f", "lavfi", "-i", "testsrc2=s=2016x1152", "-frames:v", 1, illustration)
     stage = directory / "stage.png"
-    ffmpeg("-f", "lavfi", "-i", "color=c=orange:s=1920x1080", "-frames:v", 1, stage)
+    ffmpeg("-f", "lavfi", "-i", "testsrc2=s=1920x1080", "-frames:v", 1, stage)
     audio = {}
     for name, seconds in [("first", 2), ("second", 1)]:
         audio[name] = directory / f"{name}.mp3"
@@ -125,8 +147,7 @@ def test_sync_a_padded_segment_keeps_the_following_audio_in_place(media, tmp_pat
 
     render_video(timeline, {"map": media["stage"]}, media["audio"], output)
 
-    audio = next(s for s in probe(output)["streams"] if s["codec_type"] == "audio")
-    assert float(audio["duration"]) == pytest.approx(4, abs=0.1)
+    assert silences(output) == pytest.approx([1, 3], abs=0.2)
 
 
 def test_sync_the_timeline_lasts_as_long_as_its_audio():
@@ -148,13 +169,28 @@ def test_sync_a_failed_render_reports_the_reason(media, tmp_path):
         )
 
 
-def test_sync_the_arguments_never_hold_model_text():
+def test_sync_the_arguments_never_hold_model_text(monkeypatch, tmp_path):
+    hostile = "HOSTILE'; rm -rf / #"
     script = spoken_script()
-    script["cycles"][0]["anecdote"]["narration"] = "'; rm -rf / #. Otra frase."
+    script["opener"] = hostile
+    script["cycles"][0]["anecdote"]["narration"] = hostile
+    script["cycles"][0]["concept"]["narration"] = hostile
+    script["cycles"][0]["concept"]["quote"] = hostile
+    script["cycles"][0]["concept"]["map"]["nodes"][0]["label"] = hostile
+    script["cycles"][0]["connection"]["narration"] = hostile
+    script["cycles"][0]["expansion"]["narration"] = hostile
+    script["cycles"][0]["expansion"]["next_link"] = hostile
+    segments = plan_segments(script)
+    timeline = build_timeline(segments, timed(segments))
+    visuals = {shot.visual: tmp_path / f"v{i}.png" for i, shot in enumerate(timeline.shots)}
+    audio = {slot.key: tmp_path / f"a{i}.mp3" for i, slot in enumerate(timeline.audio)}
+    calls = []
+    monkeypatch.setattr(subprocess, "run", lambda args, **_: calls.append(args))
 
-    keys = [segment.key for segment in plan_segments(script)]
+    render_video(timeline, visuals, audio, tmp_path / "video.mp4")
 
-    assert all(set(key) <= set("abcdefghijklmnopqrstuvwxyz0123456789-") for key in keys)
+    assert calls
+    assert not any("HOSTILE" in argument for call in calls for argument in call)
 
 
 @pytest.mark.parametrize("seconds", [1.0, 29.9, 30.0, 45.0, 120.0, 120.1, 300.0, 700.0])
@@ -206,11 +242,8 @@ def test_hold_does_not_apply_to_map_stages():
     assert min(stages) < MIN_HOLD_SECONDS
 
 
-def test_zoom_changes_the_image_between_the_first_and_last_frames(rendered, tmp_path):
-    first = frame_at(rendered, 0, tmp_path / "first.png")
-    last = frame_at(rendered, 1.9, tmp_path / "last.png")
-
-    assert first != last
+def test_zoom_changes_the_image_between_the_first_and_last_frames(rendered):
+    assert difference(frame_at(rendered, 0), frame_at(rendered, 1.9)) > 1
 
 
 def test_zoom_never_runs_on_a_map_stage():
@@ -222,11 +255,8 @@ def test_zoom_never_runs_on_a_map_stage():
     assert {shot.zoom for shot in shots if shot.visual.startswith("illustration")} == {"in"}
 
 
-def test_zoom_leaves_a_map_stage_frame_still(rendered, tmp_path):
-    first = frame_at(rendered, 2.1, tmp_path / "first.png")
-    last = frame_at(rendered, 3.9, tmp_path / "last.png")
-
-    assert first == last
+def test_zoom_leaves_a_map_stage_frame_still(rendered):
+    assert difference(frame_at(rendered, 2.1), frame_at(rendered, 3.9)) < 1
 
 
 def test_zoom_output_is_full_hd(rendered):

@@ -20,7 +20,7 @@ WORD_TOLERANCE = 0.3
 # sentences such as "un apoyo visual: una tabla" still pass.
 NOT_SPOKEN = re.compile(
     r"\*|\[[^\]]*\]|^\s*(#|-\s|\d+\.\s)"
-    r"|(^|[.!?]\s+)(visual|imagen|escena|m[uú]sica|sonido|narrador|image|scene|music|sound|narrator)"
+    r"|(^|[.!?…]\s+)(visual|imagen|escena|m[uú]sica|sonido|narrador|image|scene|music|sound|narrator)"
     r"\s*:"
     r"|\(\s*(pausa|silencio|m[uú]sica|sonido|pause|silence|music|sound)\b[^)]*\)",
     re.IGNORECASE | re.MULTILINE,

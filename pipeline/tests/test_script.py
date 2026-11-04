@@ -152,6 +152,7 @@ def test_links_may_be_blank_on_the_last_cycle(fake_bedrock, script):
         "[música] Todo empieza con una prueba.",
         "Todo empieza con una prueba (pausa) y sigue.",
         "Narrador: todo empieza con una prueba.",
+        "Todo empieza así… Escena: una oficina.",
     ],
 )
 def test_narration_with_anything_not_spoken_is_rejected(fake_bedrock, script, narration):
