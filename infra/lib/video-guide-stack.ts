@@ -11,6 +11,7 @@ import {
   Chain,
   DefinitionBody,
   Errors,
+  JitterType,
   JsonPath,
   Map as MapState,
   StateMachine,
@@ -26,7 +27,7 @@ const SCRIPT_MODEL = "mistral.mistral-large-3-675b-instruct";
 const IMAGE_MODEL = "stability.stable-image-core-v1:1";
 const BUDGET_USD = 50;
 // The code stops 1 USD early, which covers what the spikes spent before these records existed.
-const SPEND_LIMIT_USD = "49";
+const DEFAULT_SPEND_LIMIT_USD = "49";
 const LIMITS = {
   default: { MAX_VIDEOS: "5", MIN_MINUTES: "3", MAX_MINUTES: "10" },
   demo: { MAX_VIDEOS: "1", MIN_MINUTES: "3", MAX_MINUTES: "4" },
@@ -58,13 +59,15 @@ export class VideoGuideStack extends Stack {
       throw new Error(`Unknown limits "${limitsName}". Use one of: ${Object.keys(LIMITS).join(", ")}`);
     }
     const limits = LIMITS[limitsName as keyof typeof LIMITS];
+    // Spend records go with the bucket, so a redeploy after a destroy passes what is left.
+    const spendLimitUsd = String(this.node.tryGetContext("spendLimitUsd") ?? DEFAULT_SPEND_LIMIT_USD);
 
     const bucket = new Bucket(this, "Media", {
       blockPublicAccess: BlockPublicAccess.BLOCK_ALL,
       enforceSSL: true,
-      // Destroying the stack leaves the account clean, including uploads and videos.
+      // A destroy fails until the bucket is emptied by hand, so videos and spend records are
+      // never lost by accident. CDK's automatic emptying would add a role with wildcard actions.
       removalPolicy: RemovalPolicy.DESTROY,
-      autoDeleteObjects: true,
     });
 
     const pipelineDirectory = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "pipeline");
@@ -85,7 +88,7 @@ export class VideoGuideStack extends Stack {
         }),
         environment: {
           BUCKET: bucket.bucketName,
-          ...(step.spends ? { SPEND_LIMIT_USD } : {}),
+          ...(step.spends ? { SPEND_LIMIT_USD: spendLimitUsd } : {}),
           ...step.environment,
         },
       });
@@ -121,7 +124,8 @@ export class VideoGuideStack extends Stack {
     const illustrate = task({
       name: "Illustrate",
       handler: "illustrate",
-      timeout: Duration.minutes(5),
+      // Up to 3 cycles, with one reworded retry each, at the client's 2-minute read timeout.
+      timeout: Duration.minutes(13),
       reads: ["videos"],
       writes: ["videos"],
       spends: true,
@@ -249,6 +253,14 @@ export class VideoGuideStack extends Stack {
       retryOnServiceExceptions: false,
     });
     invoke.addRetry({ errors: FINAL_ERRORS, maxAttempts: 0 });
+    // A per-minute quota needs longer than the general backoff to recover.
+    invoke.addRetry({
+      errors: ["ThrottlingException"],
+      maxAttempts: 4,
+      interval: Duration.seconds(30),
+      backoffRate: 2,
+      jitterStrategy: JitterType.FULL,
+    });
     invoke.addRetry({
       errors: [Errors.ALL],
       maxAttempts: 3,

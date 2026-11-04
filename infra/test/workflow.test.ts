@@ -53,6 +53,29 @@ describe("AC-infra-workflow", () => {
     expect(map.ItemsPath).toBe("$.videos");
   });
 
+  it("gives each video the fields its steps read", () => {
+    const map = Object.values(machine.States as Record<string, any>).find((s) => s.Type === "Map");
+    const selector = map.ItemSelector ?? map.Parameters;
+    expect(selector).toEqual({
+      "document_key.$": "$.document_key",
+      "document_id.$": "$.document_id",
+      "text_key.$": "$.text_key",
+      "video.$": "$$.Map.Item.Value",
+    });
+  });
+
+  it("waits longer for throttling, with jitter, before the general retry", () => {
+    for (const [name, task] of allTasks) {
+      const rules = task.Retry as Record<string, any>[];
+      const throttling = rules.findIndex((rule) => rule.ErrorEquals.includes("ThrottlingException"));
+      const general = rules.findIndex((rule) => rule.ErrorEquals.includes("States.ALL"));
+      expect(throttling, name).toBeGreaterThanOrEqual(0);
+      expect(throttling, name).toBeLessThan(general);
+      expect(rules[throttling].IntervalSeconds, name).toBeGreaterThan(rules[general].IntervalSeconds);
+      expect(rules[throttling].JitterStrategy, name).toBe("FULL");
+    }
+  });
+
   it("orders the steps of a video so each has what it reads", () => {
     const map = Object.values(machine.States as Record<string, any>).find((s) => s.Type === "Map");
     const order: string[] = [];

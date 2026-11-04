@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { functionsByHandler, statements, synthesize } from "./helpers.js";
+import { functionsByHandler, type Statement, statements, synthesize } from "./helpers.js";
 
 const template = synthesize();
 
@@ -28,17 +28,22 @@ describe("AC-infra-secure", () => {
     expect(JSON.stringify(policies)).toContain("aws:SecureTransport");
   });
 
-  it("gives no pipeline role a wildcard action", () => {
-    const all = Object.values(functionsByHandler(template)).length;
-    expect(all).toBe(8);
-    for (const handler of Object.keys(functionsByHandler(template))) {
-      const step = handler.split(".").pop() as string;
-      for (const statement of roleStatements(step)) {
-        for (const action of actions(statement)) {
-          expect(action, `${step}: ${action}`).not.toContain("*");
-        }
+  it("gives no role a wildcard action", () => {
+    expect(Object.values(functionsByHandler(template)).length).toBe(8);
+    const bucketPolicies = Object.values(template.findResources("AWS::S3::BucketPolicy")).flatMap(
+      (policy) => policy.Properties.PolicyDocument.Statement as Statement[],
+    );
+    const allowed = [...statements(template), ...bucketPolicies].filter((s) => s.Effect === "Allow");
+    expect(allowed.length).toBeGreaterThan(0);
+    for (const statement of allowed) {
+      for (const action of actions(statement)) {
+        expect(action).not.toContain("*");
       }
     }
+  });
+
+  it("adds no custom resource that could empty the bucket", () => {
+    expect(Object.keys(template.findResources("Custom::S3AutoDeleteObjects"))).toEqual([]);
   });
 
   it("uses a wildcard resource only where the service has no resource to name", () => {

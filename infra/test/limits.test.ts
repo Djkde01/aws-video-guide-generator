@@ -27,7 +27,14 @@ describe("AC-infra-limits", () => {
     const functions = functionsByHandler(synthesize());
     for (const step of ["plan", "script", "illustrate", "narrate"]) {
       const variables = functions[`video_guide.handlers.steps.${step}`].Environment.Variables;
-      expect(Number(variables.SPEND_LIMIT_USD), step).toBeLessThanOrEqual(50);
+      expect(variables.SPEND_LIMIT_USD, step).toBe("49");
     }
+  });
+
+  it("lets a redeploy pass the spend that is left", () => {
+    const script = functionsByHandler(synthesize({ spendLimitUsd: 12 }))[
+      "video_guide.handlers.steps.script"
+    ];
+    expect(script.Environment.Variables.SPEND_LIMIT_USD).toBe("12");
   });
 });

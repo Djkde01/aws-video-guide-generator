@@ -63,6 +63,10 @@ The project has its own bootstrap, with the qualifier `videoguide` and the stack
 
 Add a service to the operator and boundary policies when a stack starts using it.
 
+### Destroying the stack
+
+The bucket must be emptied by hand before `cdk destroy`, so videos and spend records are never lost by accident. Its spend records go with it, and the code's total restarts at zero. On the next deploy, pass what is left with `-c spendLimitUsd=<usd>`. The budget alert only notifies, and it keeps counting either way.
+
 ## Untrusted input
 
 - **Uploaded documents** can contain instructions aimed at the model. Treat document text as data in prompts, and treat model output as untrusted: validate it against its schema and verify quotes in code.

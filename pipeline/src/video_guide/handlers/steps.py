@@ -28,8 +28,9 @@ from video_guide.render import build_timeline, plan_segments, render_video
 from video_guide.script import transcript, write_script
 from video_guide.series import PlannedVideo, plan_series
 
-# A slow model call fails here, and the workflow's retries with backoff take over.
-BEDROCK_CONFIG = Config(read_timeout=300, retries={"total_max_attempts": 1})
+# A slow call fails here, well before Lambda's timeout, because a killed function records no spend.
+# The workflow's retries with backoff take over.
+BEDROCK_CONFIG = Config(read_timeout=120, retries={"total_max_attempts": 1})
 MAP_BEATS = ("concept", "expansion")
 
 
