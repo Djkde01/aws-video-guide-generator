@@ -31,6 +31,10 @@ describe("AC-infra-limits", () => {
     }
   });
 
+  it.each(["", "abc", "-1", "51", "490"])("refuses a spend limit of %j", (value) => {
+    expect(() => synthesize({ spendLimitUsd: value })).toThrow(/spendLimitUsd/);
+  });
+
   it("lets a redeploy pass the spend that is left", () => {
     const script = functionsByHandler(synthesize({ spendLimitUsd: 12 }))[
       "video_guide.handlers.steps.script"

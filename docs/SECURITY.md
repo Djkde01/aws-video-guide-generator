@@ -65,7 +65,7 @@ Add a service to the operator and boundary policies when a stack starts using it
 
 ### Destroying the stack
 
-The bucket must be emptied by hand before `cdk destroy`, so videos and spend records are never lost by accident. Its spend records go with it, and the code's total restarts at zero. On the next deploy, pass what is left with `-c spendLimitUsd=<usd>`. The budget alert only notifies, and it keeps counting either way.
+The bucket must be emptied by hand before `cdk destroy`, so videos and spend records are never lost by accident. Its spend records go with it, and the code's total restarts at zero. Before the next deploy, add what is left as `spendLimitUsd` to the `context` in `infra/cdk.json`, and commit it, so later deploys keep it. The budget alert only notifies, and it keeps counting either way.
 
 ## Untrusted input
 

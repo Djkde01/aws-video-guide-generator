@@ -59,8 +59,12 @@ export class VideoGuideStack extends Stack {
       throw new Error(`Unknown limits "${limitsName}". Use one of: ${Object.keys(LIMITS).join(", ")}`);
     }
     const limits = LIMITS[limitsName as keyof typeof LIMITS];
-    // Spend records go with the bucket, so a redeploy after a destroy passes what is left.
+    // Spend records go with the bucket, so a redeploy after a destroy sets what is left.
     const spendLimitUsd = String(this.node.tryGetContext("spendLimitUsd") ?? DEFAULT_SPEND_LIMIT_USD);
+    const spendLimit = spendLimitUsd.trim() === "" ? Number.NaN : Number(spendLimitUsd);
+    if (!(spendLimit >= 0 && spendLimit <= BUDGET_USD)) {
+      throw new Error(`spendLimitUsd must be from 0 to ${BUDGET_USD}, got "${spendLimitUsd}"`);
+    }
 
     const bucket = new Bucket(this, "Media", {
       blockPublicAccess: BlockPublicAccess.BLOCK_ALL,
