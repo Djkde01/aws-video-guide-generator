@@ -19,7 +19,9 @@ class ModelResponseInvalid(Exception):
 
 def data_block(tag: str, text: str) -> str:
     """Wrap untrusted text as data. The text cannot close the block early."""
-    closing = re.compile(rf"</\s*{tag}\s*>", re.IGNORECASE)
+    # ponytail: repeated passes are quadratic on deep nesting, about 9 s at the 180,000 character
+    # limit. It is bounded, and only a hostile document pays it. Scan once if that ever matters.
+    closing = re.compile(rf"<\s*/\s*{tag}\b[^<>]*>", re.IGNORECASE)
     while closing.search(text):
         text = closing.sub("", text)
     return f"<{tag}>\n{text}\n</{tag}>"

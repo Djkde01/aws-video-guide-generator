@@ -9,6 +9,7 @@ from video_guide.schemas import QUOTE_RETRY_SCHEMA
 
 MAX_OUTPUT_TOKENS = 1_000
 # A shorter fragment proves nothing about where a fact came from.
+# ponytail: assumes spaces between words, so Chinese or Japanese documents fail their quotes.
 MIN_QUOTE_WORDS = 3
 
 RETRY_PROMPT = """A quote in a video script was not found in the document.
