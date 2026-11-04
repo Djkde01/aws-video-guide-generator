@@ -1,0 +1,78 @@
+import { describe, expect, it } from "vitest";
+import { functionsByHandler, statements, synthesize } from "./helpers.js";
+
+const template = synthesize();
+
+function actions(statement: { Action: string | string[] }): string[] {
+  return ([] as string[]).concat(statement.Action);
+}
+
+function roleStatements(handler: string) {
+  const role = functionsByHandler(template)[`video_guide.handlers.steps.${handler}`].Role["Fn::GetAtt"][0];
+  return Object.values(template.findResources("AWS::IAM::Policy"))
+    .filter((policy) => policy.Properties.Roles.some((ref: { Ref: string }) => ref.Ref === role))
+    .flatMap((policy) => policy.Properties.PolicyDocument.Statement as { Action: string | string[]; Resource: unknown }[]);
+}
+
+describe("AC-infra-secure", () => {
+  it("blocks public access on the bucket and requires TLS", () => {
+    template.hasResourceProperties("AWS::S3::Bucket", {
+      PublicAccessBlockConfiguration: {
+        BlockPublicAcls: true,
+        BlockPublicPolicy: true,
+        IgnorePublicAcls: true,
+        RestrictPublicBuckets: true,
+      },
+    });
+    const policies = Object.values(template.findResources("AWS::S3::BucketPolicy"));
+    expect(JSON.stringify(policies)).toContain("aws:SecureTransport");
+  });
+
+  it("gives no pipeline role a wildcard action", () => {
+    const all = Object.values(functionsByHandler(template)).length;
+    expect(all).toBe(8);
+    for (const handler of Object.keys(functionsByHandler(template))) {
+      const step = handler.split(".").pop() as string;
+      for (const statement of roleStatements(step)) {
+        for (const action of actions(statement)) {
+          expect(action, `${step}: ${action}`).not.toContain("*");
+        }
+      }
+    }
+  });
+
+  it("uses a wildcard resource only where the service has no resource to name", () => {
+    for (const statement of statements(template)) {
+      if (statement.Resource !== "*") continue;
+      expect(actions(statement)).toEqual(["polly:SynthesizeSpeech"]);
+    }
+  });
+
+  it("gives each Lambda its own role", () => {
+    const roles = Object.values(functionsByHandler(template)).map((fn) => fn.Role["Fn::GetAtt"][0]);
+    expect(new Set(roles).size).toBe(roles.length);
+  });
+
+  it("allows each model only to the step that calls it", () => {
+    const models = (step: string) =>
+      JSON.stringify(roleStatements(step).filter((s) => actions(s).includes("bedrock:InvokeModel")));
+    expect(models("plan")).toContain("mistral.mistral-large-3-675b-instruct");
+    expect(models("script")).toContain("mistral.mistral-large-3-675b-instruct");
+    expect(models("illustrate")).toContain("stability.stable-image-core-v1:1");
+    expect(models("illustrate")).not.toContain("mistral");
+    for (const step of ["extract", "maps", "narrate", "render", "store_metadata"]) {
+      expect(models(step), step).toBe("[]");
+    }
+  });
+
+  it("scopes object access to prefixes, never the whole bucket", () => {
+    for (const handler of Object.keys(functionsByHandler(template))) {
+      const step = handler.split(".").pop() as string;
+      for (const statement of roleStatements(step)) {
+        if (!actions(statement).some((action) => action.endsWith("Object"))) continue;
+        const text = JSON.stringify(statement.Resource);
+        expect(text, step).toMatch(/\/(uploads|documents|videos|costs)\/\*/);
+      }
+    }
+  });
+});

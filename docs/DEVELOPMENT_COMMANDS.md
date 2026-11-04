@@ -70,7 +70,8 @@ These require the owner's explicit authorization, and are never validation gates
 | Task | Command |
 |------|---------|
 | Bootstrap the account, once and with an administrator | `pnpm --filter infra exec cdk bootstrap "aws://$ACCOUNT_ID/us-west-2" --qualifier videoguide --toolkit-stack-name CDKToolkit-videoguide --cloudformation-execution-policies arn:aws:iam::aws:policy/ReadOnlyAccess --profile "$AWS_PROFILE"` |
-| Deploy | `pnpm --filter infra exec cdk deploy --profile "$AWS_PROFILE"` |
+| Deploy | `pnpm --filter infra exec cdk deploy --profile "$AWS_PROFILE" --parameters AlertEmail="$ALERT_EMAIL"` |
+| Deploy with the live demo limits | Add `-c limits=demo` to the deploy command |
 | Deploy the render spike | `pnpm --filter infra exec cdk deploy --app "pnpm exec tsx spike/render-app.ts" --profile "$AWS_PROFILE"` |
 | Destroy the render spike | `pnpm --filter infra exec cdk destroy --app "pnpm exec tsx spike/render-app.ts" --profile "$AWS_PROFILE"` |
 

@@ -7,6 +7,7 @@ import re
 import subprocess
 import tempfile
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 from video_guide import config
@@ -51,26 +52,21 @@ def split_text(text: str) -> list[str]:
     return [*parts, current]
 
 
+def media_seconds(path: Path | str) -> float:
+    probe = subprocess.run(
+        ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(path)],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    return float(probe.stdout)
+
+
 def _duration_seconds(audio: bytes) -> float:
     with tempfile.NamedTemporaryFile(suffix=".mp3") as file:
         file.write(audio)
         file.flush()
-        probe = subprocess.run(
-            [
-                "ffprobe",
-                "-v",
-                "error",
-                "-show_entries",
-                "format=duration",
-                "-of",
-                "csv=p=0",
-                file.name,
-            ],
-            check=True,
-            capture_output=True,
-            text=True,
-        )
-    return float(probe.stdout)
+        return media_seconds(file.name)
 
 
 def narrate_segment(

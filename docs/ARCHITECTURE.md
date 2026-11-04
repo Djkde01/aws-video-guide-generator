@@ -47,7 +47,15 @@ React with Vite, served from a private S3 bucket behind CloudFront. The API requ
 
 ## Deployment
 
-Single-tenant CDK stack in TypeScript, deployed to `us-west-2`. The workflow state and the video metadata store are decided in M2, with no store chosen yet.
+Single-tenant CDK stack in TypeScript, deployed to `us-west-2`. All Lambdas share one container image and differ in their entry point.
+
+| What | Where | Why |
+|------|-------|-----|
+| Workflow state | The Step Functions execution, holding only S3 keys | No store to run |
+| Video metadata | `videos/<video id>/metadata.json` in the media bucket | One tenant and a handful of videos need no database. Move to DynamoDB if listing by prefix gets slow |
+| Spend records | Empty objects at `costs/<owner>/<step>/<attempt>/<usd>` | Listing them gives the total in one call, and retries add to it instead of replacing it |
+
+Steps running at once can read the same spend total, so the limit can be passed by a few cents. The code stops at 49 USD, and the 1 USD left covers the spikes, which spent before these records existed.
 
 ## Layout
 

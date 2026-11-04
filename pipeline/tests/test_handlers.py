@@ -1,0 +1,356 @@
+import base64
+import io
+import json
+import pathlib
+import subprocess
+from decimal import Decimal
+
+import boto3
+import pytest
+
+from video_guide.cost import SpendLimitExceeded
+from video_guide.extract import DocumentRejected
+from video_guide.handlers import steps
+from video_guide.script import transcript
+
+FIXTURES = pathlib.Path(__file__).parent / "fixtures"
+BUCKET = "videoguide-test"
+DOCUMENT_KEY = "uploads/doc1/guide.md"
+DOCUMENT = "Tests come first in this guide, and every change keeps its evidence."
+
+
+class FakeS3:
+    def __init__(self):
+        self.objects = {}
+
+    def put_object(self, Bucket, Key, Body, ContentType=None):
+        assert Bucket == BUCKET
+        self.objects[Key] = Body
+
+    def get_object(self, Bucket, Key):
+        return {"Body": io.BytesIO(self.objects[Key])}
+
+    def upload_file(self, path, bucket, key):
+        self.objects[key] = pathlib.Path(path).read_bytes()
+
+    def download_file(self, bucket, key, path):
+        pathlib.Path(path).write_bytes(self.objects[key])
+
+    def get_paginator(self, _name):
+        return self
+
+    def paginate(self, Bucket, Prefix):
+        keys = [{"Key": key} for key in sorted(self.objects) if key.startswith(Prefix)]
+        return [{"Contents": keys}] if keys else [{}]
+
+
+class FakeBedrock:
+    def __init__(self, *texts):
+        self.texts = list(texts)
+        self.calls = 0
+
+    def converse(self, **_request):
+        self.calls += 1
+        return {
+            "output": {"message": {"role": "assistant", "content": [{"text": self.texts.pop(0)}]}},
+            "stopReason": "end_turn",
+            "usage": {"inputTokens": 1_000, "outputTokens": 500},
+        }
+
+    def invoke_model(self, **_request):
+        self.calls += 1
+        image = base64.b64encode(b"png-bytes").decode()
+        body = json.dumps({"images": [image], "finish_reasons": [None]})
+        return {"body": io.BytesIO(body.encode())}
+
+
+class FakePolly:
+    def synthesize_speech(self, **request):
+        return {
+            "AudioStream": io.BytesIO((FIXTURES / "one_second.mp3").read_bytes()),
+            "RequestCharacters": len(request["Text"]),
+        }
+
+
+@pytest.fixture
+def aws(monkeypatch):
+    clients = {"s3": FakeS3(), "bedrock-runtime": FakeBedrock(), "polly": FakePolly()}
+    monkeypatch.setattr(boto3, "client", lambda name, **_: clients[name])
+    monkeypatch.setenv("BUCKET", BUCKET)
+    monkeypatch.setenv("SPEND_LIMIT_USD", "49")
+    monkeypatch.setenv("MAX_VIDEOS", "5")
+    monkeypatch.setenv("MIN_MINUTES", "3")
+    monkeypatch.setenv("MAX_MINUTES", "10")
+    clients["s3"].objects[DOCUMENT_KEY] = DOCUMENT.encode()
+    return clients
+
+
+def script_with_real_quote():
+    script = json.loads((FIXTURES / "script_mistral_large_3.json").read_text())
+    for cycle in script["cycles"]:
+        cycle["concept"]["quote"] = "Tests come first in this guide"
+    return script
+
+
+def video_state(**extra):
+    return {
+        "document_key": DOCUMENT_KEY,
+        "document_id": "doc1",
+        "text_key": "documents/doc1/text.txt",
+        "video": {
+            "video_id": "doc1-1",
+            "title": "El ciclo",
+            "summary": "De la prueba al commit.",
+            "minutes": 5,
+            "position": 1,
+            "total": 1,
+        },
+        **extra,
+    }
+
+
+def cost_keys(s3, prefix):
+    return [key for key in s3.objects if key.startswith(prefix)]
+
+
+def tiny_video(path):
+    subprocess.run(
+        ["ffmpeg", "-nostdin", "-v", "error", "-y", "-f", "lavfi", "-i", "color=s=64x36:d=2"]
+        + ["-pix_fmt", "yuv420p", str(path)],
+        check=True,
+    )
+
+
+def test_every_step_finds_what_the_earlier_steps_left(aws, monkeypatch):
+    planned = {"title": "El ciclo", "summary": "S", "minutes": 5}
+    aws["bedrock-runtime"].texts = [
+        json.dumps({"videos": [planned]}),
+        json.dumps(script_with_real_quote()),
+    ]
+    monkeypatch.setattr(steps, "render_video", lambda *args: tiny_video(args[3]))
+
+    document = steps.plan(steps.extract({"document_key": DOCUMENT_KEY}, None), None)
+    # The workflow's Map gives each video these fields of the state, and the video itself.
+    state = {
+        "document_key": document["document_key"],
+        "document_id": document["document_id"],
+        "text_key": document["text_key"],
+        "video": document["videos"][0],
+    }
+    for step in (steps.script, steps.illustrate, steps.maps, steps.narrate, steps.render):
+        state = step(state, None)
+    result = steps.store_metadata(state, None)
+
+    record = json.loads(aws["s3"].objects[result["metadata_key"]])
+    assert record["title"] == "El ciclo"
+    assert Decimal(record["cost_usd"]) > 0
+
+
+def test_extract_stores_the_text_and_passes_its_key(aws):
+    state = steps.extract({"document_key": DOCUMENT_KEY}, None)
+
+    assert state == {
+        "document_key": DOCUMENT_KEY,
+        "document_id": "doc1",
+        "text_key": "documents/doc1/text.txt",
+    }
+    assert aws["s3"].objects["documents/doc1/text.txt"].decode() == DOCUMENT
+
+
+def test_extract_rejects_an_unsupported_document(aws):
+    aws["s3"].objects["uploads/doc1/guide.exe"] = b"x"
+
+    with pytest.raises(DocumentRejected):
+        steps.extract({"document_key": "uploads/doc1/guide.exe"}, None)
+
+
+def test_plan_lists_each_video_with_its_position_and_the_limits_of_the_deployment(aws, monkeypatch):
+    monkeypatch.setenv("MAX_VIDEOS", "1")
+    monkeypatch.setenv("MAX_MINUTES", "4")
+    planned = [
+        {"title": "Uno", "summary": "S", "minutes": 9},
+        {"title": "Dos", "summary": "S", "minutes": 5},
+    ]
+    aws["bedrock-runtime"].texts = [json.dumps({"videos": planned})]
+    aws["s3"].objects["documents/doc1/text.txt"] = DOCUMENT.encode()
+
+    state = steps.plan(
+        {
+            "document_key": DOCUMENT_KEY,
+            "document_id": "doc1",
+            "text_key": "documents/doc1/text.txt",
+        },
+        None,
+    )
+
+    assert state["videos"] == [
+        {
+            "video_id": "doc1-1",
+            "title": "Uno",
+            "summary": "S",
+            "minutes": 4,
+            "position": 1,
+            "total": 1,
+        }
+    ]
+    assert len(cost_keys(aws["s3"], "costs/doc1/")) == 1
+
+
+def test_script_stores_a_script_with_verified_quotes(aws):
+    aws["bedrock-runtime"].texts = [json.dumps(script_with_real_quote())]
+    aws["s3"].objects["documents/doc1/text.txt"] = DOCUMENT.encode()
+
+    state = steps.script(video_state(), None)
+
+    stored = json.loads(aws["s3"].objects[state["script_key"]])
+    assert state["script_key"] == "videos/doc1-1/script.json"
+    assert len(stored["cycles"]) == 2
+    assert len(cost_keys(aws["s3"], "costs/doc1-1/")) == 1
+
+
+def test_a_step_refuses_to_call_a_model_past_the_spend_limit(aws, monkeypatch):
+    monkeypatch.setenv("SPEND_LIMIT_USD", "1")
+    aws["s3"].objects["costs/other/script/abc/1.5"] = b""
+    aws["s3"].objects["documents/doc1/text.txt"] = DOCUMENT.encode()
+
+    with pytest.raises(SpendLimitExceeded):
+        steps.script(video_state(), None)
+
+    assert aws["bedrock-runtime"].calls == 0
+
+
+def test_spend_is_recorded_even_when_the_step_fails_afterwards(aws):
+    bad = script_with_real_quote()
+    bad["cycles"] = bad["cycles"][:1]
+    aws["bedrock-runtime"].texts = [json.dumps(bad)]
+    aws["s3"].objects["documents/doc1/text.txt"] = DOCUMENT.encode()
+
+    with pytest.raises(Exception, match="Expected 2 cycle"):
+        steps.script(video_state(), None)
+
+    assert len(cost_keys(aws["s3"], "costs/doc1-1/")) == 1
+
+
+def test_illustrate_names_one_visual_per_cycle(aws):
+    aws["s3"].objects["videos/doc1-1/script.json"] = json.dumps(script_with_real_quote()).encode()
+
+    state = steps.illustrate(video_state(script_key="videos/doc1-1/script.json"), None)
+
+    assert state["visuals"] == {
+        "illustration-1": "videos/doc1-1/images/cycle-1.png",
+        "illustration-2": "videos/doc1-1/images/cycle-2.png",
+    }
+    assert aws["s3"].objects["videos/doc1-1/images/cycle-1.png"] == b"png-bytes"
+
+
+def test_maps_adds_every_stage_of_every_map_under_the_visual_the_plan_names(aws):
+    script = script_with_real_quote()
+    aws["s3"].objects["videos/doc1-1/script.json"] = json.dumps(script).encode()
+
+    state = steps.maps(
+        video_state(script_key="videos/doc1-1/script.json", visuals={"illustration-1": "k"}), None
+    )
+
+    needed = {segment.visual for segment in steps.plan_segments(script)} - {
+        "illustration-1",
+        "illustration-2",
+    }
+    assert needed <= set(state["visuals"])
+    assert state["visuals"]["illustration-1"] == "k"
+    first = state["visuals"]["map-1-concept-1"]
+    assert aws["s3"].objects[first].startswith(b"\x89PNG")
+
+
+def test_narrate_stores_audio_and_the_length_of_every_segment(aws):
+    script = script_with_real_quote()
+    aws["s3"].objects["videos/doc1-1/script.json"] = json.dumps(script).encode()
+
+    state = steps.narrate(video_state(script_key="videos/doc1-1/script.json"), None)
+
+    timing = json.loads(aws["s3"].objects[state["timing_key"]])
+    assert set(timing) == {segment.key for segment in steps.plan_segments(script)}
+    assert all(seconds == pytest.approx(1, abs=0.2) for seconds in timing.values())
+    assert "videos/doc1-1/audio/c1-anecdote.mp3" in aws["s3"].objects
+    assert len(cost_keys(aws["s3"], "costs/doc1-1/")) == 1
+
+
+def test_render_gives_the_composer_local_files_and_stores_the_video(aws, monkeypatch):
+    script = script_with_real_quote()
+    s3 = aws["s3"]
+    segments = steps.plan_segments(script)
+    s3.objects["videos/doc1-1/script.json"] = json.dumps(script).encode()
+    s3.objects["videos/doc1-1/timing.json"] = json.dumps({s.key: 40.0 for s in segments}).encode()
+    visuals = {}
+    for segment in segments:
+        visuals[segment.visual] = f"videos/doc1-1/{segment.visual}.png"
+        s3.objects[visuals[segment.visual]] = b"image"
+        s3.objects[f"videos/doc1-1/audio/{segment.key}.mp3"] = b"audio"
+    seen = {}
+
+    def compose(timeline, images, audio, output):
+        seen.update(timeline=timeline, images=images, audio=audio)
+        assert all(path.read_bytes() == b"image" for path in images.values())
+        assert all(path.read_bytes() == b"audio" for path in audio.values())
+        tiny_video(output)
+
+    monkeypatch.setattr(steps, "render_video", compose)
+
+    state = steps.render(
+        video_state(
+            script_key="videos/doc1-1/script.json",
+            timing_key="videos/doc1-1/timing.json",
+            visuals=visuals,
+        ),
+        None,
+    )
+
+    assert state["video_key"] == "videos/doc1-1/video.mp4"
+    assert state["duration_seconds"] == pytest.approx(2, abs=0.1)
+    assert s3.objects["videos/doc1-1/video.mp4"]
+    assert len(seen["audio"]) == len(segments)
+
+
+def test_metadata_of_a_finished_video_holds_transcript_cost_duration_and_source(aws):
+    script = script_with_real_quote()
+    s3 = aws["s3"]
+    s3.objects["videos/doc1-1/script.json"] = json.dumps(script).encode()
+    s3.objects["costs/doc1-1/script/a/0.25"] = b""
+    s3.objects["costs/doc1-1/narrate/b/0.5"] = b""
+    s3.objects["costs/doc1/plan/c/0.02"] = b""
+    s3.objects["costs/other-1/script/d/9"] = b""
+    state = video_state(
+        script_key="videos/doc1-1/script.json",
+        video_key="videos/doc1-1/video.mp4",
+        duration_seconds=301.5,
+    )
+    state["video"]["total"] = 2
+
+    result = steps.store_metadata(state, None)
+
+    record = json.loads(s3.objects["videos/doc1-1/metadata.json"])
+    assert result == {"video_id": "doc1-1", "metadata_key": "videos/doc1-1/metadata.json"}
+    assert record["video_id"] == "doc1-1"
+    assert record["title"] == "El ciclo"
+    assert record["transcript"] == transcript(script)
+    assert Decimal(record["cost_usd"]) == Decimal("0.76")
+    assert record["duration_seconds"] == 301.5
+    assert record["source_document"] == DOCUMENT_KEY
+    assert record["document_id"] == "doc1"
+    assert record["video_key"] == "videos/doc1-1/video.mp4"
+    assert record["created_at"]
+
+
+def test_metadata_never_holds_the_document_text(aws):
+    aws["s3"].objects["videos/doc1-1/script.json"] = json.dumps(script_with_real_quote()).encode()
+
+    steps.store_metadata(
+        video_state(
+            script_key="videos/doc1-1/script.json",
+            video_key="videos/doc1-1/video.mp4",
+            duration_seconds=1.0,
+        ),
+        None,
+    )
+
+    record = aws["s3"].objects["videos/doc1-1/metadata.json"].decode()
+    assert DOCUMENT not in record

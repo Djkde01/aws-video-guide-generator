@@ -37,13 +37,16 @@ Each Lambda gets its own role with only what its step needs:
 
 | Step | Permissions |
 |------|-------------|
-| Text extraction | Read the upload prefix, write the text prefix |
-| Script generation | `bedrock:InvokeModel` on the chosen foundation model |
-| Illustrations | `bedrock:InvokeModel` on the chosen image models, write the media prefix |
-| Narration | `polly:SynthesizeSpeech`, write the media prefix |
-| Rendering | Read the media prefix, write the video prefix |
+| Extract | Read `uploads/`, write `documents/` |
+| Plan | Read `documents/`, invoke the script model, read and write spend records |
+| Script | Read `documents/`, write `videos/`, invoke the script model, read and write spend records |
+| Illustrate | Read and write `videos/`, invoke the image model, read and write spend records |
+| Maps | Read and write `videos/` |
+| Narrate | Read and write `videos/`, `polly:SynthesizeSpeech`, read and write spend records |
+| Render | Read and write `videos/` |
+| Store metadata | Read and write `videos/`, read spend records |
 
-Scope to prefixes and model ARNs, not `*`. The Marketplace permissions (`aws-marketplace:Subscribe`, `Unsubscribe`, `ViewSubscriptions`) are for the identity making the first invocation of a model sold through Marketplace, such as Stable Image Core. In a new account, make that call as an administrator before narrowing. The operator and application roles do not need them.
+Scope to prefixes and model ARNs, not `*`. The one exception is `polly:SynthesizeSpeech`, which has no resource to name. The Marketplace permissions (`aws-marketplace:Subscribe`, `Unsubscribe`, `ViewSubscriptions`) are for the identity making the first invocation of a model sold through Marketplace, such as Stable Image Core. In a new account, make that call as an administrator before narrowing. The operator and application roles do not need them.
 
 ### Deployment identity
 
