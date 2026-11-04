@@ -1,0 +1,58 @@
+{
+  "opener": "Este es el segundo video de una serie de tres sobre cómo trabaja el equipo.",
+  "cycles": [
+    {
+      "anecdote": {
+        "narration": "Marta llega el lunes y encuentra un cambio sin dueño.",
+        "image_prompt": "A developer looking at a board full of unassigned sticky notes"
+      },
+      "concept": {
+        "narration": "El documento define un dueño único para cada capa.",
+        "quote": "Each layer has a single owner.",
+        "map": {
+          "nodes": [
+            {"id": "layer", "label": "Capa", "stage": 1},
+            {"id": "owner", "label": "Dueño", "stage": 2}
+          ],
+          "edges": [{"source": "layer", "target": "owner"}]
+        }
+      },
+      "connection": {
+        "narration": "Con un dueño claro, Marta habría sabido a quién preguntarle."
+      },
+      "expansion": {
+        "narration": "Ese dueño también decide cuándo la capa está lista.",
+        "map": {
+          "nodes": [{"id": "ready", "label": "Lista", "stage": 1}],
+          "edges": []
+        },
+        "next_link": "Pero, ¿cómo se prueba que está lista?"
+      }
+    },
+    {
+      "anecdote": {
+        "narration": "Marta recibe un reporte que dice que todo funciona.",
+        "image_prompt": "A developer reading a report that shows only green checks"
+      },
+      "concept": {
+        "narration": "Según el documento, un reporte no cierra un criterio.",
+        "quote": "A criterion closes only when its gate passes.",
+        "map": {
+          "nodes": [{"id": "gate", "label": "Gate", "stage": 1}],
+          "edges": []
+        }
+      },
+      "connection": {
+        "narration": "Marta corre el gate y descubre que una prueba falla."
+      },
+      "expansion": {
+        "narration": "Así, la evidencia reemplaza a la confianza en el reporte.",
+        "map": {
+          "nodes": [{"id": "evidence", "label": "Evidencia", "stage": 1}],
+          "edges": []
+        },
+        "next_link": ""
+      }
+    }
+  ]
+}

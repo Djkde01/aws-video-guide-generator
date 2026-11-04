@@ -24,3 +24,92 @@ SERIES_SCHEMA = {
     "required": ["videos"],
     "additionalProperties": False,
 }
+
+CONCEPT_MAP_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "nodes": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+                "type": "object",
+                "properties": {
+                    "id": {"type": "string"},
+                    "label": {"type": "string"},
+                    "stage": {"type": "integer"},
+                },
+                "required": ["id", "label", "stage"],
+                "additionalProperties": False,
+            },
+        },
+        "edges": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "source": {"type": "string"},
+                    "target": {"type": "string"},
+                },
+                "required": ["source", "target"],
+                "additionalProperties": False,
+            },
+        },
+    },
+    "required": ["nodes", "edges"],
+    "additionalProperties": False,
+}
+
+SCRIPT_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "opener": {"type": "string"},
+        "cycles": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+                "type": "object",
+                "properties": {
+                    "anecdote": {
+                        "type": "object",
+                        "properties": {
+                            "narration": {"type": "string"},
+                            "image_prompt": {"type": "string"},
+                        },
+                        "required": ["narration", "image_prompt"],
+                        "additionalProperties": False,
+                    },
+                    "concept": {
+                        "type": "object",
+                        "properties": {
+                            "narration": {"type": "string"},
+                            "quote": {"type": "string"},
+                            "map": CONCEPT_MAP_SCHEMA,
+                        },
+                        "required": ["narration", "quote", "map"],
+                        "additionalProperties": False,
+                    },
+                    "connection": {
+                        "type": "object",
+                        "properties": {"narration": {"type": "string"}},
+                        "required": ["narration"],
+                        "additionalProperties": False,
+                    },
+                    "expansion": {
+                        "type": "object",
+                        "properties": {
+                            "narration": {"type": "string"},
+                            "map": CONCEPT_MAP_SCHEMA,
+                            "next_link": {"type": "string"},
+                        },
+                        "required": ["narration", "map", "next_link"],
+                        "additionalProperties": False,
+                    },
+                },
+                "required": ["anecdote", "concept", "connection", "expansion"],
+                "additionalProperties": False,
+            },
+        },
+    },
+    "required": ["opener", "cycles"],
+    "additionalProperties": False,
+}
