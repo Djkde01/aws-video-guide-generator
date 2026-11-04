@@ -84,6 +84,12 @@ def layout(concept_map: dict, stage: int) -> dict:
     return json.loads(graphviz(dot_source(concept_map, stage), "json0"))
 
 
+def drawn_scale(root: ElementTree.Element) -> float:
+    """The smallest scale the SVG can mean, because it rounds its own to two decimals."""
+    transform = root.find(f"{SVG}g").attrib["transform"]
+    return float(re.search(r"scale\(([\d.]+)", transform)[1]) - 0.005
+
+
 def drawn_text(concept_map: dict, stage: int) -> list[str]:
     """Text as Graphviz draws it, after resolving its own label escapes."""
     root = ElementTree.fromstring(graphviz(dot_source(concept_map, stage), "svg"))
@@ -127,7 +133,7 @@ def test_every_node_fits_inside_the_frame(concept_map):
     root = ElementTree.fromstring(graphviz(dot_source(concept_map, 1), "svg"))
     _, _, width, height = (float(value) for value in root.attrib["viewBox"].split())
     group = root.find(f"{SVG}g")
-    scale = re.search(r"scale\(([\d.]+)", group.attrib["transform"])[1]
+    scale = drawn_scale(root)
     x_shift, y_shift = re.search(r"translate\((\S+) (\S+)\)", group.attrib["transform"]).groups()
     drawn = [node for node in group if node.attrib.get("class") == "node"]
     assert drawn
@@ -135,8 +141,19 @@ def test_every_node_fits_inside_the_frame(concept_map):
         for pair in node.find(f"{SVG}path").attrib["d"].replace("M", "").split("C"):
             for point in pair.split():
                 x, y = (float(value) for value in point.split(","))
-                assert 0 <= (x + float(x_shift)) * float(scale) <= width
-                assert 0 <= (y + float(y_shift)) * float(scale) <= height
+                assert 0 <= (x + float(x_shift)) * scale <= width
+                assert 0 <= (y + float(y_shift)) * scale <= height
+
+
+@pytest.mark.parametrize("concept_map", [PRODUCT_MAP, CYCLE_MAP, FLOW_MAP])
+def test_labels_are_large_enough_to_read_in_a_1080p_frame(concept_map):
+    root = ElementTree.fromstring(graphviz(dot_source(concept_map, 99), "svg"))
+    sizes = [
+        float(text.attrib["font-size"]) * drawn_scale(root) for text in root.iter(f"{SVG}text")
+    ]
+
+    assert sizes
+    assert min(sizes) >= 28
 
 
 def test_escaped_hostile_label_cannot_change_the_graph():

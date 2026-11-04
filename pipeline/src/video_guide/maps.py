@@ -36,7 +36,8 @@ def dot_source(concept_map: dict, stage: int) -> str:
         "digraph {",
         f'graph [size="{WIDTH / POINTS_PER_INCH:.4f},{HEIGHT / POINTS_PER_INCH:.4f}!", '
         f'ratio=fill, dpi={POINTS_PER_INCH}, viewport="{WIDTH},{HEIGHT}", bgcolor="#fbf3e4"];',
-        'node [shape=box, style="rounded,filled", fillcolor="#e9a15b", fontname="DejaVu Sans"];',
+        'node [shape=box, style="rounded,filled", fillcolor="#e9a15b", fontname="DejaVu Sans", '
+        "fontsize=32, margin=0.2];",
     ]
     names: dict[str, str] = {}
     stages: dict[str, int] = {}
