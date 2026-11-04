@@ -13,14 +13,13 @@ Four milestones take the project from an empty repository to the [definition of 
 
 These steps belong to the account owner. Only the spikes depend on them.
 
-- [ ] Submit the Anthropic first-time use form from the Bedrock console in `us-west-2`. It can stay pending, and Claude returns `AccessDeniedException` until it is available.
 - [ ] Confirm the account has a valid payment method for AWS Marketplace.
-- [ ] Use a non-root identity that can deploy with CDK and invoke Bedrock and Polly, with `aws-marketplace:Subscribe`, `Unsubscribe` and `ViewSubscriptions`.
+- [ ] Use a non-root identity that can deploy with CDK and invoke Bedrock and Polly. See the deployment identity in [SECURITY.md](SECURITY.md).
 - [ ] Configure a named AWS CLI profile (`aws login` requires AWS CLI 2.32 or later).
 - [ ] Authorize the profile, the account ID and the alert email for spikes and deployments in `us-west-2`, with a 50 USD limit, the credits for this project.
 - [ ] Check in the Billing console whether the credits cover Marketplace-billed models.
 
-The first call to each third-party model starts a Marketplace subscription that can take up to 15 minutes, so this must not first happen on demo day.
+The first call to a model sold through Marketplace starts a Marketplace subscription that can take up to 15 minutes, so this must not first happen on demo day.
 
 ## M1. Foundations and spikes
 
@@ -31,7 +30,7 @@ The first call to each third-party model starts a Marketplace subscription that 
 | Spike: Stable Image Core, with and without Style Guide | Style choice and real resolution are decided from sample images |
 | Spike: Polly generative es-MX | The owner picked the voice by ear |
 | Spike: ffmpeg and Graphviz on a container-image Lambda | A short clip with a map reveal renders on Lambda, with time and memory recorded |
-| Spike: structured script with Sonnet 5.5 | Latency, including schema compilation, and cost per script are recorded |
+| Spike: structured script with Mistral Large 3 | Latency, including schema compilation, and cost per script are recorded |
 
 ## M2. Pipeline
 

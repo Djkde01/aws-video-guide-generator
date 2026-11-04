@@ -171,10 +171,7 @@
       "Effect": "Allow",
       "Action": "bedrock:InvokeModel",
       "Resource": [
-        "arn:aws:bedrock:us-west-2:ACCOUNT_ID:inference-profile/us.anthropic.claude-sonnet-5-5",
-        "arn:aws:bedrock:us-east-1::foundation-model/anthropic.claude-sonnet-5-5",
-        "arn:aws:bedrock:us-east-2::foundation-model/anthropic.claude-sonnet-5-5",
-        "arn:aws:bedrock:us-west-2::foundation-model/anthropic.claude-sonnet-5-5",
+        "arn:aws:bedrock:us-west-2::foundation-model/mistral.mistral-large-3-675b-instruct",
         "arn:aws:bedrock:us-west-2::foundation-model/stability.stable-image-core-v1:1"
       ]
     },

@@ -117,7 +117,7 @@ def test_the_call_records_its_cost_under_the_document(fake_bedrock):
 
     plan_series(client, costs, "doc", "Text", config.DEFAULT_LIMITS)
 
-    assert costs.video_total("doc") == Decimal("0.0242")
+    assert costs.video_total("doc") == Decimal("0.0035")
 
 
 def test_a_call_over_the_spend_limit_never_reaches_the_model(fake_bedrock):

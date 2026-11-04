@@ -55,7 +55,7 @@ Everything runs in `us-west-2`, the region verified for these models.
 | Step | Service or tool |
 |------|-----------------|
 | Text extraction | pypdf |
-| Script writing | Claude Sonnet 5.5 on Amazon Bedrock, with structured output |
+| Script writing | Mistral Large 3 on Amazon Bedrock, with structured output |
 | Illustrations | Stable Image Core on Amazon Bedrock, chosen by the owner from samples. |
 | Concept maps | Graphviz |
 | Narration | Amazon Polly generative, es-MX, with the voice Andrés, chosen by the owner by ear. |
@@ -119,6 +119,7 @@ Rows with a date were checked on AWS. The rest have not been measured yet.
 | Warm generation time for 4 minutes | 2 to 3 minutes, derived from the line above | Rehearsal of the demo configuration |
 | Stable Image Core keeps a consistent style | Yes, after fixing the style text and a negative prompt | Four samples on 2026-11-04; check again in the first full video |
 | Image resolution on Bedrock reaches 1080p | Yes: Core returned 2016x1152 for 16:9, which is 7:4, so rendering crops it | Spike on 2026-11-04 |
-| Graphviz and ffmpeg package and run well on Lambda | Tested locally only | Spike in M1 |
+| Graphviz and ffmpeg package and run well on Lambda | Yes: an 80-second 1080p clip took 49 seconds | Spike on 2026-11-04 |
+| Mistral Large 3 writes good Spanish scripts on every run | One good run, and the first run needed stricter rules. Code rejects scripts off target or with text not meant to be read | First full video in M2 |
 | Spanish quality of Polly is good enough | Yes: the owner chose Andrés by ear on 2026-11-04 | Listening test in M1 |
 | AWS credits cover Marketplace-billed models | Bedrock is listed in the credit terms; Marketplace is not confirmed | First invoice lines in the Billing console |

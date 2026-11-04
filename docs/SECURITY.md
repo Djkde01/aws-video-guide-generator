@@ -38,28 +38,27 @@ Each Lambda gets its own role with only what its step needs:
 | Step | Permissions |
 |------|-------------|
 | Text extraction | Read the upload prefix, write the text prefix |
-| Script generation | `bedrock:InvokeModel` on the chosen inference profile and foundation models |
+| Script generation | `bedrock:InvokeModel` on the chosen foundation model |
 | Illustrations | `bedrock:InvokeModel` on the chosen image models, write the media prefix |
 | Narration | `polly:SynthesizeSpeech`, write the media prefix |
 | Rendering | Read the media prefix, write the video prefix |
 
-Scope to prefixes and model ARNs, not `*`. The Marketplace permissions (`aws-marketplace:Subscribe`, `Unsubscribe`, `ViewSubscriptions`) are for the identity making the first invocation of each model, and application roles do not need them afterward.
+Scope to prefixes and model ARNs, not `*`. The Marketplace permissions (`aws-marketplace:Subscribe`, `Unsubscribe`, `ViewSubscriptions`) are for the identity making the first invocation of a model sold through Marketplace, such as Stable Image Core. In a new account, make that call as an administrator before narrowing. The operator and application roles do not need them.
 
 ### Deployment identity
 
-`infra/iam/` holds three policies, with `ACCOUNT_ID` as a placeholder:
+`infra/iam/` holds two policies, with `ACCOUNT_ID` as a placeholder:
 
 | Policy | Attached to | Limits |
 |--------|-------------|--------|
 | `video-guide-operator` | The IAM user that deploys | Stacks, roles and resources named `VideoGuide*` or `videoguide*`, this project's bootstrap assets, the chosen models, Polly |
-| `video-guide-first-invocation` | The same user, until Claude answers its first call | Marketplace subscribe to the Claude product only, and view |
 | `video-guide-boundary` | Every role in the stacks, through `@aws-cdk/core:permissionsBoundary` | What pipeline roles can ever hold |
 
 Stacks use `CliCredentialsStackSynthesizer`, so CloudFormation acts with the operator's own permissions and the bootstrap roles stay unused. An administrator runs `cdk bootstrap` once, because writing unbounded roles would let the operator grant itself anything: a role whose trust policy names a user in the same account needs no `sts:AssumeRole` on that user.
 
 The project has its own bootstrap, with the qualifier `videoguide` and the stack `CDKToolkit-videoguide`. This leaves any other CDK project in the account untouched: the default bootstrap's assets decide what its administrator role deploys, so the operator must not write to them.
 
-Add a service to the operator and boundary policies when a stack starts using it. Detach `video-guide-first-invocation` once Claude has answered.
+Add a service to the operator and boundary policies when a stack starts using it.
 
 ## Untrusted input
 

@@ -3,6 +3,7 @@
 The script stays a plain validated dict, because it travels as JSON between pipeline steps.
 """
 
+import re
 from typing import Any
 
 from video_guide.cost import CostLedger
@@ -12,6 +13,12 @@ from video_guide.series import PlannedVideo
 
 MAX_OUTPUT_TOKENS = 8_000
 WORDS_PER_MINUTE = 150
+BEATS_PER_CYCLE = 4
+# A script far from its target misses the video's duration by minutes.
+WORD_TOLERANCE = 0.3
+NOT_SPOKEN = re.compile(
+    r"\*\*|^\s*(#|[-*]\s|\d+\.\s)|\bvisual\s*:", re.IGNORECASE | re.MULTILINE
+)
 
 SYSTEM_PROMPT = """You write the script of a narrated explainer video from a document.
 The video block holds its title and summary. This is video {position} of {total}.
@@ -20,10 +27,17 @@ Write exactly {cycles} cycle(s), about {words} words of narration in total.
 Each cycle has four beats, in this order:
 - anecdote: a short story that sets up the concept, with a prompt in English for its illustration.
 - concept: explains the concept, with a concept map and a quote.
-- connection: ties the concept back to the anecdote.
+- connection: ties the concept back to the anecdote, and anecdote_callback names in a few
+  English words the moment of the anecdote it returns to.
 - expansion: deepens the concept or connects it to a new one, with a concept map.
 
 Rules:
+- narration holds only the words read aloud: plain text, with no Markdown, lists,
+  stage directions or descriptions of images. Images belong only in image_prompt and map.
+- image_prompt is always in English, even though the narration is in Spanish.
+- Write at most {beat_words} words in each beat. Beats that run long make the video too long.
+- A quote is one continuous passage from the document,
+  with no quotation marks around it and nothing joined or changed.
 - Anecdotes are fictional, and never attributed to real people or companies.
 - Take technical facts only from the document.
 - Write the narration in Spanish, even when the document is in another language.
@@ -67,6 +81,7 @@ def write_script(
             total=total,
             cycles=cycles,
             words=video.minutes * WORDS_PER_MINUTE,
+            beat_words=video.minutes * WORDS_PER_MINUTE // (cycles * BEATS_PER_CYCLE),
             opener_rule=SERIES_OPENER_RULE if total > 1 else SINGLE_OPENER_RULE,
         ),
         user=(
@@ -78,7 +93,7 @@ def write_script(
         schema_name="video_script",
         max_tokens=MAX_OUTPUT_TOKENS,
     )
-    _check_rules(script, cycles, total)
+    _check_rules(script, cycles, total, video.minutes * WORDS_PER_MINUTE)
     if total == 1:
         script["opener"] = ""
     # No cycle follows the last one, so a link there would point at nothing.
@@ -86,7 +101,7 @@ def write_script(
     return script
 
 
-def _check_rules(script: dict, cycles: int, total: int) -> None:
+def _check_rules(script: dict, cycles: int, total: int, target_words: int) -> None:
     if len(script["cycles"]) != cycles:
         raise ScriptRejected(f"Expected {cycles} cycle(s), got {len(script['cycles'])}")
     if total > 1 and not script["opener"].strip():
@@ -98,6 +113,18 @@ def _check_rules(script: dict, cycles: int, total: int) -> None:
             raise ScriptRejected(f"Cycle {number} has a blank narration")
         if number < cycles and not cycle["expansion"]["next_link"].strip():
             raise ScriptRejected(f"Cycle {number} has no link to the next cycle")
+        for beat in cycle:
+            if NOT_SPOKEN.search(cycle[beat]["narration"]):
+                raise ScriptRejected(
+                    f"Cycle {number} {beat} narration holds text not meant to be read"
+                )
+    words = sum(
+        len(cycle[beat]["narration"].split()) for cycle in script["cycles"] for beat in cycle
+    )
+    if abs(words - target_words) > target_words * WORD_TOLERANCE:
+        raise ScriptRejected(
+            f"The narration has {words} words, far from the target of {target_words}"
+        )
 
 
 def narrated_segments(script: dict) -> list[str]:

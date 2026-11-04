@@ -49,7 +49,7 @@ def call_structured(
             modelId=config.SCRIPT_MODEL_ID,
             system=[{"text": system}],
             messages=[{"role": "user", "content": [{"text": user}]}],
-            inferenceConfig={"maxTokens": max_tokens},
+            inferenceConfig={"maxTokens": max_tokens, "temperature": config.SCRIPT_TEMPERATURE},
             outputConfig={
                 "textFormat": {
                     "type": "json_schema",

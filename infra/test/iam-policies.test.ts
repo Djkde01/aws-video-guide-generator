@@ -17,13 +17,11 @@ const allows = (statements: Statement[], action: string) =>
 
 const operator = load("video-guide-operator");
 const boundary = load("video-guide-boundary");
-const firstInvocation = load("video-guide-first-invocation");
 const actions = (statements: Statement[]) => statements.flatMap((s) => list(s.Action));
 
 describe.each([
   ["video-guide-operator", operator],
   ["video-guide-boundary", boundary],
-  ["video-guide-first-invocation", firstInvocation],
 ])("%s", (name, statements) => {
   it("fits the managed policy size limit", () => {
     const text = readFileSync(new URL(`../iam/${name}.json`, import.meta.url), "utf8");
@@ -54,27 +52,12 @@ describe("boundary policy", () => {
   });
 });
 
-describe("first invocation policy", () => {
-  it("subscribes only to the Claude model, and fails closed without a product id", () => {
-    const [subscribe] = allows(firstInvocation, "aws-marketplace:Subscribe");
-    expect(list(subscribe.Action)).toEqual(["aws-marketplace:Subscribe"]);
-    expect(subscribe.Condition).toEqual({
-      "ForAllValues:StringEquals": { "aws-marketplace:ProductId": ["prod-pjfguoisodbd6"] },
-      Null: { "aws-marketplace:ProductId": "false" },
-    });
-  });
-
-  it("cannot cancel the subscriptions of other projects", () => {
-    expect(actions(firstInvocation)).not.toContain("aws-marketplace:Unsubscribe");
-  });
-});
-
 describe("operator policy", () => {
   it("cannot assume any role, including the CDK bootstrap roles", () => {
     expect(actions(operator).filter((a) => a.startsWith("sts:"))).toEqual([]);
   });
 
-  it("holds no Marketplace access, which only the temporary policy grants", () => {
+  it("holds no Marketplace access", () => {
     expect(actions(operator).filter((a) => a.startsWith("aws-marketplace:"))).toEqual([]);
   });
 
@@ -134,12 +117,15 @@ describe("operator policy", () => {
     }
   });
 
-  it("invokes only the chosen models", () => {
-    const resources = allows(operator, "bedrock:InvokeModel").flatMap((s) => list(s.Resource));
-    expect(resources.some((r) => r.includes("anthropic.claude-sonnet-5-5"))).toBe(true);
-    expect(resources.some((r) => r.includes("stability.stable-image-core-v1:1"))).toBe(true);
-    expect(resources.every((r) => !r.endsWith("foundation-model/*") && r !== "*")).toBe(true);
-    expect(resources.every((r) => !r.includes("bedrock:*"))).toBe(true);
+  it.each([
+    ["operator", operator],
+    ["boundary", boundary],
+  ])("lets the %s invoke only the chosen models", (_name, statements) => {
+    const resources = allows(statements, "bedrock:InvokeModel").flatMap((s) => list(s.Resource));
+    expect(resources.sort()).toEqual([
+      "arn:aws:bedrock:us-west-2::foundation-model/mistral.mistral-large-3-675b-instruct",
+      "arn:aws:bedrock:us-west-2::foundation-model/stability.stable-image-core-v1:1",
+    ]);
   });
 });
 

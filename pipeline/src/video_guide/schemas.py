@@ -88,10 +88,15 @@ SCRIPT_SCHEMA = {
                         "required": ["narration", "quote", "map"],
                         "additionalProperties": False,
                     },
+                    # With narration as the only field, Mistral Large 3 often kept writing
+                    # that string until max_tokens. A field after it ended that in 5 of 5 runs.
                     "connection": {
                         "type": "object",
-                        "properties": {"narration": {"type": "string"}},
-                        "required": ["narration"],
+                        "properties": {
+                            "narration": {"type": "string"},
+                            "anecdote_callback": {"type": "string"},
+                        },
+                        "required": ["narration", "anecdote_callback"],
                         "additionalProperties": False,
                     },
                     "expansion": {

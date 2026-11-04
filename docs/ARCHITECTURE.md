@@ -22,8 +22,8 @@ flowchart TD
 | Step | Input | Output | Service or tool |
 |------|-------|--------|-----------------|
 | Extract text | Document in S3 | Plain text | pypdf on Lambda |
-| Plan series | Text | Topics, count, durations | Claude Sonnet 5.5 on Bedrock |
-| Write script | Topic | Structured script with narrative beats | Claude Sonnet 5.5, structured output |
+| Plan series | Text | Topics, count, durations | Mistral Large 3 on Bedrock |
+| Write script | Topic | Structured script with narrative beats | Mistral Large 3, structured output |
 | Verify quotes | Script and text | Accepted script, or one retry | Code on Lambda |
 | Illustrations | Anecdote prompts | Images in S3 | Stable Image Core on Bedrock |
 | Concept maps | JSON from the script | One image per reveal stage | Graphviz on Lambda |
@@ -65,6 +65,7 @@ scripts/            # Evidence gate and its test
 | Choice | Why | Alternative rejected |
 |--------|-----|---------------------|
 | Graphviz for concept maps | About 0.06 s per stage and 50 MB, no browser, native 16:9, stable layout when hiding nodes | Mermaid: about 1.26 s per stage, 730 MB with a headless browser |
+| Mistral Large 3 for scripts | Answered on this account, supports structured output, kept to the word target and verified its quotes in trials on 2026-11-04 | Claude Sonnet 5.5: account restriction returns 403. DeepSeek V3.2: 355 of 750 words, one quote not found |
 | Images with zoom | Keeps a 5-minute video near the 1 USD target | Generative video: cost |
 | Polly generative | AWS native, no endpoint to run | SageMaker speech models: endpoint cost |
 | pypdf | Text PDFs need no paid extraction | Textract: unnecessary cost, and OCR is out of scope |

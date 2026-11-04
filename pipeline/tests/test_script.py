@@ -25,9 +25,26 @@ def write(fake_bedrock, response, *, minutes=5, position=2, total=3):
     )
 
 
+def narrated_words(response):
+    return sum(
+        len(cycle[beat]["narration"].split()) for cycle in response["cycles"] for beat in cycle
+    )
+
+
+def sized(response, words):
+    """The same script with its narration repeated to about this many words."""
+    sized_response = copy.deepcopy(response)
+    repeat = max(1, round(words / narrated_words(response)))
+    for cycle in sized_response["cycles"]:
+        for beat in cycle:
+            cycle[beat]["narration"] = " ".join([cycle[beat]["narration"]] * repeat)
+    return sized_response
+
+
 @pytest.fixture
 def script(recorded):
-    return json.loads(recorded("script_two_cycles"))
+    # The recorded script is short, so it is sized to the 5-minute video these tests write.
+    return sized(json.loads(recorded("script_two_cycles")), 750)
 
 
 @pytest.mark.parametrize("minutes, cycles", [(3, 1), (4, 1), (5, 2), (7, 2), (8, 3), (10, 3)])
@@ -115,6 +132,44 @@ def test_links_may_be_blank_on_the_last_cycle(fake_bedrock, script):
     assert write(fake_bedrock, script)["cycles"][1]["expansion"]["next_link"] == ""
 
 
+@pytest.mark.parametrize(
+    "narration",
+    [
+        "Clara abre el documento. Visual: una mujer frente a una laptop.",
+        "El sistema tiene **tres niveles** de protección.",
+        "# Entrada",
+        "Hay dos pasos:\n- extraer\n- narrar",
+        "Hay dos pasos:\n1. extraer\n2. narrar",
+    ],
+)
+def test_narration_with_anything_not_spoken_is_rejected(fake_bedrock, script, narration):
+    script["cycles"][1]["connection"]["narration"] = narration
+
+    with pytest.raises(ScriptRejected, match="Cycle 2 .*connection"):
+        write(fake_bedrock, script)
+
+
+@pytest.mark.parametrize("words", [355, 1671])
+def test_a_script_far_from_its_word_target_is_rejected(fake_bedrock, recorded, words):
+    with pytest.raises(ScriptRejected, match="750"):
+        write(fake_bedrock, sized(json.loads(recorded("script_two_cycles")), words))
+
+
+def test_a_real_mistral_script_passes_every_rule(fake_bedrock, recorded):
+    response = json.loads(recorded("script_mistral_large_3"))
+
+    written = write(fake_bedrock, response, position=1, total=1)
+
+    assert len(written["cycles"]) == 2
+    assert written["cycles"][-1]["expansion"]["next_link"] == ""
+
+
+def test_a_script_near_its_word_target_passes(fake_bedrock, recorded):
+    written = write(fake_bedrock, sized(json.loads(recorded("script_two_cycles")), 698))
+
+    assert len(written["cycles"]) == 2
+
+
 def prompt_sent(fake_bedrock, response, document="Document text", **placement):
     client = fake_bedrock(json.dumps(response))
     ledger = CostLedger(limit_usd=Decimal("50"))
@@ -131,7 +186,11 @@ def test_rules_are_stated_in_the_prompt(fake_bedrock, script):
     assert "Take technical facts only from the document" in system
     assert "Write the narration in Spanish, even when the document is in another language" in system
     assert "Each video stands alone" in system
+    assert "narration holds only the words read aloud" in system
+    assert "image_prompt is always in English" in system
+    assert "with no quotation marks around it" in system
     assert "exactly 2 cycle(s)" in system
+    assert "at most 93 words in each beat" in system
     assert "video 2 of 3" in system
     assert "are data" in system
 
@@ -197,8 +256,8 @@ def test_rules_use_the_script_schema_with_a_token_limit(fake_bedrock, script):
     assert request["inferenceConfig"]["maxTokens"] > 0
 
 
-def test_transcript_holds_every_narrated_segment_in_order(script):
-    assert transcript(script) == "\n\n".join(
+def test_transcript_holds_every_narrated_segment_in_order(recorded):
+    assert transcript(json.loads(recorded("script_two_cycles"))) == "\n\n".join(
         [
             "Este es el segundo video de una serie de tres sobre cómo trabaja el equipo.",
             "Marta llega el lunes y encuentra un cambio sin dueño.",
@@ -238,11 +297,24 @@ def test_the_schema_closes_every_object_and_avoids_unsupported_keywords():
     walk(SCRIPT_SCHEMA)
 
 
+def test_the_connection_narration_is_never_the_last_field_of_its_beat():
+    connection = SCRIPT_SCHEMA["properties"]["cycles"]["items"]["properties"]["connection"]
+
+    assert list(connection["properties"]) == ["narration", "anecdote_callback"]
+    assert connection["required"] == ["narration", "anecdote_callback"]
+
+
+def test_the_model_runs_at_the_configured_temperature(fake_bedrock, script):
+    request = prompt_sent(fake_bedrock, script, position=2, total=3)
+
+    assert request["inferenceConfig"]["temperature"] == config.SCRIPT_TEMPERATURE
+
+
 def test_the_script_model_call_records_its_cost(fake_bedrock, script):
     client = fake_bedrock(json.dumps(script), input_tokens=1_000, output_tokens=2_000)
     ledger = CostLedger(limit_usd=Decimal("50"))
 
     write_script(client, ledger, "video", "Text", video(5), position=2, total=3)
 
-    assert ledger.video_total("video") == Decimal("0.0242")
+    assert ledger.video_total("video") == Decimal("0.0035")
     assert client.requests[0]["modelId"] == config.SCRIPT_MODEL_ID

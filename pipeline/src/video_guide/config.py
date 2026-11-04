@@ -5,11 +5,12 @@ from decimal import Decimal
 from video_guide.limits import Limits
 
 REGION = "us-west-2"
-SCRIPT_MODEL_ID = "us.anthropic.claude-sonnet-5-5"
+SCRIPT_MODEL_ID = "mistral.mistral-large-3-675b-instruct"
+SCRIPT_TEMPERATURE = 0.3
 
-# Verified on 2026-11-03. See docs/PERFORMANCE.md.
-SCRIPT_INPUT_USD_PER_MILLION_TOKENS = Decimal("2.20")
-SCRIPT_OUTPUT_USD_PER_MILLION_TOKENS = Decimal("11")
+# Verified on 2026-11-04. See docs/PERFORMANCE.md.
+SCRIPT_INPUT_USD_PER_MILLION_TOKENS = Decimal("0.50")
+SCRIPT_OUTPUT_USD_PER_MILLION_TOKENS = Decimal("1.50")
 IMAGE_USD = {"core": Decimal("0.04"), "style_guide": Decimal("0.07")}
 NARRATION_USD_PER_MILLION_CHARACTERS = Decimal("30")
 

@@ -1,0 +1,193 @@
+{
+  "opener": "",
+  "cycles": [
+    {
+      "anecdote": {
+        "narration": "Imagina a Clara, una desarrolladora en una startup de Medellín. Tiene un documento técnico de cuarenta páginas sobre un nuevo algoritmo de recomendación. El equipo de producto le pide que explique el algoritmo en un video corto para los inversores. Clara no tiene tiempo para grabarse, editar imágenes o contratar actores. Abre su navegador, sube el PDF y en menos de cinco minutos recibe un video narrado, con ilustraciones y mapas conceptuales, listo para compartir. La pregunta es: ¿qué exactamente construyó ese sistema para Clara?",
+        "image_prompt": "Clara, a young Latina developer, sitting at a modern desk in a cozy home office, uploading a PDF document to a laptop. The screen shows a progress bar labeled 'Generando video...'. Soft light, warm colors, realistic style."
+      },
+      "concept": {
+        "narration": "El sistema que Clara usó es un MVP, un Producto Mínimo Viable, diseñado para convertir documentos en videos explicativos narrados. Su alcance está definido por decisiones técnicas y narrativas. Por ejemplo, acepta documentos en PDF, TXT o MD, pero no escanea imágenes. Genera entre uno y cinco videos de tres a diez minutos, en español, con una sola voz. Cada video sigue un ciclo repetido: una anécdota ilustrada, un concepto con mapa, una conexión y una expansión. Como dice el documento: a 5-minute explainer video costs under 1 USD on AWS.",
+        "quote": "a 5-minute explainer video costs under 1 USD on AWS",
+        "map": {
+          "nodes": [
+            {
+              "id": "MVP",
+              "label": "MVP",
+              "stage": 1
+            },
+            {
+              "id": "documento",
+              "label": "Documento (PDF/TXT/MD)",
+              "stage": 1
+            },
+            {
+              "id": "videos",
+              "label": "1-5 videos (3-10 min)",
+              "stage": 2
+            },
+            {
+              "id": "ciclo",
+              "label": "Ciclo narrativo",
+              "stage": 3
+            },
+            {
+              "id": "costo",
+              "label": "<1 USD por 5 min",
+              "stage": 4
+            }
+          ],
+          "edges": [
+            {
+              "source": "MVP",
+              "target": "documento"
+            },
+            {
+              "source": "MVP",
+              "target": "videos"
+            },
+            {
+              "source": "videos",
+              "target": "ciclo"
+            },
+            {
+              "source": "videos",
+              "target": "costo"
+            }
+          ]
+        }
+      },
+      "connection": {
+        "narration": "Volvamos al momento en que Clara sube su documento. El sistema no solo extrae texto, sino que decide cuántos videos generar y de qué duración. Cada video sigue ese ciclo narrativo: la anécdota de Clara sería la ilustración inicial, luego el concepto del algoritmo explicado con un mapa, luego la conexión que vuelve a su historia, y finalmente una expansión que profundiza. Todo esto, con un costo medido y real, como promete el documento.",
+        "anecdote_callback": "Clara sube el PDF"
+      },
+      "expansion": {
+        "narration": "Pero, ¿por qué limitar el alcance? Porque cada decisión reduce complejidad y costo. Por ejemplo, usar imágenes estáticas con zoom en lugar de video generativo mantiene el presupuesto bajo. La voz única y el estilo fijo evitan configuraciones interminables. Incluso el límite de páginas asegura que el sistema no se sobrecargue. Como dice el documento: The system decides how many and how long. Esto no es una limitación, sino una estrategia para entregar valor rápido y medible.",
+        "map": {
+          "nodes": [
+            {
+              "id": "alcance",
+              "label": "Alcance definido",
+              "stage": 1
+            },
+            {
+              "id": "decisiones",
+              "label": "Decisiones técnicas",
+              "stage": 2
+            },
+            {
+              "id": "costo",
+              "label": "Costo controlado",
+              "stage": 3
+            },
+            {
+              "id": "valor",
+              "label": "Valor medible",
+              "stage": 4
+            }
+          ],
+          "edges": [
+            {
+              "source": "alcance",
+              "target": "decisiones"
+            },
+            {
+              "source": "decisiones",
+              "target": "costo"
+            },
+            {
+              "source": "costo",
+              "target": "valor"
+            }
+          ]
+        },
+        "next_link": "Pero, ¿cómo se traduce ese alcance en un flujo de trabajo real?"
+      }
+    },
+    {
+      "anecdote": {
+        "narration": "Ahora imagina a Mateo, un organizador del AWS User Group Pereira. Faltan dos semanas para la demostración en vivo y necesita un video de respaldo. El sistema debe estar listo para el 16 de noviembre de 2026, pero la charla podría adelantarse al 18. Mateo sube el documento, configura el límite de un solo video de hasta cuatro minutos y activa la generación. Mientras explica la arquitectura al público, el sistema trabaja en segundo plano. Si el video no termina a tiempo, el respaldo ya está listo, con su costo real medido.",
+        "image_prompt": "Mateo, a Latino man in his 30s, presenting at a tech meetup. A large screen behind him shows a diagram of AWS services. The audience watches attentively. On a side table, a laptop displays a progress bar for video generation."
+      },
+      "concept": {
+        "narration": "El flujo de trabajo que usa Mateo está diseñado para la demostración en vivo. El sistema no solo genera videos, sino que se ajusta a límites específicos: un máximo de un video, de hasta cuatro minutos, con un mínimo de tres. Esto reduce el riesgo de fallos durante la charla. Además, el documento especifica que el backup video for the demo is generated, lo que garantiza que Mateo tenga contenido listo. Cada paso, desde la extracción de texto hasta la narración, está orquestado con AWS Step Functions, con reintentos automáticos si algo falla.",
+        "quote": "The backup video for the demo is generated",
+        "map": {
+          "nodes": [
+            {
+              "id": "demo",
+              "label": "Demo en vivo",
+              "stage": 1
+            },
+            {
+              "id": "límites",
+              "label": "Límites (1 video, 3-4 min)",
+              "stage": 2
+            },
+            {
+              "id": "backup",
+              "label": "Video de respaldo",
+              "stage": 3
+            },
+            {
+              "id": "orquestación",
+              "label": "Step Functions",
+              "stage": 4
+            }
+          ],
+          "edges": [
+            {
+              "source": "demo",
+              "target": "límites"
+            },
+            {
+              "source": "demo",
+              "target": "backup"
+            },
+            {
+              "source": "demo",
+              "target": "orquestación"
+            }
+          ]
+        }
+      },
+      "connection": {
+        "narration": "Volvamos al momento en que Mateo configura el sistema. Al establecer esos límites, no solo acelera la generación, sino que asegura que el video esté listo para el minuto treinta de su charla. Si el sistema falla, el respaldo ya está generado, con su costo real registrado. Así, la demostración no depende de la suerte, sino de un flujo de trabajo probado y medido.",
+        "anecdote_callback": "Mateo configura el límite"
+      },
+      "expansion": {
+        "narration": "Este flujo de trabajo también refleja una filosofía clave: medir todo. Desde el costo por video hasta el tiempo de generación, cada métrica está diseñada para validar la tesis del MVP. Por ejemplo, el documento menciona que warm generation time for 4 minutes es de dos a tres minutos. Esto no es un dato arbitrario, sino el resultado de pruebas reales. Incluso el estilo de las imágenes se fija para mantener la coherencia, como se comprobó con cuatro muestras el 4 de noviembre de 2026.",
+        "map": {
+          "nodes": [
+            {
+              "id": "flujo",
+              "label": "Flujo de trabajo",
+              "stage": 1
+            },
+            {
+              "id": "métricas",
+              "label": "Métricas medidas",
+              "stage": 2
+            },
+            {
+              "id": "validación",
+              "label": "Tesis validada",
+              "stage": 3
+            }
+          ],
+          "edges": [
+            {
+              "source": "flujo",
+              "target": "métricas"
+            },
+            {
+              "source": "métricas",
+              "target": "validación"
+            }
+          ]
+        },
+        "next_link": ""
+      }
+    }
+  ]
+}
