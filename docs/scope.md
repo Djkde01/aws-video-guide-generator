@@ -1,0 +1,124 @@
+# MVP scope: document to narrated explainer videos on AWS
+
+Upload a document and get 1 to 5 narrated explainer videos in Spanish, in the style of NotebookLM, built only with AWS services. The MVP is demonstrated live at AWS User Group Pereira (tentatively November 25, 2026; November 18 at the earliest) and must be ready by **November 16, 2026**.
+
+The thesis to prove: **a 5-minute explainer video costs under 1 USD on AWS.** This is a measured acceptance criterion, not a marketing claim.
+
+## Definition of done
+
+- [ ] The stack deploys with CDK on a clean AWS account.
+- [ ] A document of up to about 50 pages produces 1 to 5 videos of 3 to 10 minutes each.
+- [ ] The home page lists videos grouped by document, each with its transcript and real cost.
+- [ ] A 5-minute video is measured at under 1 USD.
+- [ ] The backup video for the demo is generated.
+
+## What gets built
+
+| Area | Decision |
+|------|----------|
+| Input | PDF with a text layer, TXT or MD, up to about 50 pages. No OCR. |
+| Output | 1 to 5 MP4 videos of 3 to 10 minutes. The system decides how many and how long. |
+| Language | Spanish with one narrator. English documents are narrated in Spanish. |
+| Visual format | Narrated slideshow: each image holds 30 to 120 seconds with a slow zoom. No generative video. |
+| Concept maps | Generated from JSON and rendered with Graphviz, revealed zone by zone in sync with the narration. |
+| Visual style | One fixed style, with no selector. |
+| Deployment | Open source reference architecture, deployed per account. Single-tenant. MIT license. |
+
+### Narrative
+
+Each video repeats one cycle, about one cycle at 3 minutes and up to three at 10 minutes. The expansion links to the next cycle.
+
+| Beat | Purpose | Visual |
+|------|---------|--------|
+| Anecdote | Fictional, illustrative story derived from the document's context | Generated illustration |
+| Concept | Explanation based on the document | Concept map |
+| Connection | Ties the concept back to the anecdote | Reuses the anecdote image |
+| Expansion | Deepens the concept or connects it to a new one | Concept map |
+
+Rules:
+
+- Anecdotes are not attributed to real people or companies. Technical facts come only from the document.
+- Each concept segment carries a literal quote from the document, in its original language. Code verifies that the quote exists, with one retry.
+- Multiple videos form a series: a prior pass splits the topics, each video stands alone, and each opens with a line placing it in the set.
+
+### Web application
+
+- Upload page with an access code.
+- Progress view, polling every 5 seconds.
+- Player with the transcript below it, instead of subtitles.
+- Home page listing videos grouped by document, with the real cost of each.
+
+## Stack
+
+Everything runs in `us-west-2`, the region verified for these models.
+
+| Step | Service or tool |
+|------|-----------------|
+| Text extraction | pypdf |
+| Script writing | Claude Sonnet 5.5 on Amazon Bedrock, with structured output |
+| Illustrations | Stable Image Core on Amazon Bedrock. Style Guide is added only if the spike shows it is needed. |
+| Concept maps | Graphviz |
+| Narration | Amazon Polly generative, es-MX. The voice (Mía or Andrés) is chosen by ear. |
+| Rendering | ffmpeg on a container-image Lambda |
+| Orchestration | AWS Step Functions Standard, with an inline Map and limited concurrency |
+| Storage | Private S3 bucket, with signed URLs |
+| Application code | Python Lambdas, React with Vite |
+| Web hosting | Private S3 bucket behind CloudFront |
+| Infrastructure | CDK in TypeScript |
+
+## Limits and safeguards
+
+| Setting | Default | Live demo |
+|---------|---------|-----------|
+| Maximum videos per generation | 5 | 1 |
+| Maximum minutes per video | 10 | 4 |
+| Minimum minutes per video | 3 | 3 |
+
+- API access requires a shared access code, and a daily generation cap applies.
+- A budget alert covers the account. It only notifies, and with a delay of hours, so spikes also count their spend in code.
+- During the talk, only the presenter generates videos.
+
+## Failure handling
+
+| Failure | Behavior |
+|---------|----------|
+| Any pipeline step fails or is throttled | Retry with backoff |
+| An image is filtered | Retry with a reworded prompt, then reuse the previous image |
+| A quote is not found in the document | Retry once |
+
+## Live demo configuration
+
+- Generate one video of up to 4 minutes, about one narrative cycle.
+- Start it early in the talk, explain the architecture while it runs, and play it near the end.
+- If it has not finished by about minute 30 of the 40-minute slot, switch to the backup.
+- The backup is a 5-minute video from the same document, and it carries the measured cost.
+- Warm the structured output schema before the talk, because a new schema can take up to about 90 seconds to compile and stays cached for 24 hours.
+
+## Out of scope
+
+| Item | Note |
+|------|------|
+| Multiple users, billing | The deployment is single-tenant |
+| Generative video | Replaced by images with zoom, to keep the cost low |
+| OCR and scanned PDFs | Text layer only |
+| Other languages, multiple narrators | Spanish with one narrator only |
+| Subtitles | The transcript covers this need |
+| Style selector | One fixed style |
+| Video deletion | No delete button and no automatic expiry |
+| Slides, NotebookLM comparison, rehearsal | After the MVP works |
+
+## Assumptions to validate
+
+None of these has been measured on AWS yet.
+
+| Assumption | Current estimate | Validated by |
+|------------|------------------|--------------|
+| Cost of a 5-minute video | 0.35 to 0.90 USD | Measurement in M4 |
+| Cost of a 10-minute video | 0.61 to 1.79 USD | Measurement in M4 |
+| Warm generation time for 5 minutes | 3 to 5 minutes | Spike in M1 |
+| Warm generation time for 4 minutes | 2 to 3 minutes, derived from the line above | Rehearsal of the demo configuration |
+| Stable Image Core keeps a consistent style | Unknown | Spike in M1 |
+| Image resolution on Bedrock reaches 1080p | Unknown; 720p may be the honest target | Spike in M1 |
+| Graphviz and ffmpeg package and run well on Lambda | Tested locally only | Spike in M1 |
+| Spanish quality of Polly is good enough | Unknown | Listening test in M1 |
+| AWS credits cover Marketplace-billed models | Unknown | Credit terms in the Billing console, then the first invoice lines |

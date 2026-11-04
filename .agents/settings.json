@@ -1,0 +1,17 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(./.env)",
+      "Read(./.env.*)",
+      "Read(~/.aws/credentials)"
+    ],
+    "ask": [
+      "Bash(git push:*)",
+      "Bash(cdk deploy:*)",
+      "Bash(cdk destroy:*)",
+      "Bash(pnpm --filter infra exec cdk deploy:*)",
+      "Bash(pnpm --filter infra exec cdk destroy:*)",
+      "Bash(aws:*)"
+    ]
+  }
+}

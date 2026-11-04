@@ -1,0 +1,45 @@
+# Coding standards
+
+These are the conventions to start from, since no code exists yet. When linter configuration lands, the configuration wins over this page and this page gets updated.
+
+## Language and naming
+
+| Area | Convention |
+|------|------------|
+| Python | `snake_case` functions and modules, `PascalCase` classes, type hints on public functions |
+| TypeScript | `camelCase` values, `PascalCase` types and React components, strict mode on |
+| Tests | `test_*.py` in Python, `*.test.ts` or `*.test.tsx` in TypeScript |
+| End-to-end tests | The title starts with the criterion id, and `test.step` follows the use case |
+| AWS resources | Let CDK generate physical names, unless a name has to be stable |
+
+## Structure
+
+- One Lambda handler per pipeline step. The handler parses the event and calls a plain function, so the logic can be tested without AWS.
+- Pass S3 keys between steps, never media.
+- Reuse the shared helper when one exists. In particular, every Bedrock and Polly call goes through a single path that records cost, because the real cost per video is a product feature.
+- Do not add an abstraction for a single implementation. Add it when the second use appears.
+
+## Errors and logging
+
+- Let Step Functions own retries through its retry configuration. Handlers raise typed errors rather than sleeping and looping.
+- Follow the [failure handling table](scope.md#failure-handling). Every retry has a limit.
+- Log JSON lines to CloudWatch with the document id, video id and step. Do not log document text, prompts in full, or signed URLs.
+
+## Generated content
+
+- Technical facts come only from the document. Anecdotes are fictional, and they are never attributed to real people or companies.
+- Validate model output against its schema, then verify quotes in code. Model output is untrusted input.
+
+## Commits
+
+Conventional Commits with the scopes `pipeline`, `infra`, `web`, `docs` and `agents`. Keep tests and docs in the same commit as the behavior they cover. Do not add AI attribution.
+
+## Anti-patterns
+
+- `Action: "*"` or `Resource: "*"` in IAM, except where a service gives no narrower option, with a comment saying so.
+- A public S3 bucket or a non-expiring URL.
+- Credentials or account IDs in code, tests or docs.
+- Hard-coded model IDs outside one configuration module.
+- A retry loop inside a handler, or a retry with no limit.
+- A second planning document next to the DWP plan.
+- Tests that assert internal call sequences instead of observable behavior.

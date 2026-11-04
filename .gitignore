@@ -1,0 +1,33 @@
+# DeepWorkPlan: plans stay local, the addon registry is shared
+.dwp/*
+!.dwp/config.json
+
+# Scratch space
+tmp/
+
+# Local Gentle AI registry, holds machine-specific paths
+.atl/
+
+# Third-party skills, installed with pinned versions (docs/AI_AGENT_ONBOARDING.md)
+.agents/skills/deepworkplan/
+.agents/skills/ai-diff-reviewer/
+
+# Local agent caches
+.codegraph/
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Dependencies and build output
+node_modules/
+.venv/
+__pycache__/
+dist/
+cdk.out/
+
+# Test evidence and generated media
+test-results/
+playwright-report/
+*.mp4
