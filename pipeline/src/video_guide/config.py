@@ -15,6 +15,10 @@ NARRATION_USD_PER_MILLION_CHARACTERS = Decimal("30")
 
 IMAGE_OPTION = "core"
 IMAGE_MODEL_ID = "stability.stable-image-core-v1:1"
+IMAGE_STYLE = "Flat 2D editorial vector illustration, warm muted palette, clean simple shapes"
+IMAGE_NEGATIVE_PROMPT = (
+    "photo, photorealistic, realistic skin, 3D render, text, letters, logo, brand, watermark"
+)
 NARRATION_VOICE = "Andres"
 NARRATION_ENGINE = "generative"
 NARRATION_LANGUAGE = "es-MX"

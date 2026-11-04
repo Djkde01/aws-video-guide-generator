@@ -117,7 +117,7 @@ None of these has been measured on AWS yet.
 | Cost of a 10-minute video | 0.61 to 1.79 USD | Measurement in M4 |
 | Warm generation time for 5 minutes | 3 to 5 minutes | Spike in M1 |
 | Warm generation time for 4 minutes | 2 to 3 minutes, derived from the line above | Rehearsal of the demo configuration |
-| Stable Image Core keeps a consistent style | Partly: the palette holds, and some images come out more realistic | Tune the fixed style text while building illustrations |
+| Stable Image Core keeps a consistent style | Yes, after fixing the style text and a negative prompt | Four samples on 2026-11-04; check again in the first full video |
 | Image resolution on Bedrock reaches 1080p | Yes: Core returned 2016x1152 for 16:9, which is 7:4, so rendering crops it | Spike on 2026-11-04 |
 | Graphviz and ffmpeg package and run well on Lambda | Tested locally only | Spike in M1 |
 | Spanish quality of Polly is good enough | Yes: the owner chose Andrés by ear on 2026-11-04 | Listening test in M1 |
