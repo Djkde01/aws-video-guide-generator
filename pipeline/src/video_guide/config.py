@@ -1,0 +1,14 @@
+"""Model IDs, unit prices and limits, in one place."""
+
+from decimal import Decimal
+
+REGION = "us-west-2"
+SCRIPT_MODEL_ID = "us.anthropic.claude-sonnet-5-5"
+
+# Verified on 2026-11-03. See docs/PERFORMANCE.md.
+SCRIPT_INPUT_USD_PER_MILLION_TOKENS = Decimal("2.20")
+SCRIPT_OUTPUT_USD_PER_MILLION_TOKENS = Decimal("11")
+IMAGE_USD = {"core": Decimal("0.04"), "style_guide": Decimal("0.07")}
+NARRATION_USD_PER_MILLION_CHARACTERS = Decimal("30")
+
+SPEND_LIMIT_USD = Decimal("50")
