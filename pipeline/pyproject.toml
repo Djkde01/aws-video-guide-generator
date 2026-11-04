@@ -3,10 +3,16 @@ name = "video-guide"
 version = "0.1.0"
 description = "Pipeline steps that turn a document into narrated videos"
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    "pypdf>=6.21.4",
+]
 
 [dependency-groups]
-dev = ["pytest", "ruff"]
+dev = [
+    "fpdf2>=2.9.0",
+    "pytest",
+    "ruff",
+]
 
 [build-system]
 requires = ["uv_build>=0.12,<0.13"]
