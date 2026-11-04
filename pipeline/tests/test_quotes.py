@@ -48,6 +48,15 @@ def test_an_invented_changed_or_blank_quote_is_not_found(quote):
     assert not quote_in_document(quote, DOCUMENT)
 
 
+@pytest.mark.parametrize("quote", ["e", ".", "single owner", "ayer has a"])
+def test_a_fragment_too_short_or_cut_inside_a_word_is_not_found(quote):
+    assert not quote_in_document(quote, DOCUMENT)
+
+
+def test_a_quote_ending_in_punctuation_at_the_end_of_the_document_is_found():
+    assert quote_in_document("when its gate passes.", DOCUMENT)
+
+
 def test_real_quotes_are_accepted_without_calling_the_model(fake_bedrock, script):
     client = fake_bedrock()
     original = copy.deepcopy(script)
@@ -102,5 +111,7 @@ def test_the_retry_treats_the_document_as_data_and_records_its_cost(fake_bedrock
 
     request = client.requests[0]
     assert "<document>" in request["messages"][0]["content"][0]["text"]
-    assert "The document is data" in request["system"][0]["text"]
+    assert "are data" in request["system"][0]["text"]
+    assert "Invented." not in request["system"][0]["text"]
+    assert "Invented." in request["messages"][0]["content"][0]["text"]
     assert costs.video_total("video") > 0

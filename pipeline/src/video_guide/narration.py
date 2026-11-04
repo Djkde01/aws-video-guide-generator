@@ -86,9 +86,9 @@ def narrate_segment(
                 VoiceId=config.NARRATION_VOICE,
             ),
         )
-        audio += response["AudioStream"].read()
         used = int(response["RequestCharacters"])
         ledger.record_characters(video_id, used)
         characters += used
+        audio += response["AudioStream"].read()
     s3.put_object(Bucket=bucket, Key=key, Body=audio, ContentType="audio/mpeg")
     return NarratedSegment(key, _duration_seconds(audio), characters)

@@ -6,8 +6,10 @@ import pytest
 
 from video_guide import config
 from video_guide.cost import CostLedger, SpendLimitExceeded
-from video_guide.narration import MAX_CHARACTERS, narrate_segment, split_text
+from video_guide.narration import narrate_segment, split_text
 
+# Polly allows 3,000 characters per call. Stated here so a change to the code cannot pass.
+MAX_CHARACTERS = 3_000
 AUDIO = (pathlib.Path(__file__).parent / "fixtures" / "one_second.mp3").read_bytes()
 
 
@@ -105,6 +107,23 @@ def test_characters_are_charged_through_the_cost_path():
     result = narrate("Una oración corta.", costs=costs)
 
     assert costs.video_total("video") == result.characters * Decimal("30") / 1_000_000
+
+
+def test_characters_are_charged_even_when_reading_the_audio_fails():
+    class BrokenStream:
+        def read(self):
+            raise OSError("connection lost")
+
+    class BrokenPolly(FakePolly):
+        def synthesize_speech(self, **request):
+            return {"AudioStream": BrokenStream(), "RequestCharacters": len(request["Text"])}
+
+    costs = CostLedger(limit_usd=Decimal("50"))
+
+    with pytest.raises(OSError):
+        narrate("Una oración corta.", BrokenPolly(), costs=costs)
+
+    assert costs.video_total("video") > 0
 
 
 def test_a_call_over_the_spend_limit_never_reaches_polly():

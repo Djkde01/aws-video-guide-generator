@@ -109,7 +109,7 @@ Everything runs in `us-west-2`, the region verified for these models.
 
 ## Assumptions to validate
 
-None of these has been measured on AWS yet.
+Rows with a date were checked on AWS. The rest have not been measured yet.
 
 | Assumption | Current estimate | Validated by |
 |------------|------------------|--------------|

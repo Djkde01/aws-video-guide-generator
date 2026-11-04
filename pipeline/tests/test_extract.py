@@ -3,6 +3,7 @@ import io
 import pytest
 from fpdf import FPDF
 from PIL import Image
+from pypdf import PdfWriter
 
 from video_guide import config
 from video_guide.extract import DocumentRejected, extract_text
@@ -112,3 +113,21 @@ def test_rejects_text_that_is_not_utf8():
 def test_rejects_an_empty_text_file(data):
     with pytest.raises(DocumentRejected, match="empty"):
         extract_text("empty.txt", data)
+
+
+def test_rejects_a_pdf_with_too_much_text_for_its_pages(monkeypatch):
+    monkeypatch.setattr(config, "MAX_TEXT_CHARACTERS", 50)
+    data = pdf_with_text(
+        "This page holds a sentence that is well over the limit set for this test."
+    )
+
+    with pytest.raises(DocumentRejected, match="too long"):
+        extract_text("dense.pdf", data)
+
+
+def test_rejects_a_pdf_with_no_pages():
+    buffer = io.BytesIO()
+    PdfWriter().write(buffer)
+
+    with pytest.raises(DocumentRejected):
+        extract_text("empty.pdf", buffer.getvalue())

@@ -64,6 +64,17 @@ def test_a_plan_with_no_videos_is_rejected(fake_bedrock):
         plan(fake_bedrock, json.dumps({"videos": []}))
 
 
+def test_a_video_with_a_blank_summary_is_rejected(fake_bedrock):
+    response = json.dumps({"videos": [{"title": "T", "summary": " ", "minutes": 5}]})
+
+    with pytest.raises(SeriesPlanRejected):
+        plan(fake_bedrock, response)
+
+
+def test_minutes_written_as_a_whole_float_become_an_integer(fake_bedrock):
+    assert plan(fake_bedrock, videos(5.0)).videos[0].minutes.__class__ is int
+
+
 def test_a_video_with_a_blank_title_is_rejected(fake_bedrock):
     response = json.dumps({"videos": [{"title": " ", "summary": "S", "minutes": 5}]})
 

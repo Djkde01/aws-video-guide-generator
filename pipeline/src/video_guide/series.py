@@ -53,14 +53,14 @@ def plan_series(
     videos = response["videos"][: limits.max_videos]
     if not videos:
         raise SeriesPlanRejected("The plan holds no videos")
-    if any(not video["title"].strip() for video in videos):
-        raise SeriesPlanRejected("A planned video has no title")
+    if any(not video["title"].strip() or not video["summary"].strip() for video in videos):
+        raise SeriesPlanRejected("A planned video has no title or summary")
     return SeriesPlan(
         [
             PlannedVideo(
                 title=video["title"],
                 summary=video["summary"],
-                minutes=min(max(video["minutes"], limits.min_minutes), limits.max_minutes),
+                minutes=int(min(max(video["minutes"], limits.min_minutes), limits.max_minutes)),
             )
             for video in videos
         ]

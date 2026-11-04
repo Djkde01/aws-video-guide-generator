@@ -1,6 +1,7 @@
 """One structured model call: guarded by spend, recorded as cost, validated against a schema."""
 
 import json
+import re
 from typing import Any
 
 import jsonschema
@@ -16,9 +17,16 @@ class ModelResponseInvalid(Exception):
     """The model returned something outside its schema, or was cut off."""
 
 
+def data_block(tag: str, text: str) -> str:
+    """Wrap untrusted text as data. The text cannot close the block early."""
+    closing = re.compile(rf"</\s*{tag}\s*>", re.IGNORECASE)
+    while closing.search(text):
+        text = closing.sub("", text)
+    return f"<{tag}>\n{text}\n</{tag}>"
+
+
 def document_block(document_text: str) -> str:
-    """Wrap untrusted document text as data. The text cannot close the block early."""
-    return f"<document>\n{document_text.replace('</document>', '')}\n</document>"
+    return data_block("document", document_text)
 
 
 def call_structured(

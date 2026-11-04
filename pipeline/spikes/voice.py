@@ -36,8 +36,8 @@ def main() -> None:
                     VoiceId=voice,
                 ),
             )
-            (audio_dir / f"{voice}.mp3").write_bytes(response["AudioStream"].read())
             ledger.record_characters("spike-voice", int(response["RequestCharacters"]))
+            (audio_dir / f"{voice}.mp3").write_bytes(response["AudioStream"].read())
         print(json.dumps({"usd": str(ledger.video_total("spike-voice"))}))
 
 

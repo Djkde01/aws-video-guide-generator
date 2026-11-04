@@ -53,12 +53,15 @@ def _extract_pdf(data: bytes) -> str:
     except Exception as error:
         # A malformed upload can raise far more than PyPdfError from inside the parser.
         raise DocumentRejected("The PDF could not be read.") from error
-    if len(text.strip()) < MIN_CHARACTERS_PER_PAGE * page_count:
+    if not text.strip() or len(text.strip()) < MIN_CHARACTERS_PER_PAGE * page_count:
         raise DocumentRejected("The PDF has no text layer. Scanned documents are not supported.")
+    if len(text) > config.MAX_TEXT_CHARACTERS:
+        raise _too_long()
     return text
 
 
 def _too_long() -> DocumentRejected:
     return DocumentRejected(
-        f"The document is too long. The limit is {config.MAX_DOCUMENT_PAGES} pages."
+        f"The document is too long. The limit is {config.MAX_DOCUMENT_PAGES} pages "
+        f"or {config.MAX_TEXT_CHARACTERS:,} characters."
     )
