@@ -82,5 +82,5 @@ These require the owner's explicit authorization, and are never validation gates
 |------|----------------------------------|
 | Node 24, pnpm 11, uv 0.12, Python 3.12, Docker 29, ffmpeg 6.1, AWS CLI 2.38 | Installed |
 | Playwright browser | Installed in the user cache by the command above |
-| Graphviz (`dot`) | Not installed; it is needed in the Lambda image, and optionally locally |
+| Graphviz (`dot`) 2.43 and DejaVu fonts | Installed; the map tests need them: `sudo apt-get install graphviz fonts-dejavu-core` |
 | AWS CDK | An `infra/` dependency, with no global install |

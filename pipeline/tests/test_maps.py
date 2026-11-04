@@ -1,0 +1,262 @@
+import json
+import re
+import struct
+import subprocess
+import xml.etree.ElementTree as ElementTree
+
+import jsonschema
+import pytest
+
+from video_guide.maps import MapError, dot_source, render_stages
+
+SVG = "{http://www.w3.org/2000/svg}"
+
+# Real model output, copied because tmp/ is not in the repository.
+PRODUCT_MAP = {
+    "nodes": [
+        {"id": "doc", "label": "Documento (≤50 págs)", "stage": 1},
+        {"id": "videos", "label": "1-5 videos", "stage": 1},
+        {"id": "minutos", "label": "3-10 min", "stage": 2},
+        {"id": "costo", "label": "<1 USD/5 min", "stage": 3},
+        {"id": "formato", "label": "Narrado + imágenes", "stage": 2},
+    ],
+    "edges": [
+        {"source": "doc", "target": "videos"},
+        {"source": "videos", "target": "minutos"},
+        {"source": "videos", "target": "formato"},
+        {"source": "minutos", "target": "costo"},
+    ],
+}
+CYCLE_MAP = {
+    "nodes": [
+        {"id": "video", "label": "Video (1-5)", "stage": 1},
+        {"id": "ciclo", "label": "Ciclo (4 pasos)", "stage": 1},
+        {"id": "anécdota", "label": "Anécdota", "stage": 2},
+        {"id": "concepto", "label": "Concepto", "stage": 2},
+        {"id": "conexión", "label": "Conexión", "stage": 3},
+        {"id": "expansión", "label": "Expansión", "stage": 4},
+    ],
+    "edges": [
+        {"source": "video", "target": "ciclo"},
+        {"source": "ciclo", "target": "anécdota"},
+        {"source": "ciclo", "target": "concepto"},
+        {"source": "ciclo", "target": "conexión"},
+        {"source": "ciclo", "target": "expansión"},
+    ],
+}
+FLOW_MAP = {
+    "nodes": [
+        {"id": "flujo", "label": "Flujo de trabajo", "stage": 1},
+        {"id": "pasos", "label": "Pasos clave", "stage": 1},
+        {"id": "imágenes", "label": "Imágenes (Bedrock)", "stage": 2},
+        {"id": "voz", "label": "Voz (Polly)", "stage": 2},
+        {"id": "mapas", "label": "Mapas (Graphviz)", "stage": 3},
+        {"id": "orquestación", "label": "Step Functions", "stage": 4},
+    ],
+    "edges": [
+        {"source": "flujo", "target": "pasos"},
+        {"source": "pasos", "target": "imágenes"},
+        {"source": "pasos", "target": "voz"},
+        {"source": "pasos", "target": "mapas"},
+        {"source": "pasos", "target": "orquestación"},
+        {"source": "orquestación", "target": "imágenes"},
+        {"source": "orquestación", "target": "voz"},
+        {"source": "orquestación", "target": "mapas"},
+    ],
+}
+SINGLE_NODE = {"nodes": [{"id": "a", "label": "Solo", "stage": 1}], "edges": []}
+LARGE_MAP = {
+    "nodes": [{"id": f"id{i}", "label": f"Etiqueta larga {i}", "stage": 1} for i in range(40)],
+    "edges": [{"source": f"id{i // 3}", "target": f"id{i}"} for i in range(1, 40)],
+}
+
+
+def graphviz(source: str, output_format: str) -> str:
+    return subprocess.run(
+        ["dot", f"-T{output_format}"],
+        input=source.encode("utf-8"),
+        check=True,
+        capture_output=True,
+    ).stdout.decode("utf-8")
+
+
+def layout(concept_map: dict, stage: int) -> dict:
+    return json.loads(graphviz(dot_source(concept_map, stage), "json0"))
+
+
+def drawn_text(concept_map: dict, stage: int) -> list[str]:
+    """Text as Graphviz draws it, after resolving its own label escapes."""
+    root = ElementTree.fromstring(graphviz(dot_source(concept_map, stage), "svg"))
+    return [element.text for element in root.iter(f"{SVG}text")]
+
+
+def png_size(path) -> tuple[int, int]:
+    return struct.unpack(">II", path.read_bytes()[16:24])
+
+
+def two_nodes(label: str) -> dict:
+    return {
+        "nodes": [
+            {"id": "a", "label": label, "stage": 1},
+            {"id": "b", "label": "Otro", "stage": 1},
+        ],
+        "edges": [{"source": "a", "target": "b"}],
+    }
+
+
+@pytest.mark.parametrize("concept_map", [PRODUCT_MAP, CYCLE_MAP, FLOW_MAP])
+def test_stable_node_positions_across_stages(concept_map):
+    stages = sorted({node["stage"] for node in concept_map["nodes"]})
+    positions = [
+        {node["label"]: node["pos"] for node in layout(concept_map, stage)["objects"]}
+        for stage in stages
+    ]
+    assert len(positions[0]) == len(concept_map["nodes"])
+    assert all(stage_positions == positions[0] for stage_positions in positions)
+
+
+@pytest.mark.parametrize("concept_map", [SINGLE_NODE, PRODUCT_MAP, FLOW_MAP, LARGE_MAP])
+def test_stable_output_is_1920_by_1080(concept_map, tmp_path):
+    images = render_stages(concept_map, tmp_path)
+    assert images
+    assert {png_size(image) for image in images} == {(1920, 1080)}
+
+
+@pytest.mark.parametrize("concept_map", [SINGLE_NODE, PRODUCT_MAP, LARGE_MAP])
+def test_every_node_fits_inside_the_frame(concept_map):
+    root = ElementTree.fromstring(graphviz(dot_source(concept_map, 1), "svg"))
+    _, _, width, height = (float(value) for value in root.attrib["viewBox"].split())
+    group = root.find(f"{SVG}g")
+    scale = re.search(r"scale\(([\d.]+)", group.attrib["transform"])[1]
+    x_shift, y_shift = re.search(r"translate\((\S+) (\S+)\)", group.attrib["transform"]).groups()
+    drawn = [node for node in group if node.attrib.get("class") == "node"]
+    assert drawn
+    for node in drawn:
+        for pair in node.find(f"{SVG}path").attrib["d"].replace("M", "").split("C"):
+            for point in pair.split():
+                x, y = (float(value) for value in point.split(","))
+                assert 0 <= (x + float(x_shift)) * float(scale) <= width
+                assert 0 <= (y + float(y_shift)) * float(scale) <= height
+
+
+def test_escaped_hostile_label_cannot_change_the_graph():
+    hostile = 'x"]; injected [label="owned"]; n0 -> injected; n1 [label="y'
+    graph = layout(two_nodes(hostile), 1)
+    assert len(graph["objects"]) == 2
+    assert len(graph["edges"]) == 1
+    assert {node["name"] for node in graph["objects"]} == {"n0", "n1"}
+
+
+@pytest.mark.parametrize(
+    "label",
+    [
+        'comillas " dentro',
+        "barra final \\",
+        "\\N y \\G no se expanden",
+        "\\n no parte la línea",
+        "&amp; &lt;b&gt; &#65;",
+        "<b>no es html</b>",
+        "<1 USD/5 min",
+        "Documento (≤50 págs)",
+        "Anécdota, conexión y expansión",
+    ],
+)
+def test_escaped_label_is_drawn_as_literal_text(label):
+    assert drawn_text(two_nodes(label), 1) == [label, "Otro"]
+
+
+def test_real_newline_in_a_label_breaks_the_line():
+    assert drawn_text(two_nodes("una\ndos"), 1) == ["una", "dos", "Otro"]
+
+
+def test_ids_never_reach_the_dot_source():
+    hostile_id = 'a"; injected; "'
+    concept_map = {
+        "nodes": [{"id": hostile_id, "label": "Uno", "stage": 1}, *CYCLE_MAP["nodes"]],
+        "edges": [{"source": hostile_id, "target": "anécdota"}],
+    }
+    source = dot_source(concept_map, 4)
+    assert "injected" not in source
+    assert "anécdota" not in source
+    assert [node["name"] for node in layout(concept_map, 4)["objects"]] == [
+        f"n{index}" for index in range(7)
+    ]
+
+
+def test_each_stage_draws_only_the_nodes_revealed_so_far():
+    assert sorted(drawn_text(CYCLE_MAP, 1)) == ["Ciclo (4 pasos)", "Video (1-5)"]
+    assert sorted(drawn_text(CYCLE_MAP, 2)) == [
+        "Anécdota",
+        "Ciclo (4 pasos)",
+        "Concepto",
+        "Video (1-5)",
+    ]
+    assert len(drawn_text(CYCLE_MAP, 4)) == 6
+
+
+def test_edge_is_shown_only_once_both_nodes_are_revealed():
+    concept_map = {
+        "nodes": [
+            {"id": "early", "label": "Temprano", "stage": 1},
+            {"id": "late", "label": "Tardío", "stage": 2},
+        ],
+        # The source appears after the target, so checking one end is not enough.
+        "edges": [{"source": "late", "target": "early"}],
+    }
+    assert layout(concept_map, 1)["edges"][0]["style"] == "invis"
+    assert "style" not in layout(concept_map, 2)["edges"][0]
+
+
+def test_one_image_per_distinct_stage_in_ascending_order(tmp_path):
+    concept_map = {
+        "nodes": [
+            {"id": "c", "label": "Tres", "stage": 7},
+            {"id": "a", "label": "Uno", "stage": 1},
+            {"id": "b", "label": "Dos", "stage": 3},
+            {"id": "d", "label": "Otro tres", "stage": 3},
+        ],
+        "edges": [],
+    }
+    images = render_stages(concept_map, tmp_path)
+    assert [image.name for image in images] == ["stage-1.png", "stage-3.png", "stage-7.png"]
+    assert all(image.read_bytes().startswith(b"\x89PNG") for image in images)
+    assert len({image.read_bytes() for image in images}) == 3
+
+
+def test_nodes_and_background_have_color():
+    graph = layout(PRODUCT_MAP, 3)
+    assert graph["bgcolor"].startswith("#")
+    assert all(node["fillcolor"].startswith("#") for node in graph["objects"])
+
+
+@pytest.mark.parametrize("end", ["source", "target"])
+def test_edge_naming_an_unknown_node_raises(end, tmp_path):
+    concept_map = two_nodes("Uno")
+    concept_map["edges"][0][end] = "fantasma"
+    with pytest.raises(MapError, match="fantasma"):
+        render_stages(concept_map, tmp_path)
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_duplicate_node_id_raises(tmp_path):
+    concept_map = two_nodes("Uno")
+    concept_map["nodes"][1]["id"] = "a"
+    with pytest.raises(MapError, match="duplicate.*'a'"):
+        render_stages(concept_map, tmp_path)
+
+
+@pytest.mark.parametrize("label", ["", "   ", "nul\x00byte", "escape\x1b[0m", "\ud800"])
+def test_label_that_cannot_be_drawn_raises(label, tmp_path):
+    with pytest.raises(MapError, match="label"):
+        render_stages(two_nodes(label), tmp_path)
+
+
+def test_graphviz_failure_raises_with_its_reason(tmp_path):
+    # Graphviz cannot parse a quoted string this long.
+    with pytest.raises(MapError, match="syntax error"):
+        render_stages(two_nodes("x" * 40_000), tmp_path)
+
+
+def test_map_outside_the_schema_raises(tmp_path):
+    with pytest.raises(jsonschema.ValidationError):
+        render_stages({"nodes": [], "edges": []}, tmp_path)
