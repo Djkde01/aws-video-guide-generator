@@ -33,10 +33,14 @@ def _fit(piece: str) -> list[str]:
     return [*chunks, piece]
 
 
+def sentences(text: str) -> list[str]:
+    return re.split(r"(?<=[.!?…])\s+", text.strip())
+
+
 def split_text(text: str) -> list[str]:
     parts: list[str] = []
     current = ""
-    for sentence in re.split(r"(?<=[.!?…])\s+", text.strip()):
+    for sentence in sentences(text):
         for piece in _fit(sentence):
             joined = f"{current} {piece}" if current else piece
             if len(joined) <= MAX_CHARACTERS:

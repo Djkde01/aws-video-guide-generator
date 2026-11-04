@@ -32,6 +32,9 @@ flowchart TD
 
 Audio duration sets the timing: narration is synthesized one segment at a time, and each segment's length decides how long its image or map stage stays on screen.
 
+- **Map stages.** A map's narration is split by sentences into one segment per stage, so each stage appears when its audio starts. The script does not tie a stage to specific words.
+- **Illustrations.** Each one holds 30 to 120 seconds. A shorter narration is followed by silence, and a longer one reverses the zoom halfway, because the beat has no other image.
+
 ## Orchestration
 
 - A Step Functions Standard workflow with an inline Map per scene, limited concurrency (about 5) and retries with backoff.
