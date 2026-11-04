@@ -113,3 +113,13 @@ SCRIPT_SCHEMA = {
     "required": ["opener", "cycles"],
     "additionalProperties": False,
 }
+
+QUOTE_RETRY_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "narration": {"type": "string"},
+        "quote": {"type": "string"},
+    },
+    "required": ["narration", "quote"],
+    "additionalProperties": False,
+}
