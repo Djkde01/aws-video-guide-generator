@@ -16,8 +16,14 @@ WORDS_PER_MINUTE = 150
 BEATS_PER_CYCLE = 4
 # A script far from its target misses the video's duration by minutes.
 WORD_TOLERANCE = 0.3
+# Direction words only count where a label or a stage note would sit, so that ordinary
+# sentences such as "un apoyo visual: una tabla" still pass.
 NOT_SPOKEN = re.compile(
-    r"\*\*|^\s*(#|[-*]\s|\d+\.\s)|\bvisual\s*:", re.IGNORECASE | re.MULTILINE
+    r"\*|\[[^\]]*\]|^\s*(#|-\s|\d+\.\s)"
+    r"|(^|[.!?]\s+)(visual|imagen|escena|m[uú]sica|sonido|narrador|image|scene|music|sound|narrator)"
+    r"\s*:"
+    r"|\(\s*(pausa|silencio|m[uú]sica|sonido|pause|silence|music|sound)\b[^)]*\)",
+    re.IGNORECASE | re.MULTILINE,
 )
 
 SYSTEM_PROMPT = """You write the script of a narrated explainer video from a document.
@@ -34,6 +40,7 @@ Each cycle has four beats, in this order:
 Rules:
 - narration holds only the words read aloud: plain text, with no Markdown, lists,
   stage directions or descriptions of images. Images belong only in image_prompt and map.
+- opener and next_link follow the same rule: only the words read aloud.
 - image_prompt is always in English, even though the narration is in Spanish.
 - Write at most {beat_words} words in each beat. Beats that run long make the video too long.
 - A quote is one continuous passage from the document,
@@ -93,19 +100,21 @@ def write_script(
         schema_name="video_script",
         max_tokens=MAX_OUTPUT_TOKENS,
     )
-    _check_rules(script, cycles, total, video.minutes * WORDS_PER_MINUTE)
+    if len(script["cycles"]) != cycles:
+        raise ScriptRejected(f"Expected {cycles} cycle(s), got {len(script['cycles'])}")
     if total == 1:
         script["opener"] = ""
     # No cycle follows the last one, so a link there would point at nothing.
     script["cycles"][-1]["expansion"]["next_link"] = ""
+    _check_rules(script, cycles, total, video.minutes * WORDS_PER_MINUTE)
     return script
 
 
 def _check_rules(script: dict, cycles: int, total: int, target_words: int) -> None:
-    if len(script["cycles"]) != cycles:
-        raise ScriptRejected(f"Expected {cycles} cycle(s), got {len(script['cycles'])}")
     if total > 1 and not script["opener"].strip():
         raise ScriptRejected("A series video needs its opener")
+    if NOT_SPOKEN.search(script["opener"]):
+        raise ScriptRejected("The opener holds text not meant to be read")
     for number, cycle in enumerate(script["cycles"], start=1):
         if not cycle["anecdote"]["image_prompt"].strip():
             raise ScriptRejected(f"Cycle {number} has a blank image prompt")
@@ -118,9 +127,9 @@ def _check_rules(script: dict, cycles: int, total: int, target_words: int) -> No
                 raise ScriptRejected(
                     f"Cycle {number} {beat} narration holds text not meant to be read"
                 )
-    words = sum(
-        len(cycle[beat]["narration"].split()) for cycle in script["cycles"] for beat in cycle
-    )
+        if NOT_SPOKEN.search(cycle["expansion"]["next_link"]):
+            raise ScriptRejected(f"Cycle {number} next_link holds text not meant to be read")
+    words = sum(len(segment.split()) for segment in narrated_segments(script))
     if abs(words - target_words) > target_words * WORD_TOLERANCE:
         raise ScriptRejected(
             f"The narration has {words} words, far from the target of {target_words}"

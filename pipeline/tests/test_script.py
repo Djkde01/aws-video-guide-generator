@@ -9,7 +9,13 @@ from video_guide import config
 from video_guide.cost import CostLedger
 from video_guide.model_call import ModelResponseInvalid
 from video_guide.schemas import SCRIPT_SCHEMA
-from video_guide.script import ScriptRejected, cycles_for, transcript, write_script
+from video_guide.script import (
+    ScriptRejected,
+    cycles_for,
+    narrated_segments,
+    transcript,
+    write_script,
+)
 from video_guide.series import PlannedVideo
 
 
@@ -140,6 +146,12 @@ def test_links_may_be_blank_on_the_last_cycle(fake_bedrock, script):
         "# Entrada",
         "Hay dos pasos:\n- extraer\n- narrar",
         "Hay dos pasos:\n1. extraer\n2. narrar",
+        "Un *paso* clave.",
+        "Imagen: un servidor encendido.",
+        "Primero probamos. Escena: una oficina de noche.",
+        "[música] Todo empieza con una prueba.",
+        "Todo empieza con una prueba (pausa) y sigue.",
+        "Narrador: todo empieza con una prueba.",
     ],
 )
 def test_narration_with_anything_not_spoken_is_rejected(fake_bedrock, script, narration):
@@ -147,6 +159,84 @@ def test_narration_with_anything_not_spoken_is_rejected(fake_bedrock, script, na
 
     with pytest.raises(ScriptRejected, match="Cycle 2 .*connection"):
         write(fake_bedrock, script)
+
+
+@pytest.mark.parametrize(
+    "narration",
+    [
+        "Conviene un apoyo visual: una tabla con dos columnas.",
+        "Toda la escena: dos personas frente a una pantalla.",
+        "El paso final (como en el ejemplo) cierra el ciclo.",
+    ],
+)
+def test_ordinary_spanish_sentences_are_not_mistaken_for_directions(
+    fake_bedrock, script, narration
+):
+    script["cycles"][1]["connection"]["narration"] = narration
+
+    written = write(fake_bedrock, script)
+
+    assert written["cycles"][1]["connection"]["narration"] == narration
+
+
+def test_an_opener_with_anything_not_spoken_is_rejected(fake_bedrock, script):
+    script["opener"] = "[música] Este es el segundo video."
+
+    with pytest.raises(ScriptRejected, match="opener"):
+        write(fake_bedrock, script)
+
+
+def test_a_link_with_anything_not_spoken_is_rejected(fake_bedrock, script):
+    script["cycles"][0]["expansion"]["next_link"] = "**Sigamos** con el siguiente paso."
+
+    with pytest.raises(ScriptRejected, match="Cycle 1 next_link"):
+        write(fake_bedrock, script)
+
+
+def test_an_opener_a_single_video_drops_is_not_checked(fake_bedrock, script):
+    script["opener"] = "[música]"
+
+    assert write(fake_bedrock, script, position=1, total=1)["opener"] == ""
+
+
+def with_spoken_words(response, words):
+    """The same script read aloud in exactly this many words, as a single video."""
+    padded = copy.deepcopy(response)
+    padded["opener"] = ""
+    padded["cycles"][-1]["expansion"]["next_link"] = ""
+    missing = words - sum(len(segment.split()) for segment in narrated_segments(padded))
+    padded["cycles"][0]["anecdote"]["narration"] += " palabra" * missing
+    return padded
+
+
+@pytest.mark.parametrize("words", [525, 975])
+def test_a_script_at_the_edge_of_its_word_tolerance_passes(fake_bedrock, recorded, words):
+    response = with_spoken_words(json.loads(recorded("script_two_cycles")), words)
+
+    assert len(write(fake_bedrock, response, position=1, total=1)["cycles"]) == 2
+
+
+@pytest.mark.parametrize("words", [524, 976])
+def test_a_script_just_past_its_word_tolerance_is_rejected(fake_bedrock, recorded, words):
+    response = with_spoken_words(json.loads(recorded("script_two_cycles")), words)
+
+    with pytest.raises(ScriptRejected, match=f"{words} words"):
+        write(fake_bedrock, response, position=1, total=1)
+
+
+def test_every_word_read_aloud_counts_toward_the_target(fake_bedrock, recorded):
+    response = with_spoken_words(json.loads(recorded("script_two_cycles")), 975)
+    response["opener"] = "Este es el segundo video."
+
+    with pytest.raises(ScriptRejected, match="980 words"):
+        write(fake_bedrock, response, position=2, total=3)
+
+
+def test_an_opener_a_single_video_drops_does_not_count_toward_the_target(fake_bedrock, recorded):
+    response = with_spoken_words(json.loads(recorded("script_two_cycles")), 975)
+    response["opener"] = "Este es el segundo video."
+
+    assert write(fake_bedrock, response, position=1, total=1)["opener"] == ""
 
 
 @pytest.mark.parametrize("words", [355, 1671])
@@ -187,6 +277,7 @@ def test_rules_are_stated_in_the_prompt(fake_bedrock, script):
     assert "Write the narration in Spanish, even when the document is in another language" in system
     assert "Each video stands alone" in system
     assert "narration holds only the words read aloud" in system
+    assert "opener and next_link follow the same rule" in system
     assert "image_prompt is always in English" in system
     assert "with no quotation marks around it" in system
     assert "exactly 2 cycle(s)" in system
