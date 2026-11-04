@@ -1,0 +1,116 @@
+import io
+import pathlib
+from decimal import Decimal
+
+import pytest
+
+from video_guide import config
+from video_guide.cost import CostLedger, SpendLimitExceeded
+from video_guide.narration import MAX_CHARACTERS, narrate_segment, split_text
+
+AUDIO = (pathlib.Path(__file__).parent / "fixtures" / "one_second.mp3").read_bytes()
+
+
+class FakePolly:
+    def __init__(self):
+        self.requests = []
+
+    def synthesize_speech(self, **request):
+        self.requests.append(request)
+        return {
+            "AudioStream": io.BytesIO(AUDIO),
+            "RequestCharacters": len(request["Text"]),
+        }
+
+
+class FakeS3:
+    def __init__(self):
+        self.objects = {}
+
+    def put_object(self, Bucket, Key, Body, ContentType):
+        self.objects[Key] = Body
+
+
+def narrate(text, polly=None, s3=None, costs=None):
+    return narrate_segment(
+        polly or FakePolly(),
+        s3 or FakeS3(),
+        costs or CostLedger(limit_usd=Decimal("50")),
+        "video",
+        "bucket",
+        "videos/video/audio/segment-1.mp3",
+        text,
+    )
+
+
+def long_text():
+    return " ".join(f"Esta es la oración número {n} de un segmento largo." for n in range(200))
+
+
+def test_a_short_segment_stays_whole():
+    assert split_text("Una oración. Otra oración.") == ["Una oración. Otra oración."]
+
+
+def test_a_long_segment_splits_under_the_limit_at_sentence_boundaries():
+    parts = split_text(long_text())
+
+    assert len(parts) > 1
+    assert all(len(part) <= MAX_CHARACTERS for part in parts)
+    assert all(part.endswith(".") for part in parts)
+    assert " ".join(parts) == long_text()
+
+
+def test_a_sentence_over_the_limit_splits_between_words():
+    sentence = " ".join(["palabra"] * 1_000)
+
+    parts = split_text(sentence)
+
+    assert all(len(part) <= MAX_CHARACTERS for part in parts)
+    assert " ".join(parts) == sentence
+
+
+def test_a_word_over_the_limit_still_fits():
+    assert all(len(part) <= MAX_CHARACTERS for part in split_text("a" * 7_000))
+
+
+def test_each_request_uses_the_chosen_voice_and_stays_under_the_limit():
+    polly = FakePolly()
+
+    narrate(long_text(), polly)
+
+    assert len(polly.requests) > 1
+    for request in polly.requests:
+        assert len(request["Text"]) <= MAX_CHARACTERS
+        assert request["VoiceId"] == config.NARRATION_VOICE == "Andres"
+        assert request["Engine"] == "generative"
+        assert request["LanguageCode"] == "es-MX"
+
+
+def test_the_result_carries_its_key_measured_duration_and_usage():
+    polly = FakePolly()
+    s3 = FakeS3()
+
+    result = narrate(long_text(), polly, s3)
+
+    parts = len(polly.requests)
+    assert result.key == "videos/video/audio/segment-1.mp3"
+    assert result.duration_seconds == pytest.approx(parts, abs=0.2 * parts)
+    assert result.characters == sum(len(r["Text"]) for r in polly.requests)
+    assert s3.objects[result.key] == AUDIO * parts
+
+
+def test_characters_are_charged_through_the_cost_path():
+    costs = CostLedger(limit_usd=Decimal("50"))
+
+    result = narrate("Una oración corta.", costs=costs)
+
+    assert costs.video_total("video") == result.characters * Decimal("30") / 1_000_000
+
+
+def test_a_call_over_the_spend_limit_never_reaches_polly():
+    polly = FakePolly()
+
+    with pytest.raises(SpendLimitExceeded):
+        narrate(long_text(), polly, costs=CostLedger(limit_usd=Decimal("0.0001")))
+
+    assert polly.requests == []
