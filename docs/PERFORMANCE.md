@@ -35,7 +35,7 @@ These Bedrock image quotas are not adjustable. Check the account's Lambda concur
 
 ## Critical paths
 
-- **Render time.** A local test rendered 60 seconds of zoom at 24 fps in 5.3 seconds at 720p and 11.6 seconds at 1080p with 2 threads. Repeat it on Lambda, and choose memory from the measurement.
+- **Render time.** On a container Lambda with 3008 MB, an 80-second 1080p clip at 24 fps took 49 seconds: 32 seconds for 60 seconds of zoom, 13 for a four-stage map reveal, under 1 to join them. It billed 47.9 seconds, about 0.002 USD, and peaked at 418 MB. At that rate a 10-minute video takes about 6 minutes, inside the 15-minute limit. Memory stays at 3008 MB because CPU scales with it, not because the render needs the memory.
 - **Structured output warm-up.** A new schema can take up to about 90 seconds to compile, and stays cached for 24 hours. Warm it before a demo, and set the client timeout to at least 120 seconds.
 - **Marketplace subscription.** The first call to each third-party model can take up to 15 minutes to settle. It must not happen for the first time on demo day.
 - **Image count.** Images are the most flexible cost. Each one held 30 to 120 seconds, and reusing the anecdote image for the connection beat lowers the count.

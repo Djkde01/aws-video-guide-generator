@@ -69,4 +69,4 @@ scripts/            # Evidence gate and its test
 | Polly generative | AWS native, no endpoint to run | SageMaker speech models: endpoint cost |
 | pypdf | Text PDFs need no paid extraction | Textract: unnecessary cost, and OCR is out of scope |
 
-The Graphviz figures come from a local test with 7 colored nodes. It has not been tested on Lambda yet.
+The Graphviz figures come from a local test with 7 colored nodes. The render spike also ran Graphviz and ffmpeg on a container-image Lambda; its timings are in [PERFORMANCE.md](PERFORMANCE.md).
