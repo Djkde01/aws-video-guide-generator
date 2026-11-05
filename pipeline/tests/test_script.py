@@ -151,6 +151,14 @@ def test_links_may_be_blank_on_the_last_cycle(fake_bedrock, script):
         "Todo empieza con una prueba (pausa) y sigue.",
         "Narrador: todo empieza con una prueba.",
         "Todo empieza así… Escena: una oficina.",
+        "Clara suspira. Ilustra a Clara en su escritorio, frustrada.",
+        "Clara suspira. Ilustra: Clara frente a su pantalla.",
+        "Clara suspira. La ilustración podría mostrar a Clara frente a una pizarra.",
+        "Clara suspira. La imagen muestra a Clara frente a una pizarra.",
+        "El plan cierra brechas. El mapa conceptual muestra tres nodos.",
+        "El plan cierra brechas. El mapa conceptual aquí mostraría tres nodos.",
+        "Esto es lo que llamamos anecdote_callback: el momento en que Clara mira su pantalla.",
+        "anecdote_callback: versiones distintas.",
     ],
 )
 def test_narration_with_anything_not_spoken_is_rejected(fake_bedrock, script, narration):
@@ -166,6 +174,9 @@ def test_narration_with_anything_not_spoken_is_rejected(fake_bedrock, script, na
         "Conviene un apoyo visual: una tabla con dos columnas.",
         "Toda la escena: dos personas frente a una pantalla.",
         "El paso final (como en el ejemplo) cierra el ciclo.",
+        "Este caso ilustra a la perfección el problema.",
+        "La pantalla muestra un error, y Clara lo lee dos veces.",
+        "Un mapa de calor muestra dónde falla el sistema.",
     ],
 )
 def test_ordinary_spanish_sentences_are_not_mistaken_for_directions(
@@ -293,6 +304,8 @@ def test_rules_are_stated_in_the_prompt(fake_bedrock, script):
     assert "Write the narration in Spanish, even when the document is in another language" in system
     assert "Each video stands alone" in system
     assert "narration holds only the words read aloud" in system
+    assert "never tell anyone to illustrate or show something" in system
+    assert "never name a field such as image_prompt or\n  anecdote_callback" in system
     assert "opener and next_link follow the same rule" in system
     assert "image_prompt is always in English" in system
     assert "with no quotation marks around it" in system

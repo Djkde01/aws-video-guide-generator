@@ -22,7 +22,11 @@ NOT_SPOKEN = re.compile(
     r"\*|\[[^\]]*\]|^\s*(#|-\s|\d+\.\s)"
     r"|(^|[.!?…]\s+)(visual|imagen|escena|m[uú]sica|sonido|narrador|image|scene|music|sound|narrator)"
     r"\s*:"
-    r"|\(\s*(pausa|silencio|m[uú]sica|sonido|pause|silence|music|sound)\b[^)]*\)",
+    r"|\(\s*(pausa|silencio|m[uú]sica|sonido|pause|silence|music|sound)\b[^)]*\)"
+    # The real model writes these, describing the picture or naming a schema field.
+    r"|(^|[.!?…]\s+)(ilustra\s*(:|a\b)|la\s+(ilustraci[oó]n|imagen)\b)"
+    r"|(^|[.!?…]\s+)(el|este)\s+mapa\s+conceptual\b"
+    r"|anecdote_callback|image_prompt|next_link",
     re.IGNORECASE | re.MULTILINE,
 )
 
@@ -43,6 +47,9 @@ Each cycle has four beats, in this order:
 Rules:
 - narration holds only the words read aloud: plain text, with no Markdown, lists,
   stage directions or descriptions of images. Images belong only in image_prompt and map.
+- Narration tells the story and explains: never tell anyone to illustrate or show something,
+  never describe a picture or a map, and never name a field such as image_prompt or
+  anecdote_callback.
 - opener and next_link follow the same rule: only the words read aloud.
 - image_prompt is always in English, even though the narration is in Spanish.
 - Write between {beat_words} and {beat_max} words in each beat. The video's duration depends on it.
