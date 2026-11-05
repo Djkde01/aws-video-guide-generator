@@ -3,6 +3,7 @@
 A generation is named after its document, so starting one twice cannot spend twice.
 """
 
+import base64
 import hmac
 import json
 import os
@@ -82,8 +83,10 @@ def _response(status: int, body: dict) -> dict:
 
 
 def _body(event: dict) -> dict:
+    raw = event.get("body") or ""
     try:
-        body = json.loads(event.get("body") or "")
+        # Function URLs encode bodies with a content type they do not take for text.
+        body = json.loads(base64.b64decode(raw) if event.get("isBase64Encoded") else raw)
     except ValueError as error:
         raise ApiError(400, "The request body must be JSON.") from error
     if not isinstance(body, dict):
@@ -141,6 +144,16 @@ def _create_upload(event: dict) -> dict:
     )
 
 
+def _find_execution(states: Any, generation_id: str) -> dict | None:
+    machine = os.environ["WORKFLOW_ARN"].replace(":stateMachine:", ":execution:")
+    try:
+        return states.describe_execution(executionArn=f"{machine}:{generation_id}")
+    except ClientError as error:
+        if error.response["Error"]["Code"] != "ExecutionDoesNotExist":
+            raise
+        return None
+
+
 def _started_today(states: Any, workflow: str) -> int:
     """Count every start, failed ones too, because they also spent. A day is a UTC day."""
     today = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
@@ -162,34 +175,30 @@ def _start_generation(event: dict) -> dict:
     if not _exists(_s3(), key):
         raise ApiError(404, "The document was not uploaded.")
     states = boto3.client("stepfunctions")
+    # Before the cap, so a repeated click gets its own answer even when the day's cap is used up.
+    existing = _find_execution(states, match[1])
+    if existing and existing["status"] != "RUNNING":
+        raise ApiError(409, "This document was already generated. Upload it again.")
+    if existing:
+        return _response(202, {"generation_id": match[1]})
     workflow = os.environ["WORKFLOW_ARN"]
     # ponytail: requests at once all read the same count, so each can pass the cap, for different
     # documents. One presenter generates at a time, and the spend limit still stops them all.
     if _started_today(states, workflow) >= int(os.environ["DAILY_GENERATION_CAP"]):
         raise ApiError(429, "The daily limit of generations was reached. Try again tomorrow.")
-    try:
-        states.start_execution(
-            stateMachineArn=workflow,
-            name=match[1],
-            input=json.dumps({"document_key": key}),
-        )
-    except ClientError as error:
-        if error.response["Error"]["Code"] != "ExecutionAlreadyExists":
-            raise
-        raise ApiError(409, "This document was already generated. Upload it again.") from error
+    states.start_execution(
+        stateMachineArn=workflow,
+        name=match[1],
+        input=json.dumps({"document_key": key}),
+    )
     return _response(202, {"generation_id": match[1]})
 
 
 def _generation_status(_event: dict, generation_id: str) -> dict:
     states = boto3.client("stepfunctions")
-    machine = os.environ["WORKFLOW_ARN"].replace(":stateMachine:", ":execution:")
-    arn = f"{machine}:{generation_id}"
-    try:
-        execution = states.describe_execution(executionArn=arn)
-    except ClientError as error:
-        if error.response["Error"]["Code"] != "ExecutionDoesNotExist":
-            raise
-        raise ApiError(404, "There is no such generation.") from error
+    execution = _find_execution(states, generation_id)
+    if not execution:
+        raise ApiError(404, "There is no such generation.")
     videos = _stored_videos(_s3(), f"videos/{generation_id}-")
     result = {
         "status": execution["status"],
@@ -199,7 +208,10 @@ def _generation_status(_event: dict, generation_id: str) -> dict:
     }
     if execution["status"] == "RUNNING":
         history = states.get_execution_history(
-            executionArn=arn, reverseOrder=True, maxResults=20, includeExecutionData=False
+            executionArn=execution["executionArn"],
+            reverseOrder=True,
+            maxResults=20,
+            includeExecutionData=False,
         )
         entered = (e for e in history["events"] if e["type"] == "TaskStateEntered")
         event = next(entered, None)

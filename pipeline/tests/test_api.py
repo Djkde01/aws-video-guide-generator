@@ -3,6 +3,8 @@ import io
 import json
 import unicodedata
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 import boto3
@@ -10,7 +12,10 @@ import pytest
 from botocore.exceptions import ClientError
 
 from video_guide import api, config
+from video_guide.handlers import steps
+from video_guide.script import transcript
 
+FIXTURES = Path(__file__).parent / "fixtures"
 BUCKET = "videoguide-test"
 WORKFLOW_ARN = "arn:aws:states:us-west-2:ACCOUNT_ID:stateMachine:VideoGuide-Workflow"
 CODE = "the-access-code"
@@ -44,6 +49,10 @@ class FakeS3:
     def __init__(self):
         self.objects = {}
         self.signed = []
+
+    def put_object(self, Bucket, Key, Body, ContentType=None):
+        assert Bucket == BUCKET
+        self.objects[Key] = Body
 
     def get_object(self, Bucket, Key):
         assert Bucket == BUCKET
@@ -102,7 +111,7 @@ class FakeStates:
     def describe_execution(self, executionArn):
         for name, execution in self.executions.items():
             if self._arn(name) == executionArn:
-                return execution
+                return {**execution, "executionArn": executionArn}
         raise client_error("ExecutionDoesNotExist")
 
     def get_execution_history(self, executionArn, reverseOrder, maxResults, includeExecutionData):
@@ -268,6 +277,35 @@ def test_start_twice_while_running_keeps_one_execution(s3, states):
     assert list(states.executions) == [DOCUMENT_ID]
 
 
+def test_start_again_at_the_cap_keeps_answering_for_the_running_document(s3, states):
+    s3.objects[DOCUMENT_KEY] = b"text"
+    states.executions["other"] = {
+        "input": "{}",
+        "status": "RUNNING",
+        "startDate": datetime.now(UTC),
+    }
+    first = call("POST", "/generations", {"document_key": DOCUMENT_KEY})
+
+    second = call("POST", "/generations", {"document_key": DOCUMENT_KEY})
+
+    assert (first["statusCode"], second["statusCode"]) == (202, 202)
+    assert payload(second) == {"generation_id": DOCUMENT_ID}
+    assert set(states.executions) == {"other", DOCUMENT_ID}
+
+
+def test_start_of_a_finished_document_at_the_cap_is_still_a_conflict(s3, states):
+    s3.objects[DOCUMENT_KEY] = b"text"
+    states.executions["other"] = {
+        "input": "{}",
+        "status": "RUNNING",
+        "startDate": datetime.now(UTC),
+    }
+    call("POST", "/generations", {"document_key": DOCUMENT_KEY})
+    states.executions[DOCUMENT_ID]["status"] = "FAILED"
+
+    assert call("POST", "/generations", {"document_key": DOCUMENT_KEY})["statusCode"] == 409
+
+
 def test_start_of_a_finished_document_is_a_conflict(s3, states):
     s3.objects[DOCUMENT_KEY] = b"text"
     call("POST", "/generations", {"document_key": DOCUMENT_KEY})
@@ -389,6 +427,19 @@ def test_upload_allows_a_file_exactly_at_the_limit():
     assert call("POST", "/uploads", body)["statusCode"] == 201
 
 
+def test_a_base64_body_is_read_like_any_other():
+    body = base64.b64encode(json.dumps({"filename": "guide.md", "size": 10}).encode()).decode()
+    event = {
+        "rawPath": "/uploads",
+        "requestContext": {"http": {"method": "POST"}},
+        "headers": {"x-access-code": CODE},
+        "body": body,
+        "isBase64Encoded": True,
+    }
+
+    assert api.handler(event, None)["statusCode"] == 201
+
+
 @pytest.mark.parametrize("raw", ["not json", "[1, 2]", "null", ""])
 def test_a_body_that_is_not_an_object_is_rejected(raw):
     assert call("POST", "/uploads", raw_body=raw)["statusCode"] == 400
@@ -424,6 +475,33 @@ def test_video_details_return_the_stored_transcript_and_real_cost(s3):
     assert result["title"] == METADATA["title"]
     assert result["duration_seconds"] == METADATA["duration_seconds"]
     assert result["document_name"] == "guide.md"
+
+
+def test_video_details_serve_what_the_pipeline_really_stores(s3):
+    script = json.loads((FIXTURES / "script_mistral_large_3.json").read_text())
+    s3.objects[f"videos/{VIDEO_ID}/script.json"] = json.dumps(script).encode()
+    s3.objects[f"costs/{VIDEO_ID}/script/one/0.50"] = b""
+    s3.objects[f"costs/{DOCUMENT_ID}/plan/one/0.20"] = b""
+    steps.store_metadata(
+        {
+            "video": {"video_id": VIDEO_ID, "title": "El ciclo", "position": 1, "total": 2},
+            "document_id": DOCUMENT_ID,
+            "document_key": DOCUMENT_KEY,
+            "script_key": f"videos/{VIDEO_ID}/script.json",
+            "video_key": f"videos/{VIDEO_ID}/video.mp4",
+            "duration_seconds": 301.5,
+        },
+        None,
+    )
+
+    details = payload(call("GET", f"/videos/{VIDEO_ID}"))
+    listed = payload(call("GET", "/videos"))["videos"]
+
+    assert details["transcript"] == transcript(script)
+    assert Decimal(details["cost_usd"]) == Decimal("0.60")
+    assert details["document_name"] == "guide.md"
+    assert urlparse(details["video_url"]).path == f"/videos/{VIDEO_ID}/video.mp4"
+    assert [video["video_id"] for video in listed] == [VIDEO_ID]
 
 
 def test_list_gives_stored_videos_newest_first_without_transcripts(s3):
