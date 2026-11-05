@@ -10,6 +10,7 @@
         "narration": "El sistema que Clara usó es un MVP, un Producto Mínimo Viable, diseñado para convertir documentos en videos explicativos narrados. Su alcance está definido por decisiones técnicas y narrativas. Por ejemplo, acepta documentos en PDF, TXT o MD, pero no escanea imágenes. Genera entre uno y cinco videos de tres a diez minutos, en español, con una sola voz. Cada video sigue un ciclo repetido: una anécdota ilustrada, un concepto con mapa, una conexión y una expansión. Como dice el documento: a 5-minute explainer video costs under 1 USD on AWS.",
         "quote": "a 5-minute explainer video costs under 1 USD on AWS",
         "map": {
+          "kind": "graph",
           "nodes": [
             {
               "id": "MVP",
@@ -54,7 +55,9 @@
               "source": "videos",
               "target": "costo"
             }
-          ]
+          ],
+          "columns": [],
+          "rows": []
         }
       },
       "connection": {
@@ -64,6 +67,7 @@
       "expansion": {
         "narration": "Pero, ¿por qué limitar el alcance? Porque cada decisión reduce complejidad y costo. Por ejemplo, usar imágenes estáticas con zoom en lugar de video generativo mantiene el presupuesto bajo. La voz única y el estilo fijo evitan configuraciones interminables. Incluso el límite de páginas asegura que el sistema no se sobrecargue. Como dice el documento, el sistema decide cuántos videos hacer y cuánto duran. Esto no es una limitación, sino una estrategia para entregar valor rápido y medible.",
         "map": {
+          "kind": "graph",
           "nodes": [
             {
               "id": "alcance",
@@ -99,7 +103,9 @@
               "source": "costo",
               "target": "valor"
             }
-          ]
+          ],
+          "columns": [],
+          "rows": []
         },
         "next_link": "Pero, ¿cómo se traduce ese alcance en un flujo de trabajo real?"
       }
@@ -113,6 +119,7 @@
         "narration": "El flujo de trabajo que usa Mateo está diseñado para la demostración en vivo. El sistema no solo genera videos, sino que se ajusta a límites específicos: un máximo de un video, de hasta cuatro minutos, con un mínimo de tres. Esto reduce el riesgo de fallos durante la charla. Además, el documento especifica que el video de respaldo para la demo ya está generado, lo que garantiza que Mateo tenga contenido listo. Cada paso, desde la extracción de texto hasta la narración, está orquestado con AWS Step Functions, con reintentos automáticos si algo falla.",
         "quote": "The backup video for the demo is generated",
         "map": {
+          "kind": "graph",
           "nodes": [
             {
               "id": "demo",
@@ -148,7 +155,9 @@
               "source": "demo",
               "target": "orquestación"
             }
-          ]
+          ],
+          "columns": [],
+          "rows": []
         }
       },
       "connection": {
@@ -158,6 +167,7 @@
       "expansion": {
         "narration": "Este flujo de trabajo también refleja una filosofía clave: medir todo. Desde el costo por video hasta el tiempo de generación, cada métrica está diseñada para validar la tesis del MVP. Por ejemplo, el documento menciona que warm generation time for 4 minutes es de dos a tres minutos. Esto no es un dato arbitrario, sino el resultado de pruebas reales. Incluso el estilo de las imágenes se fija para mantener la coherencia, como se comprobó con cuatro muestras el 4 de noviembre de 2026.",
         "map": {
+          "kind": "graph",
           "nodes": [
             {
               "id": "flujo",
@@ -184,7 +194,9 @@
               "source": "métricas",
               "target": "validación"
             }
-          ]
+          ],
+          "columns": [],
+          "rows": []
         },
         "next_link": ""
       }

@@ -20,7 +20,7 @@ The thesis to prove: **a 5-minute explainer video costs under 1 USD on AWS.** Th
 | Output | 1 to 5 MP4 videos of 3 to 10 minutes. The system decides how many and how long. |
 | Language | Spanish with one narrator. English documents are narrated in Spanish. |
 | Visual format | Narrated slideshow: each image holds 30 to 120 seconds with a slow zoom. No generative video. |
-| Concept maps | Generated from JSON and rendered with Graphviz, revealed zone by zone in sync with the narration. |
+| Beat visuals | A concept map, numbered steps or a table, chosen by the model per beat: a table for comparisons, steps for sequences, a map otherwise. Generated from JSON, rendered with Graphviz and revealed zone by zone in sync with the narration. |
 | Visual style | One fixed style, with no selector. |
 | Deployment | Open source reference architecture, deployed per account. Single-tenant. MIT license. |
 
@@ -31,14 +31,14 @@ Each video repeats one cycle, about one cycle at 3 minutes and up to three at 10
 | Beat | Purpose | Visual |
 |------|---------|--------|
 | Anecdote | Fictional, illustrative story derived from the document's context | Generated illustration |
-| Concept | Explanation based on the document | Concept map |
+| Concept | Explanation based on the document | Concept map, numbered steps or table |
 | Connection | Ties the concept back to the anecdote | Reuses the anecdote image |
-| Expansion | Deepens the concept or connects it to a new one | Concept map |
+| Expansion | Deepens the concept or connects it to a new one | Concept map, numbered steps or table |
 
 Rules:
 
 - Anecdotes are not attributed to real people or companies. Technical facts come only from the document.
-- Each concept segment carries a literal quote from the document, in its original language, shown as text below the concept map and never read aloud. Code verifies that the quote exists, with one retry.
+- Each concept segment carries a literal quote from the document, in its original language, shown as text below the beat's visual and never read aloud. Code verifies that the quote exists, with one retry.
 - Multiple videos form a series: a prior pass splits the topics, each video stands alone, and each opens with a line placing it in the set.
 
 ### Web application
@@ -106,6 +106,7 @@ Everything runs in `us-west-2`, the region verified for these models.
 | Style selector | One fixed style |
 | Video deletion | No delete button and no automatic expiry |
 | Slides, NotebookLM comparison, rehearsal | After the MVP works |
+| Sequence diagrams and charts as beat visuals | Sequence layouts read poorly in Graphviz, and charts need a new dependency |
 
 ## Assumptions to validate
 

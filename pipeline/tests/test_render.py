@@ -99,23 +99,29 @@ def spoken_script():
             "narration": "Primero leemos. Luego probamos. Después medimos. Al final decidimos.",
             "quote": "tests come first",
             "map": {
+                "kind": "graph",
                 "nodes": [
                     {"id": "a", "label": "A", "stage": 1},
                     {"id": "b", "label": "B", "stage": 2},
                     {"id": "c", "label": "C", "stage": 3},
                 ],
                 "edges": [],
+                "columns": [],
+                "rows": [],
             },
         },
         "connection": {"narration": "Volvamos a la historia.", "anecdote_callback": "the desk"},
         "expansion": {
             "narration": "Esto se extiende. Y se repite.",
             "map": {
+                "kind": "graph",
                 "nodes": [
                     {"id": "a", "label": "A", "stage": 1},
                     {"id": "b", "label": "B", "stage": 2},
                 ],
                 "edges": [],
+                "columns": [],
+                "rows": [],
             },
             "next_link": "Sigamos.",
         },
@@ -241,6 +247,22 @@ def test_hold_the_opener_shares_the_hold_of_the_first_anecdote():
     timeline = build_timeline(segments, timed(segments, 20.0))
 
     assert timeline.shots[0] == Shot("illustration-1", 0, 40.0, "in")
+
+
+def test_a_table_reveals_its_row_stages_as_the_narration_goes():
+    script = spoken_script()
+    script["cycles"][0]["concept"]["map"] = {
+        "kind": "table",
+        "nodes": [],
+        "edges": [],
+        "columns": ["Uno", "Dos"],
+        "rows": [{"cells": ["a", "b"], "stage": 1}, {"cells": ["c", "d"], "stage": 2}],
+    }
+
+    assert beat_visuals(plan_segments(script), "concept") == [
+        "map-1-concept-1",
+        "map-1-concept-2",
+    ]
 
 
 def test_hold_does_not_apply_to_map_stages():

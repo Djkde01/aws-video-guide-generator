@@ -25,12 +25,15 @@ SERIES_SCHEMA = {
     "additionalProperties": False,
 }
 
-CONCEPT_MAP_SCHEMA = {
+# One visual per concept and expansion beat. Every field is required, so the model always
+# states its kind, and the fields of the other kinds stay empty. maps.visual_problem checks that.
+VISUAL_KINDS = ["graph", "steps", "table"]
+VISUAL_SCHEMA = {
     "type": "object",
     "properties": {
+        "kind": {"type": "string", "enum": VISUAL_KINDS},
         "nodes": {
             "type": "array",
-            "minItems": 1,
             "items": {
                 "type": "object",
                 "properties": {
@@ -54,8 +57,21 @@ CONCEPT_MAP_SCHEMA = {
                 "additionalProperties": False,
             },
         },
+        "columns": {"type": "array", "items": {"type": "string"}},
+        "rows": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "cells": {"type": "array", "items": {"type": "string"}},
+                    "stage": {"type": "integer"},
+                },
+                "required": ["cells", "stage"],
+                "additionalProperties": False,
+            },
+        },
     },
-    "required": ["nodes", "edges"],
+    "required": ["kind", "nodes", "edges", "columns", "rows"],
     "additionalProperties": False,
 }
 
@@ -83,7 +99,7 @@ SCRIPT_SCHEMA = {
                         "properties": {
                             "narration": {"type": "string"},
                             "quote": {"type": "string"},
-                            "map": CONCEPT_MAP_SCHEMA,
+                            "map": VISUAL_SCHEMA,
                         },
                         "required": ["narration", "quote", "map"],
                         "additionalProperties": False,
@@ -103,7 +119,7 @@ SCRIPT_SCHEMA = {
                         "type": "object",
                         "properties": {
                             "narration": {"type": "string"},
-                            "map": CONCEPT_MAP_SCHEMA,
+                            "map": VISUAL_SCHEMA,
                             "next_link": {"type": "string"},
                         },
                         "required": ["narration", "map", "next_link"],

@@ -21,7 +21,7 @@ from video_guide.cost import CostLedger
 from video_guide.extract import extract_text
 from video_guide.images import illustrate_script
 from video_guide.limits import Limits
-from video_guide.maps import render_stages
+from video_guide.maps import MAP_BEATS, render_stages, stages_of
 from video_guide.narration import media_seconds, narrate_segment
 from video_guide.quotes import verify_quotes
 from video_guide.render import build_timeline, plan_segments, render_video
@@ -31,7 +31,6 @@ from video_guide.series import PlannedVideo, plan_series
 # A slow call fails here, well before Lambda's timeout, because a killed function records no spend.
 # The workflow's retries with backoff take over.
 BEDROCK_CONFIG = Config(read_timeout=120, retries={"total_max_attempts": 1})
-MAP_BEATS = ("concept", "expansion")
 
 
 def _bucket() -> str:
@@ -179,7 +178,7 @@ def maps(event: dict, _context: object) -> dict:
     for number, cycle in enumerate(written["cycles"], start=1):
         for beat in MAP_BEATS:
             concept_map = cycle[beat]["map"]
-            stages = sorted({node["stage"] for node in concept_map["nodes"]})
+            stages = stages_of(concept_map)
             with tempfile.TemporaryDirectory() as directory:
                 # The quote is read on screen in its own language, never aloud.
                 caption = cycle[beat].get("quote", "")

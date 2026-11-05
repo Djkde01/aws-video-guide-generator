@@ -10,6 +10,7 @@
         "narration": "El documento define un dueño único para cada capa.",
         "quote": "Each layer has a single owner.",
         "map": {
+          "kind": "graph",
           "nodes": [
             {
               "id": "layer",
@@ -27,7 +28,9 @@
               "source": "layer",
               "target": "owner"
             }
-          ]
+          ],
+          "columns": [],
+          "rows": []
         }
       },
       "connection": {
@@ -37,6 +40,7 @@
       "expansion": {
         "narration": "Ese dueño también decide cuándo la capa está lista.",
         "map": {
+          "kind": "graph",
           "nodes": [
             {
               "id": "ready",
@@ -44,7 +48,9 @@
               "stage": 1
             }
           ],
-          "edges": []
+          "edges": [],
+          "columns": [],
+          "rows": []
         },
         "next_link": "Pero, ¿cómo se prueba que está lista?"
       }
@@ -58,6 +64,7 @@
         "narration": "Según el documento, un reporte no cierra un criterio.",
         "quote": "A criterion closes only when its gate passes.",
         "map": {
+          "kind": "graph",
           "nodes": [
             {
               "id": "gate",
@@ -65,7 +72,9 @@
               "stage": 1
             }
           ],
-          "edges": []
+          "edges": [],
+          "columns": [],
+          "rows": []
         }
       },
       "connection": {
@@ -75,6 +84,7 @@
       "expansion": {
         "narration": "Así, la evidencia reemplaza a la confianza en el reporte.",
         "map": {
+          "kind": "graph",
           "nodes": [
             {
               "id": "evidence",
@@ -82,7 +92,9 @@
               "stage": 1
             }
           ],
-          "edges": []
+          "edges": [],
+          "columns": [],
+          "rows": []
         },
         "next_link": ""
       }

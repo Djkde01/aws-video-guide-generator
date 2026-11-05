@@ -499,3 +499,70 @@ def test_the_script_model_call_records_its_cost(fake_bedrock, script):
 
     assert ledger.video_total("video") == Decimal("0.0035")
     assert client.requests[0]["modelId"] == config.SCRIPT_MODEL_ID
+
+
+TABLE_VISUAL = {
+    "kind": "table",
+    "nodes": [],
+    "edges": [],
+    "columns": ["Etapa", "Evidencia"],
+    "rows": [
+        {"cells": ["Plan", "Contrato"], "stage": 1},
+        {"cells": ["Tarea", "Prueba"], "stage": 2},
+    ],
+}
+STEPS_VISUAL = {
+    "kind": "steps",
+    "nodes": [
+        {"id": "a", "label": "Planear", "stage": 1},
+        {"id": "b", "label": "Probar", "stage": 2},
+    ],
+    "edges": [],
+    "columns": [],
+    "rows": [],
+}
+
+
+def test_the_prompt_asks_for_one_visual_kind_per_beat(fake_bedrock, script):
+    system = prompt_sent(fake_bedrock, script, position=2, total=3)["system"][0]["text"]
+
+    assert "kind picks the visual of the beat" in system
+    assert "table when the beat compares" in system
+    assert "steps when it explains an ordered sequence" in system
+    assert "graph, a concept map, otherwise" in system
+    assert "Vary the kinds across the video" in system
+
+
+def test_the_visual_kind_sent_to_the_model_is_one_of_three(fake_bedrock, script):
+    request = prompt_sent(fake_bedrock, script, position=2, total=3)
+    schema = json.loads(request["outputConfig"]["textFormat"]["structure"]["jsonSchema"]["schema"])
+    beat = schema["properties"]["cycles"]["items"]["properties"]["concept"]
+
+    assert beat["properties"]["map"]["properties"]["kind"]["enum"] == ["graph", "steps", "table"]
+
+
+@pytest.mark.parametrize("visual", [TABLE_VISUAL, STEPS_VISUAL])
+def test_a_table_or_steps_visual_is_accepted(fake_bedrock, script, visual):
+    script["cycles"][0]["concept"]["map"] = visual
+
+    assert write(fake_bedrock, script)["cycles"][0]["concept"]["map"] == visual
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"kind": "table"},
+        {"rows": TABLE_VISUAL["rows"]},
+        {"columns": ["Uno", "Dos"]},
+        {**TABLE_VISUAL, "rows": [{"cells": ["Solo una"], "stage": 1}]},
+        {**TABLE_VISUAL, "columns": ["Una"], "rows": [{"cells": ["x"], "stage": 1}]},
+        {**TABLE_VISUAL, "rows": []},
+        {**STEPS_VISUAL, "nodes": []},
+        {**STEPS_VISUAL, "nodes": STEPS_VISUAL["nodes"][::-1]},
+    ],
+)
+def test_a_visual_that_does_not_match_its_kind_is_rejected(fake_bedrock, script, change):
+    script["cycles"][1]["expansion"]["map"].update(change)
+
+    with pytest.raises(ScriptRejected, match="Cycle 2 expansion visual"):
+        write(fake_bedrock, script)

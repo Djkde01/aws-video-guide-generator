@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from itertools import groupby
 from pathlib import Path
 
+from video_guide.maps import stages_of
 from video_guide.narration import sentences
 
 WIDTH, HEIGHT, FPS = 1920, 1080, 24
@@ -70,8 +71,8 @@ def _zones(narration: str, stages: list[int]) -> list[tuple[str, int]]:
     ]
 
 
-def _map_segments(number: int, beat: str, narration: str, concept_map: dict) -> list[Segment]:
-    stages = sorted({node["stage"] for node in concept_map["nodes"]})
+def _map_segments(number: int, beat: str, narration: str, visual: dict) -> list[Segment]:
+    stages = stages_of(visual)
     return [
         Segment(f"c{number}-{beat}-zone{index}", text, f"map-{number}-{beat}-{stage}")
         for index, (text, stage) in enumerate(_zones(narration, stages), start=1)

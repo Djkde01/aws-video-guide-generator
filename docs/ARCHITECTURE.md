@@ -11,7 +11,7 @@ flowchart TD
     C --> D[Write script for each video]
     D --> E[Verify literal quotes in code]
     E --> F[Generate illustrations]
-    E --> G[Render concept map stages]
+    E --> G[Render visual stages: map, steps or table]
     E --> H[Synthesize narration per segment]
     F --> I[Render MP4 with ffmpeg]
     G --> I
@@ -26,7 +26,7 @@ flowchart TD
 | Write script | Topic | Structured script with narrative beats | Mistral Large 3, structured output |
 | Verify quotes | Script and text | Accepted script, or one retry | Code on Lambda |
 | Illustrations | Anecdote prompts | Images in S3 | Stable Image Core on Bedrock |
-| Concept maps | JSON from the script | One image per reveal stage | Graphviz on Lambda |
+| Beat visuals | Map, steps or table JSON from the script | One image per reveal stage | Graphviz on Lambda |
 | Narration | Script segments | Audio in S3, duration per segment | Amazon Polly generative |
 | Render | Keys of images and audio | MP4 | ffmpeg on a container-image Lambda |
 
@@ -87,7 +87,7 @@ scripts/            # Evidence gate and its test
 
 | Choice | Why | Alternative rejected |
 |--------|-----|---------------------|
-| Graphviz for concept maps | About 0.06 s per stage and 50 MB, no browser, native 16:9, stable layout when hiding nodes | Mermaid: about 1.26 s per stage, 730 MB with a headless browser |
+| Graphviz for maps, steps and tables | About 0.06 s per stage and 50 MB, no browser, native 16:9, stable layout when hiding nodes | Mermaid: about 1.26 s per stage, 730 MB with a headless browser |
 | Mistral Large 3 for scripts | Answered on this account, supports structured output, kept to the word target and verified its quotes in trials on 2026-11-04 | Claude Sonnet 5.5: account restriction returns 403. DeepSeek V3.2: 355 of 750 words, one quote not found |
 | Images with zoom | Keeps a 5-minute video near the 1 USD target | Generative video: cost |
 | Polly generative | AWS native, no endpoint to run | SageMaker speech models: endpoint cost |
