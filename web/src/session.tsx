@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext } from "react";
+import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { ApiFailure, apiRequest } from "./api";
 
 interface Session {
@@ -46,4 +46,27 @@ export function useApi() {
     },
     [code, signOut],
   );
+}
+
+/** Reads one path once. Its error holds the server's message. */
+export function useLoaded<T>(path: string): { data: T | null; error: string } {
+  const api = useApi();
+  const [state, setState] = useState<{ path: string; data: T | null; error: string }>({
+    path,
+    data: null,
+    error: "",
+  });
+
+  useEffect(() => {
+    let active = true;
+    api<T>(path).then(
+      (data) => active && setState({ path, data, error: "" }),
+      (failure: Error) => active && setState({ path, data: null, error: failure.message }),
+    );
+    return () => {
+      active = false;
+    };
+  }, [api, path]);
+
+  return state.path === path ? state : { data: null, error: "" };
 }

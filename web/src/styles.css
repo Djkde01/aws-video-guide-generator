@@ -91,3 +91,18 @@ button:disabled {
   color: var(--error);
   font-weight: 600;
 }
+
+video {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: #000;
+}
+
+.details {
+  color: var(--muted);
+}
+
+.transcript {
+  white-space: pre-line;
+}

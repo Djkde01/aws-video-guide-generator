@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
 import { CodeForm } from "./CodeForm";
+import { PlayerPage } from "./player/PlayerPage";
 import { readStoredCode, SessionContext, storeCode } from "./session";
 import { ProgressPage } from "./upload/ProgressPage";
 import { UploadPage } from "./upload/UploadPage";
@@ -12,6 +13,8 @@ function subscribeToHash(listener: () => void) {
 function Page({ route }: { route: string }) {
   const generation = /^#\/generations\/([0-9a-f]{32})$/.exec(route);
   if (generation) return <ProgressPage generationId={generation[1]} />;
+  const video = /^#\/videos\/([0-9a-f]{32}-\d+)$/.exec(route);
+  if (video) return <PlayerPage key={video[1]} videoId={video[1]} />;
   return <UploadPage />;
 }
 
