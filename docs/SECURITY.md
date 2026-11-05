@@ -18,7 +18,7 @@ Agents do not look for or reuse ambient credentials, sessions or SSO caches. If 
 - No credentials, account IDs, access codes or profile names in the repository, in plans that may be shared, or in logs.
 - Local credentials come from `aws login` on a named profile, not from long-lived keys.
 - The shared access code lives in AWS Secrets Manager as `VideoGuide-AccessCode`. The stack generates it, so no value reaches the template, and the API reads it once per Lambda instance. A changed code applies from the next cold start.
-- The operator policy manages that secret but cannot read its value. The owner reads the code as an administrator, and agents ask for it. See [the command](DEVELOPMENT_COMMANDS.md#commands-that-change-aws).
+- The operator policy manages that secret and has no read permission on it. This keeps the code out of an agent's ordinary commands, but it is not a wall: the operator deploys functions that can read it. The owner reads the code as an administrator, and agents ask for it. See [the command](DEVELOPMENT_COMMANDS.md#commands-that-change-aws).
 - Agents must not write secret values into docs, even as examples.
 
 ## Access model
@@ -48,7 +48,7 @@ Each Lambda gets its own role with only what its step needs:
 | Store metadata | Read and write `videos/`, read spend records |
 | API | Write `uploads/`, read each video's `metadata.json` and `video.mp4`, list `uploads/` and `videos/`, start and read the workflow's executions, read the access code |
 
-Signed URLs act with the API role's permissions, so these also limit what any URL can reach. Scope to prefixes and model ARNs, not `*`. The one exception is `polly:SynthesizeSpeech`, which has no resource to name. The Marketplace permissions (`aws-marketplace:Subscribe`, `Unsubscribe`, `ViewSubscriptions`) are for the identity making the first invocation of a model sold through Marketplace, such as Stable Image Core. In a new account, make that call as an administrator before narrowing. The operator and application roles do not need them.
+Signed URLs act with the API role's permissions, so these also limit what any URL can reach. Scope to prefixes and model ARNs, not `*`. The one exception on a role is `polly:SynthesizeSpeech`, which has no resource to name. The boundary's `kms:Decrypt` also uses `*`, limited to calls through Secrets Manager, and grants nothing by itself. The Marketplace permissions (`aws-marketplace:Subscribe`, `Unsubscribe`, `ViewSubscriptions`) are for the identity making the first invocation of a model sold through Marketplace, such as Stable Image Core. In a new account, make that call as an administrator before narrowing. The operator and application roles do not need them.
 
 ### Deployment identity
 

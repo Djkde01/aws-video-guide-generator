@@ -1,6 +1,7 @@
 import base64
 import io
 import json
+import unicodedata
 from datetime import UTC, datetime, timedelta
 from urllib.parse import parse_qs, urlparse
 
@@ -80,9 +81,7 @@ class FakeStates:
 
     def paginate(self, stateMachineArn):
         assert stateMachineArn == WORKFLOW_ARN
-        newest_first = sorted(
-            self.executions.values(), key=lambda e: e["startDate"], reverse=True
-        )
+        newest_first = sorted(self.executions.values(), key=lambda e: e["startDate"], reverse=True)
         return [{"executions": newest_first[i : i + 1]} for i in range(len(newest_first))]
 
     def start_execution(self, stateMachineArn, name, input):
@@ -184,7 +183,9 @@ ROUTES = [
 
 
 @pytest.mark.parametrize(("method", "path", "body"), ROUTES)
-@pytest.mark.parametrize("code", [None, "", "wrong", "clavé-errónea"])
+@pytest.mark.parametrize(
+    "code", [None, "", "wrong", "clavé-errónea", CODE[0], CODE[:-1], f"{CODE}x", CODE.upper()]
+)
 def test_access_code_missing_or_wrong_gets_401_and_changes_nothing(
     s3, states, method, path, body, code
 ):
@@ -320,6 +321,34 @@ def test_upload_signs_a_post_limited_to_one_key_and_the_size_limit(s3):
     assert s3.objects == {}
 
 
+@pytest.mark.parametrize(
+    "filename",
+    [
+        "O'Reilly.pdf",
+        "Manual, v2.pdf",
+        "a&b.pdf",
+        "doc [final].pdf",
+        "a+b.pdf",
+        "informe#1.pdf",
+        "50%.md",
+    ],
+)
+def test_upload_accepts_the_names_real_files_have(filename):
+    response = call("POST", "/uploads", {"filename": filename, "size": 10})
+
+    assert response["statusCode"] == 201
+    assert payload(response)["document_key"].endswith(f"/{filename}")
+
+
+def test_upload_normalizes_the_accents_of_macos_file_names():
+    decomposed = unicodedata.normalize("NFD", "Guía.pdf")
+
+    result = payload(call("POST", "/uploads", {"filename": decomposed, "size": 10}))
+
+    assert result["document_key"].endswith("/Guía.pdf")
+    assert result["fields"]["key"] == result["document_key"]
+
+
 def test_upload_gets_a_new_document_each_time():
     body = {"filename": "guide.md", "size": 10}
 
@@ -336,6 +365,10 @@ def test_upload_gets_a_new_document_each_time():
         {"filename": "guide.md.exe", "size": 10},
         {"filename": "../guide.md", "size": 10},
         {"filename": "a/guide.md", "size": 10},
+        {"filename": "a\\guide.md", "size": 10},
+        {"filename": "${filename}.md", "size": 10},
+        {"filename": "a\x00b.md", "size": 10},
+        {"filename": f"{'a' * 201}.md", "size": 10},
         {"filename": "guide.md\n", "size": 10},
         {"filename": 7, "size": 10},
         {"size": 10},

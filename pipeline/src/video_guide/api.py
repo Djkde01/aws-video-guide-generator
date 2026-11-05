@@ -7,6 +7,7 @@ import hmac
 import json
 import os
 import re
+import unicodedata
 from datetime import UTC, datetime
 from functools import cache
 from pathlib import PurePath
@@ -21,7 +22,8 @@ from video_guide import config
 
 UPLOAD_SECONDS = 300
 PLAYBACK_SECONDS = 3600
-FILE_NAME = re.compile(r"[\w .()-]{1,200}\.(pdf|txt|md)", re.IGNORECASE)
+# Slashes would change the key, and S3 reads ${filename} in a post as a variable.
+FILE_NAME = re.compile(r"[^/\\$\x00-\x1f\x7f]{1,200}\.(pdf|txt|md)", re.IGNORECASE)
 DOCUMENT_KEY = re.compile(r"uploads/([0-9a-f]{32})/[^/]+")
 METADATA_FILE = "/metadata.json"
 SUMMARY_FIELDS = (
@@ -122,11 +124,11 @@ def _create_upload(event: dict) -> dict:
     body = _body(event)
     filename, size = body.get("filename"), body.get("size")
     if not isinstance(filename, str) or not FILE_NAME.fullmatch(filename):
-        raise ApiError(400, "Upload a PDF, TXT or MD file.")
+        raise ApiError(400, "Upload a PDF, TXT or MD file, with no / \\ or $ in its name.")
     if not isinstance(size, int) or not 0 < size <= config.MAX_DOCUMENT_BYTES:
         limit_mb = config.MAX_DOCUMENT_BYTES // (1024 * 1024)
         raise ApiError(400, f"The file must not be empty, and the limit is {limit_mb} MB.")
-    key = f"uploads/{uuid4().hex}/{filename}"
+    key = f"uploads/{uuid4().hex}/{unicodedata.normalize('NFC', filename)}"
     # The size given above only saves a wasted upload. This signed condition is what S3 enforces.
     post = _s3().generate_presigned_post(
         _bucket(),
@@ -161,7 +163,8 @@ def _start_generation(event: dict) -> dict:
         raise ApiError(404, "The document was not uploaded.")
     states = boto3.client("stepfunctions")
     workflow = os.environ["WORKFLOW_ARN"]
-    # ponytail: two requests at once can pass the cap by one. One presenter generates at a time.
+    # ponytail: requests at once all read the same count, so each can pass the cap, for different
+    # documents. One presenter generates at a time, and the spend limit still stops them all.
     if _started_today(states, workflow) >= int(os.environ["DAILY_GENERATION_CAP"]):
         raise ApiError(429, "The daily limit of generations was reached. Try again tomorrow.")
     try:
