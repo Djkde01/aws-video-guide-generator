@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
 import { CodeForm } from "./CodeForm";
+import { HomePage } from "./home/HomePage";
 import { PlayerPage } from "./player/PlayerPage";
 import { readStoredCode, SessionContext, storeCode } from "./session";
 import { ProgressPage } from "./upload/ProgressPage";
@@ -15,7 +16,8 @@ function Page({ route }: { route: string }) {
   if (generation) return <ProgressPage generationId={generation[1]} />;
   const video = /^#\/videos\/([0-9a-f]{32}-\d+)$/.exec(route);
   if (video) return <PlayerPage key={video[1]} videoId={video[1]} />;
-  return <UploadPage />;
+  if (route === "#/new") return <UploadPage />;
+  return <HomePage />;
 }
 
 export function App() {
