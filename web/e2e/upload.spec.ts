@@ -1,0 +1,269 @@
+import { expect, type Page, test } from "@playwright/test";
+
+const CODE = "the-access-code";
+const GENERATION = "a".repeat(32);
+const DOCUMENT_KEY = `uploads/${GENERATION}/guide.md`;
+const S3_URL = "https://s3.test/";
+
+const video = (position: number) => ({
+  video_id: `${GENERATION}-${position}`,
+  title: `Part ${position} of the guide`,
+  position,
+  total: 2,
+  document_id: GENERATION,
+  document_name: "guide.md",
+  duration_seconds: 300,
+  cost_usd: "0.75",
+  created_at: "2026-11-04T10:00:00+00:00",
+});
+
+interface Backend {
+  status: Record<string, unknown>;
+  statusCalls: number;
+  uploadRequests: unknown[];
+  s3Bodies: string[];
+  generationRequests: unknown[];
+}
+
+async function fakeBackend(page: Page): Promise<Backend> {
+  const backend: Backend = {
+    status: { status: "RUNNING", step: "Extract", videos_total: null, videos: [] },
+    statusCalls: 0,
+    uploadRequests: [],
+    s3Bodies: [],
+    generationRequests: [],
+  };
+  const guarded = (handler: (route: Parameters<Parameters<Page["route"]>[1]>[0]) => unknown) =>
+    (route: Parameters<Parameters<Page["route"]>[1]>[0]) =>
+      route.request().headers()["x-access-code"] === CODE
+        ? handler(route)
+        : route.fulfill({ status: 401, json: { message: "The access code is wrong." } });
+  await page.route("**/videos", guarded((route) => route.fulfill({ json: { videos: [] } })));
+  await page.route(
+    "**/uploads",
+    guarded((route) => {
+      backend.uploadRequests.push(route.request().postDataJSON());
+      return route.fulfill({
+        status: 201,
+        json: { document_key: DOCUMENT_KEY, upload_url: S3_URL, fields: { key: DOCUMENT_KEY, policy: "signed" } },
+      });
+    }),
+  );
+  await page.route(S3_URL, (route) => {
+    backend.s3Bodies.push(route.request().postData() ?? "");
+    return route.fulfill({ status: 204, headers: { "access-control-allow-origin": "*" } });
+  });
+  await page.route(
+    "**/generations",
+    guarded((route) => {
+      backend.generationRequests.push(route.request().postDataJSON());
+      return route.fulfill({ status: 202, json: { generation_id: GENERATION } });
+    }),
+  );
+  await page.route(
+    `**/generations/${GENERATION}`,
+    guarded((route) => {
+      backend.statusCalls += 1;
+      return route.fulfill({ json: backend.status });
+    }),
+  );
+  return backend;
+}
+
+async function enterCode(page: Page, code: string) {
+  await page.getByLabel("Access code").fill(code);
+  await page.getByRole("button", { name: "Enter" }).click();
+}
+
+async function chooseAndGenerate(page: Page, name = "guide.md") {
+  await page.getByLabel("Document").setInputFiles({
+    name,
+    mimeType: "text/markdown",
+    buffer: Buffer.from("Tests come first in this guide."),
+  });
+  await page.getByRole("button", { name: "Generate videos" }).click();
+}
+
+test("AC-web-upload-progress: the code and a document lead to progress every 5 seconds until done", async ({ page }) => {
+  const backend = await fakeBackend(page);
+  await page.clock.install();
+
+  await test.step("enter the access code", async () => {
+    await page.goto("/#/new");
+    await enterCode(page, CODE);
+  });
+
+  await test.step("upload a document straight to S3 and start it", async () => {
+    await page.clock.pauseAt(Date.now() + 60_000);
+    await chooseAndGenerate(page);
+    await expect(page.getByText("Reading the document")).toBeVisible();
+    expect(backend.uploadRequests).toEqual([{ filename: "guide.md", size: 31 }]);
+    expect(backend.s3Bodies[0]).toContain(DOCUMENT_KEY);
+    expect(backend.s3Bodies[0]).toContain("signed");
+    expect(backend.s3Bodies[0]).toContain("Tests come first in this guide.");
+    expect(backend.generationRequests).toEqual([{ document_key: DOCUMENT_KEY }]);
+  });
+
+  await test.step("wait 5 seconds for the next poll, and no less", async () => {
+    backend.status = { status: "RUNNING", step: "Narrate", videos_total: 2, videos: [video(1)] };
+    const before = backend.statusCalls;
+    await page.clock.runFor(4_900);
+    await expect(page.getByText("Reading the document")).toBeVisible();
+    expect(backend.statusCalls).toBe(before);
+    await page.clock.runFor(100);
+    await expect(page.getByText("Recording the narration")).toBeVisible();
+    await expect(page.getByText("1 of 2 videos ready")).toBeVisible();
+    expect(backend.statusCalls).toBe(before + 1);
+  });
+
+  await test.step("reach done, with a link to each video, and stop polling", async () => {
+    backend.status = { status: "SUCCEEDED", videos_total: 2, videos: [video(1), video(2)] };
+    await page.clock.runFor(5_000);
+    await expect(page.getByRole("heading", { name: "Done" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Part 2 of the guide" })).toHaveAttribute(
+      "href",
+      `#/videos/${GENERATION}-2`,
+    );
+    const finished = backend.statusCalls;
+    await page.clock.runFor(30_000);
+    expect(backend.statusCalls).toBe(finished);
+  });
+});
+
+test("AC-web-rejects-code: a wrong code shows an error and uploads nothing", async ({ page }) => {
+  const backend = await fakeBackend(page);
+
+  await test.step("enter a wrong code", async () => {
+    await page.goto("/#/new");
+    await enterCode(page, "wrong");
+  });
+
+  await test.step("see the error, with no way to upload", async () => {
+    await expect(page.getByRole("alert")).toHaveText("The access code is wrong.");
+    await expect(page.getByLabel("Document")).toHaveCount(0);
+    expect(backend.uploadRequests).toEqual([]);
+    expect(backend.s3Bodies).toEqual([]);
+    expect(backend.generationRequests).toEqual([]);
+  });
+});
+
+test("a document the server refuses shows why, and starts nothing", async ({ page }) => {
+  const backend = await fakeBackend(page);
+  await page.route("**/uploads", (route) =>
+    route.fulfill({ status: 400, json: { message: "Upload a PDF, TXT or MD file." } }),
+  );
+  await page.goto("/#/new");
+  await enterCode(page, CODE);
+
+  await chooseAndGenerate(page, "virus.exe");
+
+  await expect(page.getByRole("alert")).toHaveText("Upload a PDF, TXT or MD file.");
+  expect(backend.s3Bodies).toEqual([]);
+  expect(backend.generationRequests).toEqual([]);
+});
+
+test("an upload S3 refuses shows an error, and starts nothing", async ({ page }) => {
+  const backend = await fakeBackend(page);
+  await page.route(S3_URL, (route) =>
+    route.fulfill({ status: 403, headers: { "access-control-allow-origin": "*" }, body: "denied" }),
+  );
+  await page.goto("/#/new");
+  await enterCode(page, CODE);
+
+  await chooseAndGenerate(page);
+
+  await expect(page.getByRole("alert")).toContainText("could not be uploaded");
+  expect(backend.generationRequests).toEqual([]);
+});
+
+test("the daily cap is shown when a start is refused", async ({ page }) => {
+  await fakeBackend(page);
+  await page.route("**/generations", (route) =>
+    route.fulfill({ status: 429, json: { message: "The daily limit of generations was reached." } }),
+  );
+  await page.goto("/#/new");
+  await enterCode(page, CODE);
+
+  await chooseAndGenerate(page);
+
+  await expect(page.getByRole("alert")).toHaveText("The daily limit of generations was reached.");
+});
+
+test("a rejected document ends progress with its reason", async ({ page }) => {
+  const backend = await fakeBackend(page);
+  backend.status = {
+    status: "FAILED",
+    error: "DocumentRejected",
+    message: "The PDF has no text.",
+    videos_total: null,
+    videos: [],
+  };
+  await page.goto("/#/new");
+  await enterCode(page, CODE);
+
+  await chooseAndGenerate(page);
+
+  await expect(page.getByRole("alert")).toHaveText("The PDF has no text.");
+});
+
+test("the spend limit ends progress with a plain reason", async ({ page }) => {
+  const backend = await fakeBackend(page);
+  backend.status = { status: "FAILED", error: "SpendLimitExceeded", videos_total: null, videos: [] };
+  await page.goto("/#/new");
+  await enterCode(page, CODE);
+
+  await chooseAndGenerate(page);
+
+  await expect(page.getByRole("alert")).toHaveText("The spend limit was reached, so the generation stopped.");
+});
+
+test("reloading during progress keeps the code and the generation", async ({ page }) => {
+  await fakeBackend(page);
+  await page.goto("/#/new");
+  await enterCode(page, CODE);
+  await chooseAndGenerate(page);
+  await expect(page.getByText("Reading the document")).toBeVisible();
+
+  await page.reload();
+
+  await expect(page.getByText("Reading the document")).toBeVisible();
+  await expect(page.getByLabel("Access code")).toHaveCount(0);
+});
+
+test("a code that stops working returns to the code form", async ({ page }) => {
+  await fakeBackend(page);
+  await page.goto("/#/new");
+  await enterCode(page, CODE);
+  await chooseAndGenerate(page);
+  await expect(page.getByText("Reading the document")).toBeVisible();
+  await page.route(`**/generations/${GENERATION}`, (route) => route.fulfill({ status: 401, json: {} }));
+
+  await page.reload();
+
+  await expect(page.getByLabel("Access code")).toBeVisible();
+});
+
+test("polling gives up with an error after repeated failures", async ({ page }) => {
+  await fakeBackend(page);
+  await page.clock.install();
+  await page.goto("/#/new");
+  await enterCode(page, CODE);
+  await page.clock.pauseAt(Date.now() + 60_000);
+  await chooseAndGenerate(page);
+  await expect(page.getByText("Reading the document")).toBeVisible();
+  let failures = 0;
+  await page.route(`**/generations/${GENERATION}`, (route) => {
+    failures += 1;
+    return route.fulfill({ status: 502, body: "bad gateway" });
+  });
+
+  for (let poll = 0; poll < 12; poll += 1) {
+    await page.clock.runFor(5_000);
+    await expect.poll(() => failures).toBeGreaterThan(poll);
+  }
+
+  await expect(page.getByRole("alert")).toContainText("Reload the page");
+  const stopped = failures;
+  await page.clock.runFor(30_000);
+  expect(failures).toBe(stopped);
+});

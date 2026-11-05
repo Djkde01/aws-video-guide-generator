@@ -43,7 +43,7 @@ Audio duration sets the timing: narration is synthesized one segment at a time, 
 
 ## Web application
 
-React with Vite, served from a private S3 bucket behind CloudFront. The browser polls progress every 5 seconds, and plays videos through S3 signed URLs.
+React with Vite, served from a private S3 bucket behind CloudFront. The browser polls progress every 5 seconds, and plays videos through S3 signed URLs. Pages live in the URL's hash, such as `#/videos/<id>`, so a reload needs no rewrite rule on the server. Polling stops after a minute of failures in a row, and a reload picks it up again. `VITE_API_URL` sets the API's address at build time.
 
 The API is one Lambda behind a function URL, and every route needs the `x-access-code` header:
 

@@ -18,7 +18,7 @@ Agents do not look for or reuse ambient credentials, sessions or SSO caches. If 
 - No credentials, account IDs, access codes or profile names in the repository, in plans that may be shared, or in logs.
 - Local credentials come from `aws login` on a named profile, not from long-lived keys.
 - The shared access code lives in AWS Secrets Manager as `VideoGuide-AccessCode`. The stack generates it, so no value reaches the template, and the API reads it once per Lambda instance. A changed code applies from the next cold start.
-- The operator policy manages that secret and has no read permission on it. This keeps the code out of an agent's ordinary commands, but it is not a wall: the operator deploys functions that can read it. The owner reads the code as an administrator, and agents ask for it. See [the command](DEVELOPMENT_COMMANDS.md#commands-that-change-aws).
+- The operator policy manages that secret and has no read permission on it. This keeps the code out of an agent's ordinary commands, but it is not a wall: the operator deploys functions that can read it. The owner reads the code as an administrator, and agents ask for it. The browser keeps the code in `sessionStorage`, which ends with the tab. See [the command](DEVELOPMENT_COMMANDS.md#commands-that-change-aws).
 - Agents must not write secret values into docs, even as examples.
 
 ## Access model
