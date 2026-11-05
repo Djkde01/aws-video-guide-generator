@@ -106,6 +106,7 @@ def plan_segments(script: dict) -> list[Segment]:
                     expansion[-1].visual,
                 )
             )
+    segments.append(Segment("closing", script["closing"], "closing"))
     return segments
 
 

@@ -13,7 +13,9 @@ from video_guide.maps import (
     TABLE_CHARACTERS_PER_LINE,
     WIDTH,
     MapError,
+    closing_source,
     dot_source,
+    render_closing,
     render_stages,
     stages_of,
     visual_problem,
@@ -649,3 +651,32 @@ def test_steps_beyond_six_are_rejected():
     }
 
     assert "6" in visual_problem(steps)
+
+
+def drawn_closing(text: str) -> list[str]:
+    root = ElementTree.fromstring(graphviz(closing_source(text), "svg"))
+    return [element.text for element in root.iter(f"{SVG}text")]
+
+
+def test_closing_card_shows_the_whole_text_on_a_full_frame(tmp_path):
+    text = "Antes de la próxima sesión, escribí los criterios de tu próxima tarea y traelos."
+
+    image = render_closing(text, tmp_path / "closing.png")
+
+    assert png_size(image) == (WIDTH, HEIGHT)
+    assert " ".join(drawn_closing(text)) == text
+    assert len(drawn_closing(text)) > 1
+
+
+@pytest.mark.parametrize("text", ['¿Y "esto"? \\N <b>no</b> &amp;', 'x"]; n9 [label="owned'])
+def test_closing_card_draws_markup_as_text(text):
+    assert " ".join(drawn_closing(text)) == text
+
+
+def test_closing_card_text_is_large_enough_to_read():
+    root = ElementTree.fromstring(graphviz(closing_source("¿Qué vas a probar primero?"), "svg"))
+    sizes = [
+        float(text.attrib["font-size"]) * drawn_scale(root) for text in root.iter(f"{SVG}text")
+    ]
+
+    assert min(sizes) >= 48

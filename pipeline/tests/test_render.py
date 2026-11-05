@@ -126,7 +126,11 @@ def spoken_script():
             "next_link": "Sigamos.",
         },
     }
-    return {"opener": "Este es el primer video.", "cycles": [cycle]}
+    return {
+        "opener": "Este es el primer video.",
+        "cycles": [cycle],
+        "closing": "¿Qué vas a probar primero mañana?",
+    }
 
 
 def timed(segments, seconds=10.0):
@@ -450,3 +454,18 @@ def test_sync_paths_are_only_used_as_given(media, tmp_path):
     render_video(timeline, {"map": media["stage"]}, media["audio"], output)
 
     assert output.exists()
+
+
+def test_the_closing_is_the_last_segment_and_shows_its_card():
+    script = spoken_script()
+
+    assert plan_segments(script)[-1] == Segment("closing", script["closing"], "closing")
+
+
+def test_the_closing_card_holds_still_without_zoom():
+    segments = plan_segments(spoken_script())
+
+    shots = build_timeline(segments, timed(segments)).shots
+
+    assert shots[-1].visual == "closing"
+    assert shots[-1].zoom is None

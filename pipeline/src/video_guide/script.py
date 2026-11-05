@@ -42,6 +42,8 @@ ENGLISH_WORD = re.compile(
 ENGLISH_WORDS_IN_A_PASSAGE = 2
 QUOTE_WORDS_ASKED = 30
 MAX_QUOTE_WORDS = 45
+# The closing stays on screen as a card, so it must fit one at a readable size.
+MAX_CLOSING_WORDS = 40
 EMPHASIS = re.compile(r"\*+([^*\n]+)\*+")
 
 SYSTEM_PROMPT = """You write the script of a narrated explainer video from a document.
@@ -77,6 +79,9 @@ Rules:
 - Each video stands alone: never require having watched another video.
 - {opener_rule}
 - next_link is one Spanish line leading to the next cycle. Leave it empty on the last cycle.
+- closing ends the video with an open question or a concrete action for the viewer, in one or
+  two Spanish sentences, that leads to the next session. It is read aloud last and shown on
+  screen.
 - map holds the visual of a concept or expansion beat, and kind picks the visual of the beat:
   table when the beat compares items along the same attributes,
   steps when it explains an ordered sequence,
@@ -175,6 +180,7 @@ def _clean_spoken_text(script: dict) -> None:
         for beat in cycle.values():
             beat["narration"] = _spoken(beat["narration"])
         cycle["expansion"]["next_link"] = _spoken(cycle["expansion"]["next_link"])
+    script["closing"] = _spoken(script["closing"])
 
 
 def _check_rules(script: dict, cycles: int, total: int, target_words: int) -> None:
@@ -202,6 +208,11 @@ def _check_rules(script: dict, cycles: int, total: int, target_words: int) -> No
             raise ScriptRejected(f"Cycle {number} quote is too long to read on screen")
         if NOT_SPOKEN.search(cycle["expansion"]["next_link"]):
             raise ScriptRejected(f"Cycle {number} next_link holds text not meant to be read")
+    closing = script["closing"]
+    if not closing.strip() or NOT_SPOKEN.search(closing):
+        raise ScriptRejected("The closing is blank or holds text not meant to be read")
+    if len(closing.split()) > MAX_CLOSING_WORDS:
+        raise ScriptRejected("The closing is too long to read on screen")
     words = sum(len(segment.split()) for segment in narrated_segments(script))
     if abs(words - target_words) > target_words * WORD_TOLERANCE:
         raise ScriptRejected(
@@ -220,6 +231,7 @@ def narrated_segments(script: dict) -> list[str]:
             cycle["expansion"]["narration"],
             cycle["expansion"]["next_link"],
         ]
+    segments.append(script["closing"])
     return [segment for segment in segments if segment.strip()]
 
 
@@ -235,4 +247,5 @@ def transcript(script: dict) -> str:
             cycle["expansion"]["narration"],
             cycle["expansion"]["next_link"],
         ]
+    parts.append(script["closing"])
     return "\n\n".join(part for part in parts if part.strip())

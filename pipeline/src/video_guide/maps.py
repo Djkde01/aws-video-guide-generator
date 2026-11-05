@@ -176,6 +176,39 @@ def dot_source(visual: dict, stage: int, caption: str = "") -> str:
     return "\n".join(lines)
 
 
+CLOSING_CHARACTERS_PER_LINE = 36
+
+
+def closing_source(text: str) -> str:
+    """A card with the closing question or action, centered on the frame."""
+    wrapped = textwrap.fill(text.strip(), CLOSING_CHARACTERS_PER_LINE)
+    return "\n".join(
+        [
+            "digraph {",
+            f'graph [size="{WIDTH / POINTS_PER_INCH:.4f},{HEIGHT / POINTS_PER_INCH:.4f}!", '
+            f'pad="0.5", dpi={POINTS_PER_INCH}, viewport="{WIDTH},{HEIGHT}", '
+            f'bgcolor="{BACKGROUND}"];',
+            f'card [shape=plain, fontname="DejaVu Sans", fontsize=40, fontcolor="#4a3a28", '
+            f'label="{_escaped(wrapped)}"];',
+            "}",
+        ]
+    )
+
+
+def render_closing(text: str, image: Path) -> Path:
+    try:
+        subprocess.run(
+            ["dot", "-Tpng", "-o", str(image)],
+            input=closing_source(text).encode("utf-8"),
+            check=True,
+            capture_output=True,
+        )
+    except subprocess.CalledProcessError as error:
+        reason = error.stderr.decode("utf-8", "replace")[:500]
+        raise MapError(f"Graphviz could not render the closing: {reason}") from error
+    return image
+
+
 def render_stages(visual: dict, directory: Path, caption: str = "") -> list[Path]:
     """Write one PNG per distinct stage value, and return them in stage order."""
     jsonschema.validate(visual, VISUAL_SCHEMA)

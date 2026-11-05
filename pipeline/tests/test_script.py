@@ -138,7 +138,9 @@ def test_links_on_the_last_cycle_are_dropped_because_no_cycle_follows(fake_bedro
 def test_links_of_only_whitespace_never_reach_the_transcript(fake_bedrock, script):
     script["cycles"][1]["expansion"]["next_link"] = "   "
 
-    assert transcript(write(fake_bedrock, script)).endswith("confianza en el reporte.")
+    assert transcript(write(fake_bedrock, script)).endswith(
+        f"confianza en el reporte.\n\n{script['closing']}"
+    )
 
 
 def test_links_may_be_blank_on_the_last_cycle(fake_bedrock, script):
@@ -459,6 +461,7 @@ def test_transcript_holds_every_narrated_segment_in_order(recorded):
             "A criterion closes only when its gate passes.",
             "Marta corre el gate y descubre que una prueba falla.",
             "Así, la evidencia reemplaza a la confianza en el reporte.",
+            "¿Qué tarea de tu equipo podrías planear así antes de la próxima sesión?",
         ]
     )
 
@@ -576,3 +579,39 @@ def test_a_visual_that_does_not_match_its_kind_is_rejected(fake_bedrock, script,
 
     with pytest.raises(ScriptRejected, match="Cycle 2 expansion visual"):
         write(fake_bedrock, script)
+
+
+def test_the_prompt_asks_for_a_closing_question_or_action(fake_bedrock, script):
+    system = prompt_sent(fake_bedrock, script, position=2, total=3)["system"][0]["text"]
+
+    assert "closing ends the video with an open question or a concrete action" in system
+    assert "leads to the next session" in system
+
+
+def test_a_script_without_its_closing_is_rejected(fake_bedrock, script):
+    del script["closing"]
+
+    with pytest.raises(ModelResponseInvalid):
+        write(fake_bedrock, script)
+
+
+@pytest.mark.parametrize("closing", ["", "   ", "[pausa] ¿Qué vas a probar?"])
+def test_a_blank_or_unspoken_closing_is_rejected(fake_bedrock, script, closing):
+    script["closing"] = closing
+
+    with pytest.raises(ScriptRejected, match="closing"):
+        write(fake_bedrock, script)
+
+
+def test_a_closing_too_long_to_read_on_screen_is_rejected(fake_bedrock, script):
+    script["closing"] = "¿Y si " + "probamos " * 45 + "?"
+
+    with pytest.raises(ScriptRejected, match="closing"):
+        write(fake_bedrock, script)
+
+
+def test_the_closing_is_read_last_and_ends_the_transcript(fake_bedrock, script):
+    written = write(fake_bedrock, script)
+
+    assert narrated_segments(written)[-1] == script["closing"]
+    assert transcript(written).endswith(script["closing"])

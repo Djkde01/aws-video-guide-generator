@@ -130,8 +130,9 @@ SCRIPT_SCHEMA = {
                 "additionalProperties": False,
             },
         },
+        "closing": {"type": "string"},
     },
-    "required": ["opener", "cycles"],
+    "required": ["opener", "cycles", "closing"],
     "additionalProperties": False,
 }
 

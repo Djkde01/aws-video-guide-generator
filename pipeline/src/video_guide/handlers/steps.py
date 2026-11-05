@@ -21,7 +21,7 @@ from video_guide.cost import CostLedger
 from video_guide.extract import extract_text
 from video_guide.images import illustrate_script
 from video_guide.limits import Limits
-from video_guide.maps import MAP_BEATS, render_stages, stages_of
+from video_guide.maps import MAP_BEATS, render_closing, render_stages, stages_of
 from video_guide.narration import media_seconds, narrate_segment
 from video_guide.quotes import verify_quotes
 from video_guide.render import build_timeline, plan_segments, render_video
@@ -188,6 +188,11 @@ def maps(event: dict, _context: object) -> dict:
                     key = f"videos/{video_id}/maps/{visual}.png"
                     s3.upload_file(str(image), _bucket(), key)
                     visuals[visual] = key
+    with tempfile.TemporaryDirectory() as directory:
+        image = render_closing(written["closing"], Path(directory) / "closing.png")
+        key = f"videos/{video_id}/maps/closing.png"
+        s3.upload_file(str(image), _bucket(), key)
+        visuals["closing"] = key
     return {**event, "visuals": visuals}
 
 

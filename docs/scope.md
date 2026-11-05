@@ -26,7 +26,7 @@ The thesis to prove: **a 5-minute explainer video costs under 1 USD on AWS.** Th
 
 ### Narrative
 
-Each video repeats one cycle, about one cycle at 3 minutes and up to three at 10 minutes. The expansion links to the next cycle.
+Each video repeats one cycle, about one cycle at 3 minutes and up to three at 10 minutes. The expansion links to the next cycle. Every video ends with a closing: an open question or a concrete action for the viewer that leads to the next session, read aloud last and shown on its own card.
 
 | Beat | Purpose | Visual |
 |------|---------|--------|

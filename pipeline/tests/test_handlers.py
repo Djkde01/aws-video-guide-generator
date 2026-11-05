@@ -374,3 +374,13 @@ def test_metadata_never_holds_the_document_text(aws):
 
     record = aws["s3"].objects["videos/doc1-1/metadata.json"].decode()
     assert DOCUMENT not in record
+
+
+def test_maps_adds_the_closing_card(aws):
+    script = script_with_real_quote()
+    aws["s3"].objects["videos/doc1-1/script.json"] = json.dumps(script).encode()
+
+    state = steps.maps(video_state(script_key="videos/doc1-1/script.json", visuals={}), None)
+
+    assert state["visuals"]["closing"] == "videos/doc1-1/maps/closing.png"
+    assert aws["s3"].objects[state["visuals"]["closing"]].startswith(b"\x89PNG")
