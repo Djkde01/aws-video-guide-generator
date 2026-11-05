@@ -134,7 +134,20 @@ def test_every_request_uses_the_one_fixed_style():
     illustrate(client)
 
     for body in client.bodies:
-        assert config.IMAGE_STYLE in body["prompt"]
+        # Core ignored a style placed after a long subject, so the style leads.
+        assert body["prompt"].startswith(config.IMAGE_STYLE)
+        assert config.IMAGE_STYLE.startswith("Hand-drawn sketchnote illustration")
         assert body["negative_prompt"] == config.IMAGE_NEGATIVE_PROMPT
         assert body["aspect_ratio"] == "16:9"
         assert body["modelId"] == config.IMAGE_MODEL_ID
+
+
+def test_style_every_prompt_asks_for_a_hand_drawn_scene_with_no_text():
+    client = FakeImageClient(None, None)
+
+    illustrate(client)
+
+    for body in client.bodies:
+        assert ", showing: " in body["prompt"]
+        assert "Drawn by hand, not a photograph" in body["prompt"]
+        assert "no words, letters or signs" in body["prompt"]

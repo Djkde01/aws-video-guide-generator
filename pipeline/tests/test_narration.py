@@ -83,9 +83,9 @@ def test_each_request_uses_the_chosen_voice_and_stays_under_the_limit():
     assert len(polly.requests) > 1
     for request in polly.requests:
         assert len(request["Text"]) <= MAX_CHARACTERS
-        assert request["VoiceId"] == config.NARRATION_VOICE == "Andres"
+        assert request["VoiceId"] == config.NARRATION_VOICE == "Pedro"
         assert request["Engine"] == "generative"
-        assert request["LanguageCode"] == "es-MX"
+        assert request["LanguageCode"] == "es-US"
 
 
 def test_the_result_carries_its_key_measured_duration_and_usage():

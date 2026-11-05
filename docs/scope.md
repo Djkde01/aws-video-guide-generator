@@ -22,7 +22,7 @@ The thesis to prove: **a 5-minute explainer video costs under 1 USD on AWS.** Th
 | Visual format | Narrated slideshow with a slow zoom on each illustration. No generative video. |
 | Pacing | Something new appears at least every 10 seconds: the next stage or highlight of a beat visual, or the next short on-screen line over an illustration. No extra images. |
 | Beat visuals | A concept map, numbered steps or a table, chosen by the model per beat: a table for comparisons, steps for sequences, a map otherwise. Generated from JSON, rendered with Graphviz and revealed zone by zone in sync with the narration. Once every stage is shown, its nodes or rows are marked in turn. |
-| Visual style | One fixed style, with no selector. |
+| Visual style | One fixed style, with no selector: a hand-drawn sketchnote, ink lines with a light watercolor wash, chosen by the owner from samples. Illustrations hold no text. |
 | Deployment | Open source reference architecture, deployed per account. Single-tenant. MIT license. |
 
 ### Narrative
@@ -59,7 +59,7 @@ Everything runs in `us-west-2`, the region verified for these models.
 | Script writing | Mistral Large 3 on Amazon Bedrock, with structured output |
 | Illustrations | Stable Image Core on Amazon Bedrock, chosen by the owner from samples. |
 | Concept maps | Graphviz |
-| Narration | Amazon Polly generative, es-MX, with the voice Andrés, chosen by the owner by ear. |
+| Narration | Amazon Polly generative, es-US, with the voice Pedro, chosen by the owner by ear over Andrés (es-MX), Lupe and Carlos. |
 | Rendering | ffmpeg on a container-image Lambda |
 | Orchestration | AWS Step Functions Standard, with an inline Map and limited concurrency |
 | Storage | Private S3 bucket, with signed URLs |

@@ -16,13 +16,19 @@ NARRATION_USD_PER_MILLION_CHARACTERS = Decimal("30")
 
 IMAGE_OPTION = "core"
 IMAGE_MODEL_ID = "stability.stable-image-core-v1:1"
-IMAGE_STYLE = "Flat 2D editorial vector illustration, warm muted palette, clean simple shapes"
+# The owner picked this style from samples on 2026-11-05. It leads the prompt, because Core
+# ignored a style placed after a long subject and drew photographs.
+IMAGE_STYLE = (
+    "Hand-drawn sketchnote illustration, black ink line drawing with light watercolor wash, "
+    "warm muted palette, on off-white notebook paper"
+)
 IMAGE_NEGATIVE_PROMPT = (
     "photo, photorealistic, realistic skin, 3D render, text, letters, logo, brand, watermark"
 )
-NARRATION_VOICE = "Andres"
+# The owner picked Pedro, a generative es-US voice, from samples on 2026-11-05.
+NARRATION_VOICE = "Pedro"
 NARRATION_ENGINE = "generative"
-NARRATION_LANGUAGE = "es-MX"
+NARRATION_LANGUAGE = "es-US"
 SPEND_LIMIT_USD = Decimal("50")
 
 # The agreed limit is about 50 pages, so a slightly longer document still passes.

@@ -15,7 +15,7 @@ from video_guide.schemas import SCRIPT_SCHEMA
 from video_guide.series import PlannedVideo
 
 MAX_OUTPUT_TOKENS = 8_000
-# Measured on Polly's generative Andres voice, on real scripts.
+# Measured on Polly's generative Andres voice, on real scripts. Pedro replaced it on 2026-11-05.
 WORDS_PER_MINUTE = 170
 BEATS_PER_CYCLE = 4
 # Roughly what the model writes. It counts sentences more reliably than words.
@@ -68,6 +68,7 @@ Rules:
   anecdote_callback.
 - opener and next_link follow the same rule: only the words read aloud.
 - image_prompt is always in English, even though the narration is in Spanish.
+- image_prompt describes one scene with no text, signs or screens with writing in it.
 - Write at least {beat_sentences} full sentences in each beat, between {beat_words} and {beat_max}
   words. The video's duration depends on it.
 - A quote is one continuous passage from the document, of at most {quote_words} words,

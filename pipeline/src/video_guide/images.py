@@ -26,7 +26,9 @@ def _generate(client: Any, ledger: CostLedger, video_id: str, subject: str) -> b
             modelId=config.IMAGE_MODEL_ID,
             body=json.dumps(
                 {
-                    "prompt": f"{subject}. {config.IMAGE_STYLE}.",
+                    # The model draws unreadable text, so the scene asks for none.
+                    "prompt": f"{config.IMAGE_STYLE}, showing: {subject}. Drawn by hand, not a "
+                    "photograph, with no words, letters or signs anywhere.",
                     "negative_prompt": config.IMAGE_NEGATIVE_PROMPT,
                     "aspect_ratio": "16:9",
                     "output_format": "png",

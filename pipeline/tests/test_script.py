@@ -726,3 +726,9 @@ def test_pacing_a_script_with_enough_lines_and_reveals_passes(fake_bedrock, scri
     written = write(fake_bedrock, script)
 
     assert written["cycles"][0]["anecdote"]["lines"]
+
+
+def test_style_the_prompt_asks_for_an_illustration_with_no_text(fake_bedrock, script):
+    system = prompt_sent(fake_bedrock, script, position=2, total=3)["system"][0]["text"]
+
+    assert "image_prompt describes one scene with no text, signs or screens with writing" in system
