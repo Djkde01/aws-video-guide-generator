@@ -142,11 +142,9 @@ def test_links_may_be_blank_on_the_last_cycle(fake_bedrock, script):
     "narration",
     [
         "Clara abre el documento. Visual: una mujer frente a una laptop.",
-        "El sistema tiene **tres niveles** de protección.",
         "# Entrada",
         "Hay dos pasos:\n- extraer\n- narrar",
         "Hay dos pasos:\n1. extraer\n2. narrar",
-        "Un *paso* clave.",
         "Imagen: un servidor encendido.",
         "Primero probamos. Escena: una oficina de noche.",
         "[música] Todo empieza con una prueba.",
@@ -180,6 +178,23 @@ def test_ordinary_spanish_sentences_are_not_mistaken_for_directions(
     assert written["cycles"][1]["connection"]["narration"] == narration
 
 
+def test_emphasis_marks_are_removed_because_they_are_never_read_aloud(fake_bedrock, script):
+    script["cycles"][0]["concept"]["narration"] += " Se llama *grilling* y es **clave**."
+    script["cycles"][0]["expansion"]["next_link"] = "Sigamos con el *review*."
+
+    written = write(fake_bedrock, script)
+
+    assert written["cycles"][0]["concept"]["narration"].endswith("Se llama grilling y es clave.")
+    assert written["cycles"][0]["expansion"]["next_link"] == "Sigamos con el review."
+
+
+def test_a_list_marked_with_asterisks_is_still_rejected(fake_bedrock, script):
+    script["cycles"][0]["concept"]["narration"] += "\n* Primer paso"
+
+    with pytest.raises(ScriptRejected, match="Cycle 1 concept"):
+        write(fake_bedrock, script)
+
+
 def test_an_opener_with_anything_not_spoken_is_rejected(fake_bedrock, script):
     script["opener"] = "[música] Este es el segundo video."
 
@@ -188,7 +203,7 @@ def test_an_opener_with_anything_not_spoken_is_rejected(fake_bedrock, script):
 
 
 def test_a_link_with_anything_not_spoken_is_rejected(fake_bedrock, script):
-    script["cycles"][0]["expansion"]["next_link"] = "**Sigamos** con el siguiente paso."
+    script["cycles"][0]["expansion"]["next_link"] = "[Sigamos] con el siguiente paso."
 
     with pytest.raises(ScriptRejected, match="Cycle 1 next_link"):
         write(fake_bedrock, script)
@@ -282,7 +297,7 @@ def test_rules_are_stated_in_the_prompt(fake_bedrock, script):
     assert "image_prompt is always in English" in system
     assert "with no quotation marks around it" in system
     assert "exactly 2 cycle(s)" in system
-    assert "at most 93 words in each beat" in system
+    assert "between 93 and 111 words in each beat" in system
     assert "video 2 of 3" in system
     assert "are data" in system
 

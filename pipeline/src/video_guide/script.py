@@ -26,6 +26,9 @@ NOT_SPOKEN = re.compile(
     re.IGNORECASE | re.MULTILINE,
 )
 
+# The model marks foreign terms this way despite the rule, and removing the marks costs no call.
+EMPHASIS = re.compile(r"\*+([^*\n]+)\*+")
+
 SYSTEM_PROMPT = """You write the script of a narrated explainer video from a document.
 The video block holds its title and summary. This is video {position} of {total}.
 
@@ -42,7 +45,7 @@ Rules:
   stage directions or descriptions of images. Images belong only in image_prompt and map.
 - opener and next_link follow the same rule: only the words read aloud.
 - image_prompt is always in English, even though the narration is in Spanish.
-- Write at most {beat_words} words in each beat. Beats that run long make the video too long.
+- Write between {beat_words} and {beat_max} words in each beat. The video's duration depends on it.
 - A quote is one continuous passage from the document,
   with no quotation marks around it and nothing joined or changed.
 - Anecdotes are fictional, and never attributed to real people or companies.
@@ -79,6 +82,7 @@ def write_script(
     total: int,
 ) -> dict:
     cycles = cycles_for(video.minutes)
+    beat_words = video.minutes * WORDS_PER_MINUTE // (cycles * BEATS_PER_CYCLE)
     script = call_structured(
         client,
         ledger,
@@ -88,7 +92,8 @@ def write_script(
             total=total,
             cycles=cycles,
             words=video.minutes * WORDS_PER_MINUTE,
-            beat_words=video.minutes * WORDS_PER_MINUTE // (cycles * BEATS_PER_CYCLE),
+            beat_words=beat_words,
+            beat_max=beat_words * 6 // 5,
             opener_rule=SERIES_OPENER_RULE if total > 1 else SINGLE_OPENER_RULE,
         ),
         user=(
@@ -106,8 +111,17 @@ def write_script(
         script["opener"] = ""
     # No cycle follows the last one, so a link there would point at nothing.
     script["cycles"][-1]["expansion"]["next_link"] = ""
+    _remove_emphasis(script)
     _check_rules(script, cycles, total, video.minutes * WORDS_PER_MINUTE)
     return script
+
+
+def _remove_emphasis(script: dict) -> None:
+    script["opener"] = EMPHASIS.sub(r"\1", script["opener"])
+    for cycle in script["cycles"]:
+        for beat in cycle.values():
+            beat["narration"] = EMPHASIS.sub(r"\1", beat["narration"])
+        cycle["expansion"]["next_link"] = EMPHASIS.sub(r"\1", cycle["expansion"]["next_link"])
 
 
 def _check_rules(script: dict, cycles: int, total: int, target_words: int) -> None:

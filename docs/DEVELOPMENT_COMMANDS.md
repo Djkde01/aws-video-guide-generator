@@ -78,6 +78,8 @@ These require the owner's explicit authorization, and are never validation gates
 
 `AWS_PROFILE` holds the named profile the owner authorizes. No profile name belongs in this repository.
 
+Set `AWS_REGION=us-west-2` when deploying: a profile from `aws login` needs it to renew its token during a deploy. If `docker login` cannot store the ECR token, point `DOCKER_CONFIG` at a temporary directory with no `credsStore`, and delete it afterwards, because it holds the token in plain text.
+
 ## Local tools
 
 | Tool | State on the development machine |
