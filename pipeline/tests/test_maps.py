@@ -819,3 +819,10 @@ def test_lines_recap_marks_one_line_on_its_full_page(tmp_path):
     assert drawn_line_texts(LINES, 0) == ["Ana abre el documento"]
     root = ElementTree.fromstring(graphviz(lines_source(LINES, 0, highlight=1), "svg"))
     assert [text.text for text in root.iter(f"{SVG}text")] == LINES[:3]
+
+
+def test_lines_panel_can_show_a_group_of_lines_across_pages():
+    root = ElementTree.fromstring(graphviz(lines_source(LINES, 3, first=1, last=4), "svg"))
+
+    assert [text.text for text in root.iter(f"{SVG}text")] == LINES[1:4]
+    assert {text.attrib["fill"] for text in root.iter(f"{SVG}text")} == {TEXT_COLOR}

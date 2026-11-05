@@ -25,15 +25,14 @@ from video_guide.maps import (
     MAP_BEATS,
     render_closing,
     render_highlights,
-    render_line_recaps,
-    render_lines,
+    render_line_panel,
     render_stages,
     stages_of,
 )
 from video_guide.narration import media_seconds, narrate_segment
 from video_guide.quotes import verify_quotes
-from video_guide.render import build_timeline, plan_segments, render_video
-from video_guide.script import LINE_BEATS, transcript, write_script
+from video_guide.render import build_timeline, line_panels, plan_segments, render_video
+from video_guide.script import LINE_BEATS, beat_text, transcript, write_script
 from video_guide.series import PlannedVideo, plan_series
 
 # A slow call fails here, well before Lambda's timeout, because a killed function records no spend.
@@ -203,12 +202,11 @@ def maps(event: dict, _context: object) -> dict:
                 ):
                     upload(f"map-{number}-{beat}-h{index}", image)
         for beat in LINE_BEATS:
+            lines = cycle[beat]["lines"]
+            panels = dict(filter(None, line_panels(number, beat, beat_text(cycle, beat), lines)))
             with tempfile.TemporaryDirectory() as directory:
-                lines = cycle[beat]["lines"]
-                for shown, image in enumerate(render_lines(lines, Path(directory))):
-                    upload(f"lines-{number}-{beat}-{shown}", image)
-                for index, image in enumerate(render_line_recaps(lines, Path(directory))):
-                    upload(f"lines-{number}-{beat}-r{index}", image)
+                for visual, panel in panels.items():
+                    upload(visual, render_line_panel(lines, Path(directory) / "panel.png", **panel))
     with tempfile.TemporaryDirectory() as directory:
         image = render_closing(written["closing"], Path(directory) / "closing.png")
         key = f"videos/{video_id}/maps/closing.png"

@@ -13,6 +13,7 @@ from video_guide.render import (
     Shot,
     Timeline,
     build_timeline,
+    line_panels,
     plan_segments,
     render_video,
 )
@@ -513,9 +514,7 @@ def test_lines_appear_in_order_and_end_on_the_last_line():
 
     overlays = [s.overlay for s in plan_segments(script) if s.key.startswith("c1-connection")]
 
-    assert overlays == sorted(overlays, key=lambda overlay: int(overlay.rsplit("-", 1)[1]))
-    assert overlays[-1] == "lines-1-connection-5"
-    assert len(set(overlays)) == len(overlays)
+    assert overlays == ["lines-1-connection-g0", "lines-1-connection-g1"]
 
 
 def test_pacing_a_map_beat_highlights_its_parts_once_its_stages_run_out():
@@ -633,4 +632,34 @@ def test_lines_are_marked_in_turn_once_a_long_beat_runs_out_of_them():
         "lines-1-anecdote-r0",
         "lines-1-anecdote-r1",
         "lines-1-anecdote-r0",
+    ]
+
+
+LONG_SENTENCE = "Una frase de unas quince palabras que no comparte zona con ninguna otra frase."
+
+
+@pytest.mark.parametrize("zone_count", range(1, 9))
+@pytest.mark.parametrize("line_count", range(1, 15))
+def test_lines_every_line_appears_in_order_for_any_count(zone_count, line_count):
+    lines = [f"Línea {index}" for index in range(line_count)]
+    text = " ".join([LONG_SENTENCE] * zone_count)
+
+    panels = line_panels(1, "anecdote", text, lines)
+
+    assert len(panels) == zone_count
+    shown = [list(range(spec["first"], spec["shown"] + 1)) for _, spec in panels]
+    assert set().union(*shown) == set(range(line_count))
+    newest = [max(visible) for visible in shown[: min(zone_count, line_count)]]
+    assert newest == sorted(newest)
+    assert len({key for key, _ in panels[:line_count]}) == min(zone_count, line_count)
+
+
+def test_lines_a_beat_with_more_lines_than_zones_shows_them_in_groups():
+    text = " ".join([LONG_SENTENCE] * 2)
+
+    panels = line_panels(1, "anecdote", text, ["a", "b", "c", "d", "e"])
+
+    assert [spec for _, spec in panels] == [
+        {"first": 0, "last": 2, "shown": 1},
+        {"first": 2, "last": 5, "shown": 4},
     ]

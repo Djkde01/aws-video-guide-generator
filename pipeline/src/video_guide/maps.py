@@ -238,15 +238,24 @@ def render_closing(text: str, image: Path) -> Path:
     return _render(closing_source(text), image, "the closing")
 
 
-def lines_source(lines: list[str], shown: int, highlight: int | None = None) -> str:
-    """A panel with the page of lines that holds line shown, drawn up to it.
+def lines_source(
+    lines: list[str],
+    shown: int,
+    highlight: int | None = None,
+    first: int | None = None,
+    last: int | None = None,
+) -> str:
+    """A panel with lines[first:last], drawn up to line shown, with line highlight marked.
 
-    Pages hold LINES_PER_PAGE lines, so a long beat never fills the illustration with text.
-    A highlight shows the whole page of that line, with the line marked.
+    By default the panel is the page of LINES_PER_PAGE lines that holds line shown, or the whole
+    page of the highlighted line, so a long beat never fills the illustration with text.
     """
-    if highlight is not None:
-        shown = min(len(lines), (highlight // LINES_PER_PAGE + 1) * LINES_PER_PAGE) - 1
-    first = shown // LINES_PER_PAGE * LINES_PER_PAGE
+    if first is None:
+        if highlight is not None:
+            shown = min(len(lines), (highlight // LINES_PER_PAGE + 1) * LINES_PER_PAGE) - 1
+        first = shown // LINES_PER_PAGE * LINES_PER_PAGE
+    if last is None:
+        last = first + LINES_PER_PAGE
 
     def row(index: int, line: str) -> str:
         text = _html_escaped(line, LINE_CHARACTERS_PER_LINE)
@@ -255,10 +264,7 @@ def lines_source(lines: list[str], shown: int, highlight: int | None = None) -> 
         color = TEXT_COLOR if index <= shown else HIDDEN
         return f'<tr><td align="left"><font color="{color}">{text}</font></td></tr>'
 
-    rows = "".join(
-        row(index, line)
-        for index, line in enumerate(lines[first : first + LINES_PER_PAGE], start=first)
-    )
+    rows = "".join(row(index, line) for index, line in enumerate(lines[first:last], start=first))
     table = (
         f'<table border="0" cellborder="0" cellspacing="0" cellpadding="14" style="rounded" '
         f'bgcolor="{PANEL_BACKGROUND}">{rows}</table>'
@@ -271,6 +277,11 @@ def lines_source(lines: list[str], shown: int, highlight: int | None = None) -> 
             "}",
         ]
     )
+
+
+def render_line_panel(lines: list[str], image: Path, **panel: int) -> Path:
+    """One transparent panel of on-screen lines, as lines_source describes it."""
+    return _render(lines_source(lines, **panel), image, "the lines")
 
 
 def render_lines(lines: list[str], directory: Path) -> list[Path]:

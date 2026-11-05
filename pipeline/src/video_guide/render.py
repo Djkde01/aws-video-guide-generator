@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from itertools import groupby, pairwise
 from pathlib import Path
 
-from video_guide.maps import parts_of, stages_of
+from video_guide.maps import LINES_PER_PAGE, parts_of, stages_of
 from video_guide.narration import zones
 from video_guide.script import LINE_BEATS, beat_text
 
@@ -90,25 +90,53 @@ def _map_segments(number: int, beat: str, text: str, visual: dict) -> list[Segme
     return segments
 
 
-def _line_segments(number: int, beat: str, text: str, lines: list[str]) -> list[Segment]:
-    """Lines appear in order. When a long beat runs out of them, they are marked in turn."""
-    pieces = zones(text)
-    segments = []
-    for index, piece in enumerate(pieces):
-        if not lines:
-            overlay = None
-        elif len(pieces) <= len(lines):
-            overlay = f"lines-{number}-{beat}-{_spread(index, len(pieces), len(lines))}"
-        elif index < len(lines):
-            overlay = f"lines-{number}-{beat}-{index}"
+def line_panels(
+    number: int, beat: str, text: str, lines: list[str]
+) -> list[tuple[str, dict[str, int]] | None]:
+    """For each zone of a beat, the key of its panel of on-screen lines and how to draw it.
+
+    Every line is shown, in order. With a line or more per zone, each zone adds the next line to
+    its page. With more lines than zones, each zone shows its own group of lines. Past the last
+    line, a long beat marks its lines in turn.
+    """
+    count = len(zones(text))
+    if not lines:
+        return [None] * count
+    prefix = f"lines-{number}-{beat}"
+    if len(lines) > count:
+        # ponytail: a group grows past a page when lines far outnumber zones. The prompt asks
+        # for lines in proportion to the beat's length, so that stays rare.
+        bounds = [index * len(lines) // count for index in range(count + 1)]
+        return [
+            (f"{prefix}-g{index}", {"first": first, "last": last, "shown": last - 1})
+            for index, (first, last) in enumerate(pairwise(bounds))
+        ]
+    panels: list[tuple[str, dict[str, int]] | None] = []
+    for index in range(count):
+        line = index if index < len(lines) else (index - len(lines)) % len(lines)
+        first = line // LINES_PER_PAGE * LINES_PER_PAGE
+        last = min(first + LINES_PER_PAGE, len(lines))
+        if index < len(lines):
+            panels.append((f"{prefix}-{line}", {"first": first, "last": last, "shown": line}))
         else:
-            overlay = f"lines-{number}-{beat}-r{(index - len(lines)) % len(lines)}"
-        segments.append(
-            Segment(
-                f"c{number}-{beat}-zone{index + 1}", piece, f"illustration-{number}", True, overlay
-            )
+            spec = {"first": first, "last": last, "shown": last - 1, "highlight": line}
+            panels.append((f"{prefix}-r{line}", spec))
+    return panels
+
+
+def _line_segments(number: int, beat: str, text: str, lines: list[str]) -> list[Segment]:
+    return [
+        Segment(
+            f"c{number}-{beat}-zone{index + 1}",
+            piece,
+            f"illustration-{number}",
+            True,
+            panel[0] if panel else None,
         )
-    return segments
+        for index, (piece, panel) in enumerate(
+            zip(zones(text), line_panels(number, beat, text, lines), strict=True)
+        )
+    ]
 
 
 def plan_segments(script: dict) -> list[Segment]:
