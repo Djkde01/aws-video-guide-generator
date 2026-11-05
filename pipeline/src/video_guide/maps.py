@@ -22,12 +22,14 @@ CAPTION_CHARACTERS_PER_LINE = 72
 BACKGROUND = "#fbf3e4"
 ACCENT = "#e9a15b"
 CELL_BACKGROUND = "#fff9ee"
-MIN_TABLE_COLUMNS = 2
 # The beats that carry a visual.
 MAP_BEATS = ("concept", "expansion")
-MIN_STEPS = 2
-# Long step labels break into lines, so a chain of six still fits the frame at a readable size.
+# Long labels and cells break into lines, and the counts stay small, so that the largest
+# steps and tables still fit the frame with text of at least 28 pixels.
+MIN_STEPS, MAX_STEPS = 2, 6
 STEP_CHARACTERS_PER_LINE = 16
+MIN_TABLE_COLUMNS, MAX_TABLE_COLUMNS, MAX_TABLE_ROWS = 2, 4, 6
+TABLE_CHARACTERS_PER_LINE = 22
 # Newlines and tabs draw fine. Graphviz cannot parse NUL, and the rest draw as garbage.
 UNDRAWABLE = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f\ud800-\udfff]")
 
@@ -49,7 +51,11 @@ def _escaped(label: str) -> str:
 
 def _html_escaped(cell: str) -> str:
     """HTML-like labels still expand \\N and \\G, after entities, so backslashes are doubled."""
-    lines = _checked(cell).split("\n")
+    lines = [
+        wrapped
+        for line in _checked(cell).split("\n")
+        for wrapped in textwrap.wrap(line, TABLE_CHARACTERS_PER_LINE, break_long_words=False)
+    ]
     return "<br/>".join(html.escape(line).replace("\\", "\\\\") for line in lines)
 
 
@@ -66,14 +72,18 @@ def visual_problem(visual: dict) -> str | None:
             return "a table has no nodes or edges"
         if len(visual["columns"]) < MIN_TABLE_COLUMNS or not visual["rows"]:
             return f"a table needs at least {MIN_TABLE_COLUMNS} columns and one row"
+        if len(visual["columns"]) > MAX_TABLE_COLUMNS:
+            return f"a table has at most {MAX_TABLE_COLUMNS} columns"
+        if len(visual["rows"]) > MAX_TABLE_ROWS:
+            return f"a table has at most {MAX_TABLE_ROWS} rows"
         if any(len(row["cells"]) != len(visual["columns"]) for row in visual["rows"]):
             return "every table row needs one cell per column"
         return None
     if visual["columns"] or visual["rows"]:
         return f"a {visual['kind']} has no columns or rows"
     if visual["kind"] == "steps":
-        if len(visual["nodes"]) < MIN_STEPS:
-            return f"steps need at least {MIN_STEPS} nodes"
+        if not MIN_STEPS <= len(visual["nodes"]) <= MAX_STEPS:
+            return f"steps need {MIN_STEPS} to {MAX_STEPS} nodes"
         stages = [node["stage"] for node in visual["nodes"]]
         if stages != sorted(stages):
             return "steps must appear in order"
@@ -150,13 +160,13 @@ def dot_source(visual: dict, stage: int, caption: str = "") -> str:
     """Build the DOT for one stage. Every stage has the same layout, only its styles change."""
     # size fits the drawing to the frame, and viewport makes the image exactly the frame.
     # ratio=fill spreads a map's nodes over the frame. Steps and tables scale up whole instead,
-    # so their text grows with the room they leave.
-    ratio = "ratio=fill, " if visual["kind"] == "graph" else ""
+    # so their text grows with the room they leave, inside a margin.
+    layout = "ratio=fill, " if visual["kind"] == "graph" else 'pad="0.5", '
     lines = [
         "digraph {",
         f"graph [{_caption_attributes(caption) if caption.strip() else ''}"
         f'size="{WIDTH / POINTS_PER_INCH:.4f},{HEIGHT / POINTS_PER_INCH:.4f}!", '
-        f'{ratio}dpi={POINTS_PER_INCH}, viewport="{WIDTH},{HEIGHT}", bgcolor="{BACKGROUND}"];',
+        f'{layout}dpi={POINTS_PER_INCH}, viewport="{WIDTH},{HEIGHT}", bgcolor="{BACKGROUND}"];',
         f'node [shape=box, style="rounded,filled", fillcolor="{ACCENT}", fontname="DejaVu Sans", '
         "fontsize=32, margin=0.2];",
     ]

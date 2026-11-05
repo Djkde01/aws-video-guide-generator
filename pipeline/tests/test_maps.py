@@ -10,6 +10,7 @@ import pytest
 from video_guide.maps import (
     CELL_BACKGROUND,
     HEIGHT,
+    TABLE_CHARACTERS_PER_LINE,
     WIDTH,
     MapError,
     dot_source,
@@ -182,6 +183,15 @@ def test_labels_are_large_enough_to_read_in_a_1080p_frame(concept_map):
 
 @pytest.mark.parametrize("concept_map", [PRODUCT_MAP, CYCLE_MAP, FLOW_MAP])
 def test_a_map_of_realistic_size_leaves_the_frame_border_clear(concept_map, tmp_path):
+    assert_border_clear(concept_map, tmp_path)
+
+
+def test_a_table_and_steps_leave_the_frame_border_clear(tmp_path):
+    for visual in (EVIDENCE_TABLE, STEPS):
+        assert_border_clear(visual, tmp_path, margin=24)
+
+
+def assert_border_clear(concept_map, tmp_path, margin=1):
     last = render_stages(concept_map, tmp_path)[-1]
     pixels = subprocess.run(
         ["ffmpeg", "-nostdin", "-v", "error", "-i", str(last)]
@@ -194,7 +204,7 @@ def test_a_map_of_realistic_size_leaves_the_frame_border_clear(concept_map, tmp_
         pixels[(y * WIDTH + x) * 3 : (y * WIDTH + x) * 3 + 3]
         for y in range(HEIGHT)
         for x in range(WIDTH)
-        if x in (0, WIDTH - 1) or y in (0, HEIGHT - 1)
+        if min(x, WIDTH - 1 - x) < margin or min(y, HEIGHT - 1 - y) < margin
     ]
 
     assert set(border) == {background}
@@ -534,3 +544,108 @@ def test_steps_out_of_stage_order_are_rejected(tmp_path):
 )
 def test_stages_come_from_rows_in_a_table_and_from_nodes_otherwise(visual, stages):
     assert stages_of(visual) == stages
+
+
+# Real model output from 2026-11-05: four columns and six rows of long cells.
+EVIDENCE_TABLE = {
+    "kind": "table",
+    "nodes": [],
+    "edges": [],
+    "columns": ["Tipo de evidencia", "Generada por", "Clase de confianza", "Dónde se guarda"],
+    "rows": [
+        {
+            "cells": [
+                "Resultados de pruebas unitarias, lint y tipos",
+                "DWP gate runner",
+                "Observada",
+                "Ruta de evidencia del gate",
+            ],
+            "stage": 1,
+        },
+        {
+            "cells": [
+                "Resultado de pruebas end-to-end",
+                "DWP gate runner ejecutando Playwright",
+                "Observada",
+                "Ruta de evidencia del gate",
+            ],
+            "stage": 2,
+        },
+        {
+            "cells": [
+                "Video, traza y captura de pantalla",
+                "Playwright, verificado por el script del gate",
+                "Artefacto detrás del gate",
+                "Resultados de análisis del plan, por criterio",
+            ],
+            "stage": 3,
+        },
+        {
+            "cells": [
+                "Juicio del dueño sobre un video",
+                "Firma del DWP",
+                "Afirmada",
+                "Diario, citando el archivo y su resumen",
+            ],
+            "stage": 4,
+        },
+        {
+            "cells": [
+                "Resultado de RDD",
+                "Copiado en el plan por el agente",
+                "Solo nota",
+                "Resultados de análisis del plan",
+            ],
+            "stage": 5,
+        },
+        {
+            "cells": [
+                "Hallazgos de la Revisión Final",
+                "AI Diff Reviewer",
+                "Registrada en la Revisión Final",
+                "Resultados de análisis del plan",
+            ],
+            "stage": 6,
+        },
+    ],
+}
+
+
+def drawn_sizes(visual: dict) -> list[float]:
+    root = ElementTree.fromstring(graphviz(dot_source(visual, 99), "svg"))
+    return [float(text.attrib["font-size"]) * drawn_scale(root) for text in root.iter(f"{SVG}text")]
+
+
+def test_table_of_long_cells_stays_large_enough_to_read():
+    assert min(drawn_sizes(EVIDENCE_TABLE)) >= 28
+
+
+def test_table_breaks_a_long_cell_into_lines():
+    texts = [text for text, *_ in drawn_cells(EVIDENCE_TABLE, 1)]
+
+    assert "Resultados de pruebas unitarias, lint y tipos" not in texts
+    assert max(len(text) for text in texts) <= TABLE_CHARACTERS_PER_LINE
+
+
+@pytest.mark.parametrize(
+    "change, problem",
+    [
+        ({"columns": ["a", "b", "c", "d", "e"]}, "columns"),
+        ({"rows": [{"cells": ["a", "b", "c"], "stage": 1}] * 7}, "rows"),
+    ],
+)
+def test_table_too_large_for_the_frame_is_rejected(change, problem):
+    table = {**TABLE, **change}
+    if "columns" in change:
+        table["rows"] = [{"cells": ["x"] * 5, "stage": 1}]
+
+    assert problem in visual_problem(table)
+
+
+def test_steps_beyond_six_are_rejected():
+    steps = {
+        **STEPS,
+        "nodes": [{"id": str(index), "label": "Paso", "stage": 1} for index in range(7)],
+    }
+
+    assert "6" in visual_problem(steps)

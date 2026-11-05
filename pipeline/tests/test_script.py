@@ -7,6 +7,13 @@ import pytest
 
 from video_guide import config
 from video_guide.cost import CostLedger
+from video_guide.maps import (
+    MAX_STEPS,
+    MAX_TABLE_COLUMNS,
+    MAX_TABLE_ROWS,
+    MIN_STEPS,
+    MIN_TABLE_COLUMNS,
+)
 from video_guide.model_call import ModelResponseInvalid
 from video_guide.schemas import SCRIPT_SCHEMA
 from video_guide.script import (
@@ -531,6 +538,9 @@ def test_the_prompt_asks_for_one_visual_kind_per_beat(fake_bedrock, script):
     assert "steps when it explains an ordered sequence" in system
     assert "graph, a concept map, otherwise" in system
     assert "Vary the kinds across the video" in system
+    assert f"Steps hold {MIN_STEPS} to {MAX_STEPS} nodes" in system
+    assert f"{MIN_TABLE_COLUMNS} to {MAX_TABLE_COLUMNS} columns" in system
+    assert f"at most {MAX_TABLE_ROWS} rows" in system
 
 
 def test_the_visual_kind_sent_to_the_model_is_one_of_three(fake_bedrock, script):
