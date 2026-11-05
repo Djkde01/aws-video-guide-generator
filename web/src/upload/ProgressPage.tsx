@@ -70,7 +70,7 @@ export function ProgressPage({ generationId }: { generationId: string }) {
   const stopped = generation && !running && !done;
   return (
     <section>
-      <h2>{done ? "Done" : stopped ? "Generation stopped" : error ? "Progress unavailable" : "Generating videos"}</h2>
+      <h2>{done ? "Done" : stopped ? "Generation stopped" : "Generating videos"}</h2>
       {running && <p role="status">{STEP_LABELS[generation.step ?? ""] ?? "Working"}</p>}
       {running && generation.videos_total !== null && (
         <p>

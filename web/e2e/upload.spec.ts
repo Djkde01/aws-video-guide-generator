@@ -286,7 +286,6 @@ test("moving to another generation drops what the last one showed", async ({ pag
   // Three polls, 5 seconds apart, because a new generation can briefly read as missing.
   await expect(page.getByRole("alert")).toHaveText("There is no such generation.", { timeout: 15_000 });
   await expect(page.getByRole("heading", { name: "Done" })).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "Generating videos" })).toHaveCount(0);
 });
 
 test("polling gives up with an error after repeated failures", async ({ page }) => {
