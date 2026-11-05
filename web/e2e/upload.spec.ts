@@ -283,8 +283,10 @@ test("moving to another generation drops what the last one showed", async ({ pag
 
   await page.evaluate((id) => (window.location.hash = `#/generations/${id}`), "b".repeat(32));
 
-  await expect(page.getByRole("alert")).toHaveText("There is no such generation.");
+  // Three polls, 5 seconds apart, because a new generation can briefly read as missing.
+  await expect(page.getByRole("alert")).toHaveText("There is no such generation.", { timeout: 15_000 });
   await expect(page.getByRole("heading", { name: "Done" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Generating videos" })).toHaveCount(0);
 });
 
 test("polling gives up with an error after repeated failures", async ({ page }) => {
@@ -310,4 +312,63 @@ test("polling gives up with an error after repeated failures", async ({ page }) 
   const stopped = failures;
   await page.clock.runFor(30_000);
   expect(failures).toBe(stopped);
+});
+
+test("a new generation that first reads as missing keeps showing progress", async ({ page }) => {
+  const backend = await fakeBackend(page);
+  await page.clock.install();
+  await page.goto("/#/new");
+  await enterCode(page, CODE);
+  await page.clock.pauseAt(Date.now() + 60_000);
+  let polls = 0;
+  await page.route(`**/generations/${GENERATION}`, (route) => {
+    polls += 1;
+    // Two, because React's development mode runs the first poll twice and drops the first answer.
+    return polls <= 2
+      ? route.fulfill({ status: 404, json: { message: "There is no such generation." } })
+      : route.fulfill({ json: backend.status });
+  });
+
+  await chooseAndGenerate(page);
+  await expect.poll(() => polls).toBe(2);
+  await page.clock.runFor(5_000);
+
+  await expect(page.getByText("Reading the document")).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
+test("one good poll restarts the count of failures", async ({ page }) => {
+  const backend = await fakeBackend(page);
+  await page.clock.install();
+  await page.goto("/#/new");
+  await enterCode(page, CODE);
+  await page.clock.pauseAt(Date.now() + 60_000);
+  await chooseAndGenerate(page);
+  await expect(page.getByText("Reading the document")).toBeVisible();
+  let polls = 0;
+  await page.route(`**/generations/${GENERATION}`, (route) => {
+    polls += 1;
+    return polls === 12
+      ? route.fulfill({ json: backend.status })
+      : route.fulfill({ status: 502, body: "bad gateway" });
+  });
+
+  for (let poll = 0; poll < 23; poll += 1) {
+    await page.clock.runFor(5_000);
+    await expect.poll(() => polls).toBeGreaterThan(poll);
+  }
+
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
+test("a page that is not the API does not pass as accepting the code", async ({ page }) => {
+  await page.route("**/videos", (route) =>
+    route.fulfill({ contentType: "text/html", body: "<!doctype html><title>Not the API</title>" }),
+  );
+  await page.goto("/");
+
+  await enterCode(page, CODE);
+
+  await expect(page.getByRole("alert")).toContainText("could not answer");
+  await expect(page.getByLabel("Access code")).toBeVisible();
 });

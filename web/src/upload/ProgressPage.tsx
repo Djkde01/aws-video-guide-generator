@@ -5,6 +5,7 @@ import { useApi } from "../session";
 const POLL_MILLISECONDS = 5_000;
 // One minute of failures in a row. The workflow keeps running, so a reload can pick it up again.
 const MAX_FAILED_POLLS = 12;
+const MAX_MISSING_POLLS = 3;
 
 const STEP_LABELS: Record<string, string> = {
   Extract: "Reading the document",
@@ -44,7 +45,8 @@ export function ProgressPage({ generationId }: { generationId: string }) {
       } catch (failure) {
         if (!active) return;
         failedPolls += 1;
-        if (failure instanceof ApiFailure && failure.status === 404) {
+        // The API's lookup is eventually consistent, so a new generation can briefly read as missing.
+        if (failure instanceof ApiFailure && failure.status === 404 && failedPolls >= MAX_MISSING_POLLS) {
           setError(failure.message);
           return;
         }
@@ -68,7 +70,7 @@ export function ProgressPage({ generationId }: { generationId: string }) {
   const stopped = generation && !running && !done;
   return (
     <section>
-      <h2>{done ? "Done" : stopped ? "Generation stopped" : "Generating videos"}</h2>
+      <h2>{done ? "Done" : stopped ? "Generation stopped" : error ? "Progress unavailable" : "Generating videos"}</h2>
       {running && <p role="status">{STEP_LABELS[generation.step ?? ""] ?? "Working"}</p>}
       {running && generation.videos_total !== null && (
         <p>

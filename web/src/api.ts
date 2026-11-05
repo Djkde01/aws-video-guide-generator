@@ -50,9 +50,10 @@ export async function apiRequest<T>(code: string, path: string, body?: unknown):
   } catch {
     throw new ApiFailure(0, "The server could not be reached. Check the connection and try again.");
   }
-  const answer = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    throw new ApiFailure(response.status, answer.message ?? "The server could not answer. Try again.");
+  const answer = await response.json().catch(() => null);
+  // A success that is not JSON came from something other than the API, so it accepts nothing.
+  if (!response.ok || answer === null) {
+    throw new ApiFailure(response.status, answer?.message ?? "The server could not answer. Try again.");
   }
   return answer as T;
 }
