@@ -62,7 +62,7 @@
         "anecdote_callback": "Clara sube el PDF"
       },
       "expansion": {
-        "narration": "Pero, ¿por qué limitar el alcance? Porque cada decisión reduce complejidad y costo. Por ejemplo, usar imágenes estáticas con zoom en lugar de video generativo mantiene el presupuesto bajo. La voz única y el estilo fijo evitan configuraciones interminables. Incluso el límite de páginas asegura que el sistema no se sobrecargue. Como dice el documento: The system decides how many and how long. Esto no es una limitación, sino una estrategia para entregar valor rápido y medible.",
+        "narration": "Pero, ¿por qué limitar el alcance? Porque cada decisión reduce complejidad y costo. Por ejemplo, usar imágenes estáticas con zoom en lugar de video generativo mantiene el presupuesto bajo. La voz única y el estilo fijo evitan configuraciones interminables. Incluso el límite de páginas asegura que el sistema no se sobrecargue. Como dice el documento, el sistema decide cuántos videos hacer y cuánto duran. Esto no es una limitación, sino una estrategia para entregar valor rápido y medible.",
         "map": {
           "nodes": [
             {
@@ -110,7 +110,7 @@
         "image_prompt": "Mateo, a Latino man in his 30s, presenting at a tech meetup. A large screen behind him shows a diagram of AWS services. The audience watches attentively. On a side table, a laptop displays a progress bar for video generation."
       },
       "concept": {
-        "narration": "El flujo de trabajo que usa Mateo está diseñado para la demostración en vivo. El sistema no solo genera videos, sino que se ajusta a límites específicos: un máximo de un video, de hasta cuatro minutos, con un mínimo de tres. Esto reduce el riesgo de fallos durante la charla. Además, el documento especifica que el backup video for the demo is generated, lo que garantiza que Mateo tenga contenido listo. Cada paso, desde la extracción de texto hasta la narración, está orquestado con AWS Step Functions, con reintentos automáticos si algo falla.",
+        "narration": "El flujo de trabajo que usa Mateo está diseñado para la demostración en vivo. El sistema no solo genera videos, sino que se ajusta a límites específicos: un máximo de un video, de hasta cuatro minutos, con un mínimo de tres. Esto reduce el riesgo de fallos durante la charla. Además, el documento especifica que el video de respaldo para la demo ya está generado, lo que garantiza que Mateo tenga contenido listo. Cada paso, desde la extracción de texto hasta la narración, está orquestado con AWS Step Functions, con reintentos automáticos si algo falla.",
         "quote": "The backup video for the demo is generated",
         "map": {
           "nodes": [

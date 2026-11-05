@@ -6,6 +6,7 @@ Ids and labels are model output: ids never reach the DOT source, and labels are 
 
 import re
 import subprocess
+import textwrap
 from pathlib import Path
 
 import jsonschema
@@ -14,6 +15,7 @@ from video_guide.schemas import CONCEPT_MAP_SCHEMA
 
 WIDTH, HEIGHT = 1920, 1080
 POINTS_PER_INCH = 72
+CAPTION_CHARACTERS_PER_LINE = 72
 # Newlines and tabs draw fine. Graphviz cannot parse NUL, and the rest draw as garbage.
 UNDRAWABLE = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f\ud800-\udfff]")
 
@@ -29,12 +31,21 @@ def _escaped(label: str) -> str:
     return label.replace("\\", "\\\\").replace('"', '\\"').replace("&", "&amp;")
 
 
-def dot_source(concept_map: dict, stage: int) -> str:
+def _caption_attributes(caption: str) -> str:
+    wrapped = textwrap.fill(f"“{caption.strip()}”", CAPTION_CHARACTERS_PER_LINE)
+    return (
+        f'label="{_escaped(wrapped)}", labelloc=b, fontname="DejaVu Sans", fontsize=30, '
+        'fontcolor="#4a3a28", '
+    )
+
+
+def dot_source(concept_map: dict, stage: int, caption: str = "") -> str:
     """Build the DOT for one stage. Every stage has the same graph, only its styles change."""
     # size fits the graph to the frame, and viewport makes the image exactly the frame.
     lines = [
         "digraph {",
-        f'graph [size="{WIDTH / POINTS_PER_INCH:.4f},{HEIGHT / POINTS_PER_INCH:.4f}!", '
+        f"graph [{_caption_attributes(caption) if caption.strip() else ''}"
+        f'size="{WIDTH / POINTS_PER_INCH:.4f},{HEIGHT / POINTS_PER_INCH:.4f}!", '
         f'ratio=fill, dpi={POINTS_PER_INCH}, viewport="{WIDTH},{HEIGHT}", bgcolor="#fbf3e4"];',
         'node [shape=box, style="rounded,filled", fillcolor="#e9a15b", fontname="DejaVu Sans", '
         "fontsize=32, margin=0.2];",
@@ -59,12 +70,12 @@ def dot_source(concept_map: dict, stage: int) -> str:
     return "\n".join(lines)
 
 
-def render_stages(concept_map: dict, directory: Path) -> list[Path]:
+def render_stages(concept_map: dict, directory: Path, caption: str = "") -> list[Path]:
     """Write one PNG per distinct stage value, and return them in stage order."""
     jsonschema.validate(concept_map, CONCEPT_MAP_SCHEMA)
     images = []
     for stage in sorted({node["stage"] for node in concept_map["nodes"]}):
-        source = dot_source(concept_map, stage)
+        source = dot_source(concept_map, stage, caption)
         image = directory / f"stage-{stage}.png"
         try:
             subprocess.run(

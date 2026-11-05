@@ -297,3 +297,40 @@ def test_graphviz_failure_raises_with_its_reason(tmp_path):
 def test_map_outside_the_schema_raises(tmp_path):
     with pytest.raises(jsonschema.ValidationError):
         render_stages({"nodes": [], "edges": []}, tmp_path)
+
+
+def test_a_caption_sits_below_the_map_on_every_stage():
+    caption = "Tests come first in this guide"
+
+    for stage in (1, 2, 3):
+        source = dot_source(PRODUCT_MAP, stage, caption)
+
+        assert f'label="“{caption}”"' in source
+        assert "labelloc=b" in source
+
+
+def test_a_map_without_a_caption_has_no_graph_label():
+    assert "labelloc" not in dot_source(PRODUCT_MAP, 1)
+
+
+def test_a_long_caption_wraps_so_it_fits_the_frame():
+    source = dot_source(PRODUCT_MAP, 1, "word " * 40)
+
+    label = re.search(r'label="(“[^"]*”)"', source)[1]
+    assert max(len(line) for line in label.split("\n")) <= 80
+    assert label.count("\n") >= 2
+
+
+@pytest.mark.parametrize("hostile", ['end" shape=box; x [label="y', "a\\Nb", "a&amp;b"])
+def test_a_caption_cannot_break_out_of_its_label(hostile):
+    source = dot_source(PRODUCT_MAP, 1, hostile)
+
+    assert source.count("labelloc=b") == 1
+    subprocess.run(["dot", "-Tsvg"], input=source.encode(), check=True, capture_output=True)
+
+
+def test_a_stage_with_a_caption_is_still_exactly_the_frame(tmp_path):
+    [image, *_] = render_stages(PRODUCT_MAP, tmp_path, "word " * 40)
+
+    width, height = struct.unpack(">II", image.read_bytes()[16:24])
+    assert (width, height) == (WIDTH, HEIGHT)

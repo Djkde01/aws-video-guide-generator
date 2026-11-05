@@ -38,7 +38,7 @@ Each video repeats one cycle, about one cycle at 3 minutes and up to three at 10
 Rules:
 
 - Anecdotes are not attributed to real people or companies. Technical facts come only from the document.
-- Each concept segment carries a literal quote from the document, in its original language. Code verifies that the quote exists, with one retry.
+- Each concept segment carries a literal quote from the document, in its original language, shown as text below the concept map and never read aloud. Code verifies that the quote exists, with one retry.
 - Multiple videos form a series: a prior pass splits the topics, each video stands alone, and each opens with a line placing it in the set.
 
 ### Web application

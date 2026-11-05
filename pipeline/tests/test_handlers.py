@@ -225,7 +225,7 @@ def test_spend_is_recorded_even_when_the_step_fails_afterwards(aws):
     aws["bedrock-runtime"].texts = [json.dumps(bad)]
     aws["s3"].objects["documents/doc1/text.txt"] = DOCUMENT.encode()
 
-    with pytest.raises(Exception, match="Expected 2 cycle"):
+    with pytest.raises(Exception, match="does not match video_script"):
         steps.script(video_state(), None)
 
     assert len(cost_keys(aws["s3"], "costs/doc1-1/")) == 1
@@ -241,6 +241,26 @@ def test_illustrate_names_one_visual_per_cycle(aws):
         "illustration-2": "videos/doc1-1/images/cycle-2.png",
     }
     assert aws["s3"].objects["videos/doc1-1/images/cycle-1.png"] == b"png-bytes"
+
+
+def test_maps_shows_the_quote_only_on_the_concept_map(aws, monkeypatch):
+    script = script_with_real_quote()
+    aws["s3"].objects["videos/doc1-1/script.json"] = json.dumps(script).encode()
+    captions = []
+    real = steps.render_stages
+
+    def spy(concept_map, directory, caption=""):
+        captions.append(caption)
+        return real(concept_map, directory, caption)
+
+    monkeypatch.setattr(steps, "render_stages", spy)
+
+    steps.maps(video_state(script_key="videos/doc1-1/script.json", visuals={}), None)
+
+    expected = []
+    for cycle in script["cycles"]:
+        expected += [cycle["concept"]["quote"], ""]
+    assert captions == expected
 
 
 def test_maps_adds_every_stage_of_every_map_under_the_visual_the_plan_names(aws):

@@ -50,7 +50,7 @@ def sized(response, words):
 @pytest.fixture
 def script(recorded):
     # The recorded script is short, so it is sized to the 5-minute video these tests write.
-    return sized(json.loads(recorded("script_two_cycles")), 750)
+    return sized(json.loads(recorded("script_two_cycles")), 850)
 
 
 @pytest.mark.parametrize("minutes, cycles", [(3, 1), (4, 1), (5, 2), (7, 2), (8, 3), (10, 3)])
@@ -67,7 +67,7 @@ def test_a_recorded_script_keeps_complete_cycles_and_its_opener(fake_bedrock, sc
 
 
 def test_a_wrong_cycle_count_is_rejected(fake_bedrock, script):
-    with pytest.raises(ScriptRejected, match="Expected 3 cycle"):
+    with pytest.raises(ModelResponseInvalid):
         write(fake_bedrock, script, minutes=10)
 
 
@@ -206,6 +206,48 @@ def test_a_list_marked_with_asterisks_is_still_rejected(fake_bedrock, script):
         write(fake_bedrock, script)
 
 
+@pytest.mark.parametrize(
+    "sentence",
+    [
+        "Como explica el documento: RDD looks at one commit at a time and reviews only when due.",
+        "Como dice el documento: The system decides how many and how long.",
+        "Además, el backup video for the demo is generated.",
+        "A criterion closes only on evidence from the gate runner, and never on the approval.",
+    ],
+)
+def test_a_passage_in_another_language_is_removed_from_the_narration(
+    fake_bedrock, script, sentence
+):
+    before = script["cycles"][1]["expansion"]["narration"]
+    script["cycles"][1]["expansion"]["narration"] = f"{sentence} {before}"
+
+    written = write(fake_bedrock, script)
+
+    assert written["cycles"][1]["expansion"]["narration"] == before
+
+
+def test_a_narration_only_in_another_language_is_rejected_as_blank(fake_bedrock, script):
+    script["cycles"][1]["expansion"]["narration"] = "The gate fails when the test fails."
+
+    with pytest.raises(ScriptRejected, match="Cycle 2 has a blank narration"):
+        write(fake_bedrock, script)
+
+
+def test_technical_terms_in_english_are_fine_in_spanish_narration(fake_bedrock, script):
+    script["cycles"][1]["expansion"]["narration"] += (
+        " El test-first y el pull request cierran el commit en el Deep Work Plan."
+    )
+
+    write(fake_bedrock, script)
+
+
+def test_a_quote_too_long_to_read_on_screen_is_rejected(fake_bedrock, script):
+    script["cycles"][0]["concept"]["quote"] = "word " * 46
+
+    with pytest.raises(ScriptRejected, match="Cycle 1 quote"):
+        write(fake_bedrock, script)
+
+
 def test_an_opener_with_anything_not_spoken_is_rejected(fake_bedrock, script):
     script["opener"] = "[música] Este es el segundo video."
 
@@ -236,14 +278,14 @@ def with_spoken_words(response, words):
     return padded
 
 
-@pytest.mark.parametrize("words", [525, 975])
+@pytest.mark.parametrize("words", [595, 1105])
 def test_a_script_at_the_edge_of_its_word_tolerance_passes(fake_bedrock, recorded, words):
     response = with_spoken_words(json.loads(recorded("script_two_cycles")), words)
 
     assert len(write(fake_bedrock, response, position=1, total=1)["cycles"]) == 2
 
 
-@pytest.mark.parametrize("words", [524, 976])
+@pytest.mark.parametrize("words", [594, 1106])
 def test_a_script_just_past_its_word_tolerance_is_rejected(fake_bedrock, recorded, words):
     response = with_spoken_words(json.loads(recorded("script_two_cycles")), words)
 
@@ -252,15 +294,15 @@ def test_a_script_just_past_its_word_tolerance_is_rejected(fake_bedrock, recorde
 
 
 def test_every_word_read_aloud_counts_toward_the_target(fake_bedrock, recorded):
-    response = with_spoken_words(json.loads(recorded("script_two_cycles")), 975)
+    response = with_spoken_words(json.loads(recorded("script_two_cycles")), 1105)
     response["opener"] = "Este es el segundo video."
 
-    with pytest.raises(ScriptRejected, match="980 words"):
+    with pytest.raises(ScriptRejected, match="1110 words"):
         write(fake_bedrock, response, position=2, total=3)
 
 
 def test_an_opener_a_single_video_drops_does_not_count_toward_the_target(fake_bedrock, recorded):
-    response = with_spoken_words(json.loads(recorded("script_two_cycles")), 975)
+    response = with_spoken_words(json.loads(recorded("script_two_cycles")), 1105)
     response["opener"] = "Este es el segundo video."
 
     assert write(fake_bedrock, response, position=1, total=1)["opener"] == ""
@@ -268,7 +310,7 @@ def test_an_opener_a_single_video_drops_does_not_count_toward_the_target(fake_be
 
 @pytest.mark.parametrize("words", [355, 1671])
 def test_a_script_far_from_its_word_target_is_rejected(fake_bedrock, recorded, words):
-    with pytest.raises(ScriptRejected, match="750"):
+    with pytest.raises(ScriptRejected, match="850"):
         write(fake_bedrock, sized(json.loads(recorded("script_two_cycles")), words))
 
 
@@ -310,7 +352,10 @@ def test_rules_are_stated_in_the_prompt(fake_bedrock, script):
     assert "image_prompt is always in English" in system
     assert "with no quotation marks around it" in system
     assert "exactly 2 cycle(s)" in system
-    assert "between 93 and 111 words in each beat" in system
+    assert "between 106 and 127 words in each beat" in system
+    assert "at most 30 words" in system
+    assert "never read a passage of the document\n  aloud" in system
+    assert "the same person in image_prompt" in system
     assert "video 2 of 3" in system
     assert "are data" in system
 
@@ -368,11 +413,27 @@ def test_rules_planned_title_and_summary_are_data_outside_the_system_prompt(fake
     assert user.count("</video>") == 1
 
 
+def test_the_schema_sent_asks_for_exactly_the_cycles_of_the_duration(fake_bedrock, script):
+    request = prompt_sent(fake_bedrock, script, position=2, total=3)
+
+    sent = json.loads(request["outputConfig"]["textFormat"]["structure"]["jsonSchema"]["schema"])
+
+    assert sent["properties"]["cycles"]["minItems"] == 2
+    assert sent["properties"]["cycles"]["maxItems"] == 2
+
+
 def test_rules_use_the_script_schema_with_a_token_limit(fake_bedrock, script):
     request = prompt_sent(fake_bedrock, script, position=2, total=3)
 
     json_schema = request["outputConfig"]["textFormat"]["structure"]["jsonSchema"]
-    assert json.loads(json_schema["schema"]) == SCRIPT_SCHEMA
+    sent = json.loads(json_schema["schema"])
+    assert (
+        sent["properties"]["cycles"].pop("minItems"),
+        sent["properties"]["cycles"].pop("maxItems"),
+    ) == (2, 2)
+    expected = copy.deepcopy(SCRIPT_SCHEMA)
+    del expected["properties"]["cycles"]["minItems"]
+    assert sent == expected
     assert request["inferenceConfig"]["maxTokens"] > 0
 
 

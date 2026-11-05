@@ -181,7 +181,9 @@ def maps(event: dict, _context: object) -> dict:
             concept_map = cycle[beat]["map"]
             stages = sorted({node["stage"] for node in concept_map["nodes"]})
             with tempfile.TemporaryDirectory() as directory:
-                images = render_stages(concept_map, Path(directory))
+                # The quote is read on screen in its own language, never aloud.
+                caption = cycle[beat].get("quote", "")
+                images = render_stages(concept_map, Path(directory), caption)
                 for stage, image in zip(stages, images, strict=True):
                     visual = f"map-{number}-{beat}-{stage}"
                     key = f"videos/{video_id}/maps/{visual}.png"

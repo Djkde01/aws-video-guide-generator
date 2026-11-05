@@ -8,11 +8,13 @@ from typing import Any
 
 from video_guide.cost import CostLedger
 from video_guide.model_call import call_structured, data_block, document_block
+from video_guide.narration import sentences
 from video_guide.schemas import SCRIPT_SCHEMA
 from video_guide.series import PlannedVideo
 
 MAX_OUTPUT_TOKENS = 8_000
-WORDS_PER_MINUTE = 150
+# Measured on Polly's generative Andres voice, on real scripts.
+WORDS_PER_MINUTE = 170
 BEATS_PER_CYCLE = 4
 # A script far from its target misses the video's duration by minutes.
 WORD_TOLERANCE = 0.3
@@ -30,7 +32,13 @@ NOT_SPOKEN = re.compile(
     re.IGNORECASE | re.MULTILINE,
 )
 
-# The model marks foreign terms this way despite the rule, and removing the marks costs no call.
+# English words Spanish does not use. Two in a sentence is a passage, not a technical term.
+ENGLISH_WORD = re.compile(
+    r"\b(the|and|of|with|when|only|that|this|is|are|from|for|its|at)\b", re.IGNORECASE
+)
+ENGLISH_WORDS_IN_A_PASSAGE = 2
+QUOTE_WORDS_ASKED = 30
+MAX_QUOTE_WORDS = 45
 EMPHASIS = re.compile(r"\*+([^*\n]+)\*+")
 
 SYSTEM_PROMPT = """You write the script of a narrated explainer video from a document.
@@ -53,8 +61,11 @@ Rules:
 - opener and next_link follow the same rule: only the words read aloud.
 - image_prompt is always in English, even though the narration is in Spanish.
 - Write between {beat_words} and {beat_max} words in each beat. The video's duration depends on it.
-- A quote is one continuous passage from the document,
+- A quote is one continuous passage from the document, of at most {quote_words} words,
   with no quotation marks around it and nothing joined or changed.
+- Narration is entirely in Spanish, in your own words: never read a passage of the document
+  aloud. The quote field is separate, and appears on screen.
+- An anecdote's protagonist has one gender throughout, and is the same person in image_prompt.
 - Anecdotes are fictional, and never attributed to real people or companies.
 - Take technical facts only from the document.
 - Write the narration in Spanish, even when the document is in another language.
@@ -101,6 +112,7 @@ def write_script(
             words=video.minutes * WORDS_PER_MINUTE,
             beat_words=beat_words,
             beat_max=beat_words * 6 // 5,
+            quote_words=QUOTE_WORDS_ASKED,
             opener_rule=SERIES_OPENER_RULE if total > 1 else SINGLE_OPENER_RULE,
         ),
         user=(
@@ -108,27 +120,49 @@ def write_script(
             + "\n"
             + document_block(document_text)
         ),
-        schema=SCRIPT_SCHEMA,
+        # Without the exact count, the model often writes an extra cycle for a longer target.
+        schema={
+            **SCRIPT_SCHEMA,
+            "properties": {
+                **SCRIPT_SCHEMA["properties"],
+                "cycles": {
+                    **SCRIPT_SCHEMA["properties"]["cycles"],
+                    "minItems": cycles,
+                    "maxItems": cycles,
+                },
+            },
+        },
         schema_name="video_script",
         max_tokens=MAX_OUTPUT_TOKENS,
     )
-    if len(script["cycles"]) != cycles:
-        raise ScriptRejected(f"Expected {cycles} cycle(s), got {len(script['cycles'])}")
     if total == 1:
         script["opener"] = ""
     # No cycle follows the last one, so a link there would point at nothing.
     script["cycles"][-1]["expansion"]["next_link"] = ""
-    _remove_emphasis(script)
+    _clean_spoken_text(script)
     _check_rules(script, cycles, total, video.minutes * WORDS_PER_MINUTE)
     return script
 
 
-def _remove_emphasis(script: dict) -> None:
-    script["opener"] = EMPHASIS.sub(r"\1", script["opener"])
+def _spoken(text: str) -> str:
+    """Emphasis marks go, and so do passages in another language, which the voice reads badly.
+
+    The model keeps citing the document that way despite the rule, and the quote is on screen.
+    """
+    kept = [
+        sentence
+        for sentence in sentences(EMPHASIS.sub(r"\1", text))
+        if len(ENGLISH_WORD.findall(sentence)) < ENGLISH_WORDS_IN_A_PASSAGE
+    ]
+    return " ".join(kept)
+
+
+def _clean_spoken_text(script: dict) -> None:
+    script["opener"] = _spoken(script["opener"])
     for cycle in script["cycles"]:
         for beat in cycle.values():
-            beat["narration"] = EMPHASIS.sub(r"\1", beat["narration"])
-        cycle["expansion"]["next_link"] = EMPHASIS.sub(r"\1", cycle["expansion"]["next_link"])
+            beat["narration"] = _spoken(beat["narration"])
+        cycle["expansion"]["next_link"] = _spoken(cycle["expansion"]["next_link"])
 
 
 def _check_rules(script: dict, cycles: int, total: int, target_words: int) -> None:
@@ -148,6 +182,8 @@ def _check_rules(script: dict, cycles: int, total: int, target_words: int) -> No
                 raise ScriptRejected(
                     f"Cycle {number} {beat} narration holds text not meant to be read"
                 )
+        if len(cycle["concept"]["quote"].split()) > MAX_QUOTE_WORDS:
+            raise ScriptRejected(f"Cycle {number} quote is too long to read on screen")
         if NOT_SPOKEN.search(cycle["expansion"]["next_link"]):
             raise ScriptRejected(f"Cycle {number} next_link holds text not meant to be read")
     words = sum(len(segment.split()) for segment in narrated_segments(script))
@@ -158,13 +194,12 @@ def _check_rules(script: dict, cycles: int, total: int, target_words: int) -> No
 
 
 def narrated_segments(script: dict) -> list[str]:
-    """Every narrated text in order. Quotes keep the document's language."""
+    """Every text read aloud, in order."""
     segments = [script["opener"]]
     for cycle in script["cycles"]:
         segments += [
             cycle["anecdote"]["narration"],
             cycle["concept"]["narration"],
-            cycle["concept"]["quote"],
             cycle["connection"]["narration"],
             cycle["expansion"]["narration"],
             cycle["expansion"]["next_link"],
@@ -173,4 +208,15 @@ def narrated_segments(script: dict) -> list[str]:
 
 
 def transcript(script: dict) -> str:
-    return "\n\n".join(narrated_segments(script))
+    """What is read aloud, with each quote where it appears on screen, in its own language."""
+    parts = [script["opener"]]
+    for cycle in script["cycles"]:
+        parts += [
+            cycle["anecdote"]["narration"],
+            cycle["concept"]["narration"],
+            cycle["concept"]["quote"],
+            cycle["connection"]["narration"],
+            cycle["expansion"]["narration"],
+            cycle["expansion"]["next_link"],
+        ]
+    return "\n\n".join(part for part in parts if part.strip())
