@@ -58,8 +58,11 @@ export async function apiRequest<T>(code: string, path: string, body?: unknown):
 }
 
 /** Sends the file straight to S3, because API payloads are size limited. Returns its key. */
-export async function uploadDocument(code: string, file: File): Promise<string> {
-  const ticket = await apiRequest<UploadTicket>(code, "/uploads", { filename: file.name, size: file.size });
+export async function uploadDocument(
+  api: <T>(path: string, body?: unknown) => Promise<T>,
+  file: File,
+): Promise<string> {
+  const ticket = await api<UploadTicket>("/uploads", { filename: file.name, size: file.size });
   const form = new FormData();
   for (const [name, value] of Object.entries(ticket.fields)) form.append(name, value);
   // S3 ignores any field after the file.

@@ -26,6 +26,8 @@ body {
   background: var(--background);
   color: var(--text);
   font: 1rem/1.5 system-ui, sans-serif;
+  /* File names and links have no spaces to break at. */
+  overflow-wrap: anywhere;
 }
 
 header,

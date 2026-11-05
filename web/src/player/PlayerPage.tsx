@@ -26,10 +26,16 @@ export function PlayerPage({ videoId }: { videoId: string }) {
         {" · "}
         Cost <span>{formatCost(video.cost_usd)}</span>
       </p>
-      <video controls src={video.video_url} onError={() => setUnplayable(true)} />
+      <video
+        controls
+        playsInline
+        aria-label={video.title}
+        src={video.video_url}
+        onError={() => setUnplayable(true)}
+      />
       {unplayable && <p role="alert">The video could not load. Its link may have expired. Reload the page.</p>}
       <h3>Transcript</h3>
-      <p className="transcript">{video.transcript}</p>
+      <p className="transcript" lang="es">{video.transcript}</p>
     </article>
   );
 }

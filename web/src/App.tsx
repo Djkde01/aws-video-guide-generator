@@ -13,7 +13,7 @@ function subscribeToHash(listener: () => void) {
 
 function Page({ route }: { route: string }) {
   const generation = /^#\/generations\/([0-9a-f]{32})$/.exec(route);
-  if (generation) return <ProgressPage generationId={generation[1]} />;
+  if (generation) return <ProgressPage key={generation[1]} generationId={generation[1]} />;
   const video = /^#\/videos\/([0-9a-f]{32}-\d+)$/.exec(route);
   if (video) return <PlayerPage key={video[1]} videoId={video[1]} />;
   if (route === "#/new") return <UploadPage />;

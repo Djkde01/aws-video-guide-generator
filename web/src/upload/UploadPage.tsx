@@ -1,9 +1,8 @@
 import { type FormEvent, useState } from "react";
 import { uploadDocument } from "../api";
-import { useApi, useSession } from "../session";
+import { useApi } from "../session";
 
 export function UploadPage() {
-  const { code } = useSession();
   const api = useApi();
   const [file, setFile] = useState<File | null>(null);
   const [state, setState] = useState("");
@@ -15,7 +14,7 @@ export function UploadPage() {
     setError("");
     try {
       setState("Uploading the document");
-      const documentKey = await uploadDocument(code, file);
+      const documentKey = await uploadDocument(api, file);
       setState("Starting the generation");
       const { generation_id } = await api<{ generation_id: string }>("/generations", {
         document_key: documentKey,

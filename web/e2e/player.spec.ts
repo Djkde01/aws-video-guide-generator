@@ -95,3 +95,28 @@ test("a video that cannot load, such as an expired link, says to reload", async 
   await expect(page.getByRole("alert")).toContainText("Reload the page");
   await expect(page.getByText(TRANSCRIPT)).toBeVisible();
 });
+
+test("a transcript with a long unbroken text fits a phone without scrolling sideways", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  const long = `https://example.test/${"una_ruta_muy_larga_".repeat(8)}`;
+  await page.route(`**/videos/${VIDEO_ID}`, (route) =>
+    route.fulfill({ json: { ...DETAILS, transcript: long } }),
+  );
+  await page.route(VIDEO_URL, (route) => route.fulfill({ status: 403, body: "expired" }));
+
+  await open(page);
+
+  await expect(page.getByText(long)).toBeVisible();
+  const width = await page.evaluate(() => document.documentElement.scrollWidth);
+  expect(width).toBeLessThanOrEqual(375);
+});
+
+test("the transcript is marked as Spanish, and the video has a name", async ({ page }) => {
+  await page.route(`**/videos/${VIDEO_ID}`, (route) => route.fulfill({ json: DETAILS }));
+  await page.route(VIDEO_URL, (route) => route.fulfill({ status: 403, body: "expired" }));
+
+  await open(page);
+
+  await expect(page.getByText(TRANSCRIPT)).toHaveAttribute("lang", "es");
+  await expect(page.locator("video")).toHaveAccessibleName("Pruebas primero");
+});

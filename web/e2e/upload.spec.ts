@@ -243,6 +243,50 @@ test("a code that stops working returns to the code form", async ({ page }) => {
   await expect(page.getByLabel("Access code")).toBeVisible();
 });
 
+test("a code that stops working during an upload returns to the code form", async ({ page }) => {
+  const backend = await fakeBackend(page);
+  await page.goto("/#/new");
+  await enterCode(page, CODE);
+  await page.route("**/uploads", (route) =>
+    route.fulfill({ status: 401, json: { message: "The access code is wrong." } }),
+  );
+
+  await chooseAndGenerate(page);
+
+  await expect(page.getByLabel("Access code")).toBeVisible();
+  expect(backend.s3Bodies).toEqual([]);
+  await page.reload();
+  await expect(page.getByLabel("Access code")).toBeVisible();
+});
+
+test("a failed generation does not say it is still generating", async ({ page }) => {
+  const backend = await fakeBackend(page);
+  backend.status = { status: "FAILED", error: "ValueError", videos_total: null, videos: [] };
+  await page.goto("/#/new");
+  await enterCode(page, CODE);
+
+  await chooseAndGenerate(page);
+
+  await expect(page.getByRole("heading", { name: "Generation stopped" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Generating videos" })).toHaveCount(0);
+});
+
+test("moving to another generation drops what the last one showed", async ({ page }) => {
+  const backend = await fakeBackend(page);
+  backend.status = { status: "SUCCEEDED", videos_total: 2, videos: [video(1), video(2)] };
+  await page.goto(`/#/generations/${GENERATION}`);
+  await enterCode(page, CODE);
+  await expect(page.getByRole("heading", { name: "Done" })).toBeVisible();
+  await page.route(`**/generations/${"b".repeat(32)}`, (route) =>
+    route.fulfill({ status: 404, json: { message: "There is no such generation." } }),
+  );
+
+  await page.evaluate((id) => (window.location.hash = `#/generations/${id}`), "b".repeat(32));
+
+  await expect(page.getByRole("alert")).toHaveText("There is no such generation.");
+  await expect(page.getByRole("heading", { name: "Done" })).toHaveCount(0);
+});
+
 test("polling gives up with an error after repeated failures", async ({ page }) => {
   await fakeBackend(page);
   await page.clock.install();

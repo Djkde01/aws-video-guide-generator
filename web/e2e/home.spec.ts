@@ -76,3 +76,13 @@ test("a home page that cannot load shows the server's message", async ({ page })
 
   await expect(page.getByRole("alert")).toHaveText("It broke.");
 });
+
+test("a long file name fits a phone without scrolling sideways", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+
+  await open(page, [video("a", `${"Manual_de_Usuario_".repeat(4)}Final.pdf`, 1, "0.75", "La primera parte")]);
+
+  await expect(page.getByRole("link", { name: "La primera parte" })).toBeVisible();
+  const width = await page.evaluate(() => document.documentElement.scrollWidth);
+  expect(width).toBeLessThanOrEqual(375);
+});
