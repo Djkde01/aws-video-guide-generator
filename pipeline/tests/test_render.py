@@ -17,7 +17,7 @@ from video_guide.render import (
     plan_segments,
     render_video,
 )
-from video_guide.script import transcript
+from video_guide.script import narrated_segments, transcript
 
 
 def ffmpeg(*args):
@@ -169,6 +169,16 @@ def test_sync_a_failed_render_reports_the_reason(media, tmp_path):
         )
 
 
+def test_a_quote_is_never_read_aloud_but_stays_in_the_transcript():
+    script = spoken_script()
+
+    segments = plan_segments(script)
+
+    assert "tests come first" not in [segment.text for segment in segments]
+    assert not [segment.key for segment in segments if "quote" in segment.key]
+    assert "tests come first" in transcript(script).split("\n\n")
+
+
 def test_sync_the_arguments_never_hold_model_text(monkeypatch, tmp_path):
     hostile = "HOSTILE'; rm -rf / #"
     script = spoken_script()
@@ -246,6 +256,41 @@ def test_zoom_changes_the_image_between_the_first_and_last_frames(rendered):
     assert difference(frame_at(rendered, 0), frame_at(rendered, 1.9)) > 1
 
 
+def changes_between_frames(video):
+    """How much the picture changes from each frame to the next, on a small grayscale copy."""
+    log = subprocess.run(
+        ["ffmpeg", "-nostdin", "-v", "error", "-i", str(video), "-vf"]
+        + [
+            "scale=480:270,format=gray,tblend=all_mode=difference,signalstats,"
+            "metadata=print:key=lavfi.signalstats.YAVG:file=-"
+        ]
+        + ["-f", "null", "-"],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout
+    return [float(line.split("=")[1]) for line in log.splitlines() if "YAVG" in line]
+
+
+@pytest.mark.parametrize("direction", ["in", "out"])
+def test_zoom_moves_on_every_frame_instead_of_in_steps(tmp_path, direction):
+    picture = tmp_path / "picture.png"
+    ffmpeg("-f", "lavfi", "-i", "testsrc2=s=2016x1152", "-frames:v", "1", picture)
+    audio = tmp_path / "audio.mp3"
+    ffmpeg("-f", "lavfi", "-i", "anullsrc=r=24000:cl=mono", "-t", "12", audio)
+    output = tmp_path / "video.mp4"
+
+    render_video(
+        Timeline([Shot("picture", 0, 12, direction)], [AudioSlot("sound", 12)]),
+        {"picture": picture},
+        {"sound": audio},
+        output,
+    )
+
+    changes = changes_between_frames(output)[1:]
+    assert min(changes) > 0.02
+
+
 def test_zoom_never_runs_on_a_map_stage():
     segments = plan_segments(spoken_script())
 
@@ -297,7 +342,6 @@ def test_reveal_stages_appear_in_order_and_end_on_the_full_map():
         "map-1-concept-1",
         "map-1-concept-2",
         "map-1-concept-3",
-        "map-1-concept-3",
     ]
 
 
@@ -307,7 +351,7 @@ def test_reveal_more_stages_than_sentences_still_ends_on_the_full_map():
 
     visuals = beat_visuals(plan_segments(script), "concept")
 
-    assert visuals == ["map-1-concept-3", "map-1-concept-3"]
+    assert visuals == ["map-1-concept-3"]
 
 
 def test_reveal_more_sentences_than_stages_keeps_every_sentence():
@@ -345,12 +389,14 @@ def test_beats_show_the_visual_the_scope_names():
     )
 
 
-def test_beats_of_a_real_script_read_every_word_of_the_transcript_in_order(recorded):
+def test_beats_of_a_real_script_read_every_word_of_the_transcript_but_the_quotes(recorded):
     script = json.loads(recorded("script_mistral_large_3"))
 
     spoken = " ".join(segment.text for segment in plan_segments(script))
 
-    assert spoken.split() == transcript(script).split()
+    assert spoken.split() == " ".join(narrated_segments(script)).split()
+    for cycle in script["cycles"]:
+        assert cycle["concept"]["quote"] in transcript(script)
 
 
 def test_beats_of_each_cycle_use_their_own_illustration(recorded):

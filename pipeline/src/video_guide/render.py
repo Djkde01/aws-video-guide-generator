@@ -94,7 +94,6 @@ def plan_segments(script: dict) -> list[Segment]:
         segments += [
             Segment(f"c{number}-anecdote", cycle["anecdote"]["narration"], illustration, True),
             *concept,
-            Segment(f"c{number}-concept-quote", cycle["concept"]["quote"], concept[-1].visual),
             Segment(f"c{number}-connection", cycle["connection"]["narration"], illustration, True),
             *expansion,
         ]
@@ -154,18 +153,21 @@ def _render_shot(shot: Shot, image: Path, frames: int, output: Path) -> None:
             "-vf", f"scale={WIDTH}:{HEIGHT}", "-frames:v", str(frames), *ENCODE, output,
         )  # fmt: skip
         return
-    zoom = (
-        f"1+{ZOOM_RANGE}*on/{frames}"
-        if shot.zoom == "in"
-        else f"{1 + ZOOM_RANGE}-{ZOOM_RANGE}*on/{frames}"
-    )
+    progress = f"in/{frames}" if shot.zoom == "in" else f"(1-in/{frames})"
+    inset = f"(0.5-0.5/(1+{ZOOM_RANGE}*{progress}))"
     video_filter = (
         # Core returns 7:4 for a 16:9 request, so crop first instead of stretching.
         "crop='min(iw,ih*16/9)':'min(ih,iw*9/16)',"
-        f"zoompan=z='{zoom}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)'"
-        f":d={frames}:s={WIDTH}x{HEIGHT}:fps={FPS}"
+        f"scale={WIDTH}:{HEIGHT}:flags=lanczos,"
+        # zoompan moves in whole pixels, which shows as steps on a slow zoom. This interpolates.
+        f"perspective=x0='W*{inset}':y0='H*{inset}':x1='W*(1-{inset})':y1='H*{inset}'"
+        f":x2='W*{inset}':y2='H*(1-{inset})':x3='W*(1-{inset})':y3='H*(1-{inset})'"
+        ":interpolation=linear:eval=frame"
     )
-    _run("-i", image, "-vf", video_filter, "-frames:v", str(frames), *ENCODE, output)
+    _run(
+        "-loop", "1", "-framerate", str(FPS), "-i", image,
+        "-vf", video_filter, "-frames:v", str(frames), *ENCODE, output,
+    )  # fmt: skip
 
 
 def render_video(
