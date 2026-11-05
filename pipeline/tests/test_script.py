@@ -352,7 +352,7 @@ def test_rules_are_stated_in_the_prompt(fake_bedrock, script):
     assert "image_prompt is always in English" in system
     assert "with no quotation marks around it" in system
     assert "exactly 2 cycle(s)" in system
-    assert "between 106 and 127 words in each beat" in system
+    assert "at least 5 full sentences in each beat, between 106 and 127\n  words" in system
     assert "at most 30 words" in system
     assert "never read a passage of the document\n  aloud" in system
     assert "the same person in image_prompt" in system

@@ -16,6 +16,8 @@ MAX_OUTPUT_TOKENS = 8_000
 # Measured on Polly's generative Andres voice, on real scripts.
 WORDS_PER_MINUTE = 170
 BEATS_PER_CYCLE = 4
+# Roughly what the model writes. It counts sentences more reliably than words.
+WORDS_PER_SENTENCE = 18
 # A script far from its target misses the video's duration by minutes.
 WORD_TOLERANCE = 0.3
 # Direction words only count where a label or a stage note would sit, so that ordinary
@@ -60,7 +62,8 @@ Rules:
   anecdote_callback.
 - opener and next_link follow the same rule: only the words read aloud.
 - image_prompt is always in English, even though the narration is in Spanish.
-- Write between {beat_words} and {beat_max} words in each beat. The video's duration depends on it.
+- Write at least {beat_sentences} full sentences in each beat, between {beat_words} and {beat_max}
+  words. The video's duration depends on it.
 - A quote is one continuous passage from the document, of at most {quote_words} words,
   with no quotation marks around it and nothing joined or changed.
 - Narration is entirely in Spanish, in your own words: never read a passage of the document
@@ -112,6 +115,7 @@ def write_script(
             words=video.minutes * WORDS_PER_MINUTE,
             beat_words=beat_words,
             beat_max=beat_words * 6 // 5,
+            beat_sentences=beat_words // WORDS_PER_SENTENCE,
             quote_words=QUOTE_WORDS_ASKED,
             opener_rule=SERIES_OPENER_RULE if total > 1 else SINGLE_OPENER_RULE,
         ),
