@@ -6,7 +6,7 @@ import pytest
 
 from video_guide import config
 from video_guide.cost import CostLedger, SpendLimitExceeded
-from video_guide.narration import narrate_segment, split_text
+from video_guide.narration import MAX_ZONE_WORDS, narrate_segment, split_text, zones
 
 # Polly allows 3,000 characters per call. Stated here so a change to the code cannot pass.
 MAX_CHARACTERS = 3_000
@@ -133,3 +133,38 @@ def test_a_call_over_the_spend_limit_never_reaches_polly():
         narrate(long_text(), polly, costs=CostLedger(limit_usd=Decimal("0.0001")))
 
     assert polly.requests == []
+
+
+def test_pacing_zones_keep_every_word_in_order():
+    text = "Primero leemos el documento. Después probamos, medimos y decidimos. Fin."
+
+    assert " ".join(zones(text)).split() == text.split()
+
+
+def test_pacing_short_sentences_share_a_zone():
+    assert zones("Uno dos. Tres cuatro. Cinco.") == ["Uno dos. Tres cuatro. Cinco."]
+
+
+def test_pacing_a_long_sentence_splits_at_its_commas():
+    first = " ".join(["uno"] * 15) + ","
+    second = " ".join(["dos"] * 15) + "."
+
+    assert zones(f"{first} {second}") == [first, second]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        " ".join(["palabra"] * 61) + ".",
+        "Corta. " + ", ".join(" ".join(["muy"] * 9) for _ in range(7)) + ". Otra corta.",
+    ],
+)
+def test_pacing_no_zone_passes_the_word_limit(text):
+    parts = zones(text)
+
+    assert max(len(part.split()) for part in parts) <= MAX_ZONE_WORDS
+    assert " ".join(parts).split() == text.split()
+
+
+def test_pacing_blank_text_has_no_zones():
+    assert zones("  ") == []

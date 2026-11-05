@@ -3,6 +3,7 @@
 Generative voices have no speech marks, so the audio duration is the timing.
 """
 
+import math
 import re
 import subprocess
 import tempfile
@@ -36,6 +37,43 @@ def _fit(piece: str) -> list[str]:
 
 def sentences(text: str) -> list[str]:
     return re.split(r"(?<=[.!?…])\s+", text.strip())
+
+
+# At the slowest rate measured on Polly, 0.373 seconds a word, a zone reads in about 9 seconds.
+MAX_ZONE_WORDS = 24
+CLAUSE_END = re.compile(r"(?<=[,;:])\s+")
+
+
+def _pieces(sentence: str) -> list[str]:
+    """A long sentence breaks at its commas, and between words where a clause is still too long."""
+    if len(sentence.split()) <= MAX_ZONE_WORDS:
+        return [sentence]
+    pieces = []
+    for clause in CLAUSE_END.split(sentence):
+        words = clause.split()
+        count = math.ceil(len(words) / MAX_ZONE_WORDS)
+        pieces += [
+            " ".join(words[index * len(words) // count : (index + 1) * len(words) // count])
+            for index in range(count)
+        ]
+    return pieces
+
+
+def zones(text: str) -> list[str]:
+    """Split narration into pieces of at most MAX_ZONE_WORDS, each read under one visual.
+
+    Short sentences share a piece, so a beat needs no more visual changes than its length asks.
+    """
+    result: list[str] = []
+    current: list[str] = []
+    for sentence in sentences(text):
+        for piece in _pieces(sentence):
+            words = piece.split()
+            if current and len(current) + len(words) > MAX_ZONE_WORDS:
+                result.append(" ".join(current))
+                current = []
+            current += words
+    return [*result, " ".join(current)] if current else result
 
 
 def split_text(text: str) -> list[str]:

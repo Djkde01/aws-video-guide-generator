@@ -1,0 +1,163 @@
+{
+  "opener": "",
+  "cycles": [
+    {
+      "anecdote": {
+        "narration": "Imagina a Clara, una desarrolladora que lleva semanas trabajando en un proyecto con un agente de IA. Cada vez que termina una tarea, el agente le dice que todo está listo, pero al probar el sistema, Clara encuentra errores que no fueron detectados. Frustrada, revisa el código una y otra vez, pero no entiende por qué el agente no los capturó. Un día, su compañero le sugiere probar un método diferente: en lugar de confiar en que el agente haga todo, Clara debe definir criterios claros desde el principio y exigir evidencia observable de que cada uno se cumple. Clara decide probarlo, pero no sabe por dónde empezar. ¿Cómo puede asegurarse de que el agente realmente haga lo que ella necesita?",
+        "lines": [
+          "Clara y su proyecto",
+          "El agente aprueba tareas",
+          "Errores pasan desapercibidos",
+          "Frustración con el proceso",
+          "El compañero sugiere un método",
+          "Criterios claros desde el inicio",
+          "Evidencia observable requerida",
+          "Clara no sabe cómo empezar",
+          "Confiar en el agente no funciona",
+          "Revisar código una y otra vez",
+          "¿Cómo garantizar calidad?",
+          "Definir expectativas desde el plan"
+        ],
+        "image_prompt": "A young female developer, Clara, sitting at her desk in a modern home office, looking frustrated at her laptop screen. Her screen shows a code editor with errors highlighted. A small robot assistant icon is visible on the screen, giving a thumbs-up, but Clara looks skeptical. The room has soft lighting and a few plants."
+      },
+      "concept": {
+        "narration": "El método Deep Work Plan, o DWP, es un enfoque estructurado para trabajar con agentes de IA que pone el control en manos del dueño del plan, no del agente. Su objetivo es evitar malentendidos y garantizar que cada tarea cumpla con criterios específicos antes de considerarse terminada. El proceso comienza con una entrevista de aclaración, llamada \"grilling\", donde se cierran brechas y se definen decisiones clave. Luego, se elabora un plan detallado con criterios de aceptación y tareas concretas. Durante el desarrollo, se sigue una regla de \"test-first\": primero se escribe una prueba que falle, luego se implementa el código para que pase. Cada prueba está vinculada a un criterio, y el sistema solo acepta evidencia observable, como videos o resultados de pruebas automatizadas, para cerrar un criterio. Esto asegura que el trabajo cumpla con lo acordado, sin depender de la interpretación del agente.",
+        "quote": "Deep Work Plan (DWP) owns the plan and the record",
+        "map": {
+          "kind": "graph",
+          "nodes": [
+            {
+              "id": "Dueño del plan",
+              "label": "Dueño del plan",
+              "stage": 1
+            },
+            {
+              "id": "Entrevista de aclaración",
+              "label": "Entrevista de aclaración",
+              "stage": 2
+            },
+            {
+              "id": "Plan con criterios",
+              "label": "Plan con criterios",
+              "stage": 3
+            },
+            {
+              "id": "Desarrollo test-first",
+              "label": "Desarrollo test-first",
+              "stage": 4
+            },
+            {
+              "id": "Evidencia observable",
+              "label": "Evidencia observable",
+              "stage": 5
+            },
+            {
+              "id": "Cierre de criterios",
+              "label": "Cierre de criterios",
+              "stage": 6
+            }
+          ],
+          "edges": [
+            {
+              "source": "Dueño del plan",
+              "target": "Entrevista de aclaración"
+            },
+            {
+              "source": "Entrevista de aclaración",
+              "target": "Plan con criterios"
+            },
+            {
+              "source": "Plan con criterios",
+              "target": "Desarrollo test-first"
+            },
+            {
+              "source": "Desarrollo test-first",
+              "target": "Evidencia observable"
+            },
+            {
+              "source": "Evidencia observable",
+              "target": "Cierre de criterios"
+            }
+          ],
+          "columns": [],
+          "rows": []
+        }
+      },
+      "connection": {
+        "narration": "Volvamos a Clara. En su situación, el problema no era la falta de esfuerzo, sino la ausencia de un proceso claro que le permitiera validar el trabajo del agente. Si hubiera aplicado el método DWP, habría comenzado con una entrevista de aclaración para definir exactamente qué necesitaba el proyecto. En lugar de asumir que el agente entendía sus expectativas, habría establecido criterios de aceptación concretos, como pruebas automatizadas que debían pasar. Durante el desarrollo, habría exigido evidencia observable, como videos de las pruebas, para confirmar que cada criterio se cumplía. Así, cuando el agente le dijera que una tarea estaba lista, Clara podría revisar los videos y los resultados de las pruebas para asegurarse de que todo funcionaba como debía. El momento clave aquí es cuando Clara revisa el código sin rumbo, sin saber qué validar. Con DWP, ese momento se transforma en una revisión estructurada, basada en evidencia tangible.",
+        "lines": [
+          "Clara sin proceso claro",
+          "Problema: falta de validación",
+          "Entrevista de aclaración primero",
+          "Criterios de aceptación definidos",
+          "Pruebas automatizadas vinculadas",
+          "Evidencia observable requerida",
+          "Videos de pruebas como prueba",
+          "Revisión estructurada",
+          "Agente no define la calidad",
+          "Dueño del plan controla",
+          "De la frustración a la claridad",
+          "Validación basada en evidencia"
+        ],
+        "anecdote_callback": "Clara revisa el código sin rumbo"
+      },
+      "expansion": {
+        "narration": "El método DWP no solo define un proceso, sino que también establece roles y herramientas clave para garantizar su éxito. Por ejemplo, el dueño del plan es quien tiene la última palabra sobre si un criterio se cierra, nunca el agente. Esto evita que el agente apruebe su propio trabajo sin supervisión. Además, se utilizan herramientas como Playwright para ejecutar pruebas de extremo a extremo y generar videos que demuestren que el sistema funciona como se espera. Otro componente crucial es el Receipt-Driven Development, o RDD, que revisa cada commit para asegurar que cumple con los estándares de calidad. Al final del proceso, el AI Diff Reviewer analiza todo el conjunto de cambios para detectar posibles problemas de seguridad o inconsistencias. Cada herramienta tiene un propósito específico: Playwright genera evidencia observable, RDD valida cambios individuales, y el AI Diff Reviewer asegura la coherencia global. Esto crea un sistema de capas donde cada parte del proceso se complementa, reduciendo el riesgo de errores y malentendidos.",
+        "map": {
+          "kind": "table",
+          "nodes": [],
+          "edges": [],
+          "columns": [
+            "Herramienta",
+            "Propósito",
+            "Tipo de evidencia"
+          ],
+          "rows": [
+            {
+              "cells": [
+                "Playwright",
+                "Ejecutar pruebas de extremo a extremo",
+                "Videos y trazas"
+              ],
+              "stage": 1
+            },
+            {
+              "cells": [
+                "RDD",
+                "Revisar commits individuales",
+                "Resultado de revisión"
+              ],
+              "stage": 2
+            },
+            {
+              "cells": [
+                "AI Diff Reviewer",
+                "Analizar conjunto de cambios",
+                "Hallazgos de seguridad"
+              ],
+              "stage": 3
+            },
+            {
+              "cells": [
+                "DWP Gate Runner",
+                "Generar evidencia observable",
+                "Resultados de pruebas"
+              ],
+              "stage": 4
+            },
+            {
+              "cells": [
+                "Dueño del plan",
+                "Validar evidencia",
+                "Aprobación final"
+              ],
+              "stage": 5
+            }
+          ]
+        },
+        "next_link": ""
+      }
+    }
+  ],
+  "closing": "Reflexiona: ¿Cómo podrías adaptar este método a tu flujo de trabajo actual?"
+}

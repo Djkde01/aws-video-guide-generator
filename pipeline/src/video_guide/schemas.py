@@ -75,6 +75,9 @@ VISUAL_SCHEMA = {
     "additionalProperties": False,
 }
 
+# Short on-screen lines shown over an illustration as its beat is read.
+LINES_SCHEMA = {"type": "array", "items": {"type": "string"}}
+
 SCRIPT_SCHEMA = {
     "type": "object",
     "properties": {
@@ -89,9 +92,10 @@ SCRIPT_SCHEMA = {
                         "type": "object",
                         "properties": {
                             "narration": {"type": "string"},
+                            "lines": LINES_SCHEMA,
                             "image_prompt": {"type": "string"},
                         },
-                        "required": ["narration", "image_prompt"],
+                        "required": ["narration", "lines", "image_prompt"],
                         "additionalProperties": False,
                     },
                     "concept": {
@@ -110,9 +114,10 @@ SCRIPT_SCHEMA = {
                         "type": "object",
                         "properties": {
                             "narration": {"type": "string"},
+                            "lines": LINES_SCHEMA,
                             "anecdote_callback": {"type": "string"},
                         },
-                        "required": ["narration", "anecdote_callback"],
+                        "required": ["narration", "lines", "anecdote_callback"],
                         "additionalProperties": False,
                     },
                     "expansion": {

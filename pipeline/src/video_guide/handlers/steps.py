@@ -21,11 +21,19 @@ from video_guide.cost import CostLedger
 from video_guide.extract import extract_text
 from video_guide.images import illustrate_script
 from video_guide.limits import Limits
-from video_guide.maps import MAP_BEATS, render_closing, render_stages, stages_of
+from video_guide.maps import (
+    MAP_BEATS,
+    render_closing,
+    render_highlights,
+    render_line_recaps,
+    render_lines,
+    render_stages,
+    stages_of,
+)
 from video_guide.narration import media_seconds, narrate_segment
 from video_guide.quotes import verify_quotes
 from video_guide.render import build_timeline, plan_segments, render_video
-from video_guide.script import transcript, write_script
+from video_guide.script import LINE_BEATS, transcript, write_script
 from video_guide.series import PlannedVideo, plan_series
 
 # A slow call fails here, well before Lambda's timeout, because a killed function records no spend.
@@ -175,19 +183,32 @@ def maps(event: dict, _context: object) -> dict:
     video_id = event["video"]["video_id"]
     visuals = dict(event["visuals"])
     written = _read_json(s3, event["script_key"])
+
+    def upload(visual: str, image: Path) -> None:
+        key = f"videos/{video_id}/maps/{visual}.png"
+        s3.upload_file(str(image), _bucket(), key)
+        visuals[visual] = key
+
     for number, cycle in enumerate(written["cycles"], start=1):
         for beat in MAP_BEATS:
             concept_map = cycle[beat]["map"]
-            stages = stages_of(concept_map)
             with tempfile.TemporaryDirectory() as directory:
                 # The quote is read on screen in its own language, never aloud.
                 caption = cycle[beat].get("quote", "")
-                images = render_stages(concept_map, Path(directory), caption)
-                for stage, image in zip(stages, images, strict=True):
-                    visual = f"map-{number}-{beat}-{stage}"
-                    key = f"videos/{video_id}/maps/{visual}.png"
-                    s3.upload_file(str(image), _bucket(), key)
-                    visuals[visual] = key
+                stages = render_stages(concept_map, Path(directory), caption)
+                for stage, image in zip(stages_of(concept_map), stages, strict=True):
+                    upload(f"map-{number}-{beat}-{stage}", image)
+                for index, image in enumerate(
+                    render_highlights(concept_map, Path(directory), caption)
+                ):
+                    upload(f"map-{number}-{beat}-h{index}", image)
+        for beat in LINE_BEATS:
+            with tempfile.TemporaryDirectory() as directory:
+                lines = cycle[beat]["lines"]
+                for shown, image in enumerate(render_lines(lines, Path(directory))):
+                    upload(f"lines-{number}-{beat}-{shown}", image)
+                for index, image in enumerate(render_line_recaps(lines, Path(directory))):
+                    upload(f"lines-{number}-{beat}-r{index}", image)
     with tempfile.TemporaryDirectory() as directory:
         image = render_closing(written["closing"], Path(directory) / "closing.png")
         key = f"videos/{video_id}/maps/closing.png"
@@ -231,7 +252,8 @@ def render(event: dict, _context: object) -> dict:
     with tempfile.TemporaryDirectory() as directory:
         work = Path(directory)
         images = {}
-        for visual in {shot.visual for shot in timeline.shots}:
+        shown = {shot.visual for shot in timeline.shots}
+        for visual in shown | {shot.overlay for shot in timeline.shots if shot.overlay}:
             images[visual] = work / f"{visual}.png"
             s3.download_file(_bucket(), event["visuals"][visual], str(images[visual]))
         audio = {}

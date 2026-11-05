@@ -10,12 +10,18 @@ import pytest
 from video_guide.maps import (
     CELL_BACKGROUND,
     HEIGHT,
+    HIGHLIGHT,
     TABLE_CHARACTERS_PER_LINE,
+    TEXT_COLOR,
     WIDTH,
     MapError,
     closing_source,
     dot_source,
+    lines_source,
     render_closing,
+    render_highlights,
+    render_line_recaps,
+    render_lines,
     render_stages,
     stages_of,
     visual_problem,
@@ -680,3 +686,136 @@ def test_closing_card_text_is_large_enough_to_read():
     ]
 
     assert min(sizes) >= 48
+
+
+LINES = ["Ana abre el documento", "Lo lee dos veces", "Anota sus dudas", "Pregunta al equipo"]
+
+
+def rgba(path) -> bytes:
+    return subprocess.run(
+        [
+            "ffmpeg",
+            "-nostdin",
+            "-v",
+            "error",
+            "-i",
+            str(path),
+            "-f",
+            "rawvideo",
+            "-pix_fmt",
+            "rgba",
+            "-",
+        ],
+        check=True,
+        capture_output=True,
+    ).stdout
+
+
+def ink(path) -> int:
+    """How many pixels hold dark, opaque text."""
+    pixels = rgba(path)
+    return sum(
+        1
+        for index in range(0, len(pixels), 4)
+        if pixels[index + 3] > 200 and sum(pixels[index : index + 3]) < 300
+    )
+
+
+def test_lines_appear_one_at_a_time_on_a_panel_of_fixed_size(tmp_path):
+    images = render_lines(LINES[:3], tmp_path)
+
+    assert len(images) == 3
+    assert len({png_size(image) for image in images}) == 1
+    assert ink(images[0]) < ink(images[1]) < ink(images[2])
+
+
+def test_lines_start_a_new_page_after_three(tmp_path):
+    images = render_lines(LINES, tmp_path)
+
+    assert ink(images[3]) < ink(images[2])
+    assert drawn_line_texts(LINES, 3) == ["Pregunta al equipo"]
+
+
+def test_lines_panel_leaves_the_frame_around_it_transparent(tmp_path):
+    image = render_lines(LINES[:1], tmp_path)[0]
+
+    assert rgba(image)[3] == 0
+
+
+def drawn_line_texts(lines, shown) -> list[str]:
+    """The text of the lines drawn in a visible color. SVG drops the alpha of hidden ones."""
+    root = ElementTree.fromstring(graphviz(lines_source(lines, shown), "svg"))
+    return [
+        text.text
+        for text in root.iter(f"{SVG}text")
+        if text.attrib.get("fill", "").lower() in (TEXT_COLOR, HIGHLIGHT)
+    ]
+
+
+def test_lines_are_large_enough_to_read_over_a_1080p_frame():
+    root = ElementTree.fromstring(graphviz(lines_source(LINES, 0), "svg"))
+    sizes = [float(text.attrib["font-size"]) for text in root.iter(f"{SVG}text")]
+
+    assert sizes
+    assert min(sizes) >= 28
+
+
+def test_lines_panel_fits_beside_the_illustration(tmp_path):
+    long_lines = ["una palabra bastante larga " * 2] * 3
+
+    width, height = png_size(render_lines(long_lines, tmp_path)[-1])
+
+    assert width <= WIDTH * 0.6
+    assert height <= HEIGHT * 0.6
+
+
+@pytest.mark.parametrize(
+    "line", ['<b>x</b> & "y"', "</td></tr></table>", "a \\N b", "termina en \\"]
+)
+def test_lines_with_markup_are_drawn_as_text(line, tmp_path):
+    assert render_lines([line], tmp_path)
+    assert " ".join(drawn_line_texts([line], 0)).split() == line.split()
+
+
+@pytest.mark.parametrize("line", ["", "   ", "nul\x00"])
+def test_lines_that_cannot_be_drawn_raise(line, tmp_path):
+    with pytest.raises(MapError, match="label"):
+        render_lines([line], tmp_path)
+
+
+@pytest.mark.parametrize("visual", [TABLE, STEPS, PRODUCT_MAP])
+def test_highlight_marks_one_part_at_a_time_on_the_full_visual(visual, tmp_path):
+    (tmp_path / "stages").mkdir()
+    (tmp_path / "highlights").mkdir()
+    full = render_stages(visual, tmp_path / "stages")[-1]
+    images = render_highlights(visual, tmp_path / "highlights")
+
+    parts = visual["rows"] if visual["kind"] == "table" else visual["nodes"]
+    assert len(images) == len(parts)
+    assert {png_size(image) for image in images} == {png_size(full)}
+    assert len({rgba(image) for image in [full, *images]}) == len(images) + 1
+
+
+def test_highlight_keeps_every_node_in_place():
+    stage = max(stages_of(STEPS))
+    plain = {
+        node["name"]: node["pos"]
+        for node in json.loads(graphviz(dot_source(STEPS, stage), "json0"))["objects"]
+    }
+    marked = json.loads(graphviz(dot_source(STEPS, stage, highlight=1), "json0"))["objects"]
+
+    assert {node["name"]: node["pos"] for node in marked} == plain
+
+
+def test_lines_recap_marks_one_line_on_its_full_page(tmp_path):
+    (tmp_path / "plain").mkdir()
+    (tmp_path / "recap").mkdir()
+    plain = render_lines(LINES, tmp_path / "plain")
+    recaps = render_line_recaps(LINES, tmp_path / "recap")
+
+    assert len(recaps) == len(LINES)
+    assert png_size(recaps[0]) == png_size(plain[2])
+    assert rgba(recaps[0]) != rgba(plain[2])
+    assert drawn_line_texts(LINES, 0) == ["Ana abre el documento"]
+    root = ElementTree.fromstring(graphviz(lines_source(LINES, 0, highlight=1), "svg"))
+    assert [text.text for text in root.iter(f"{SVG}text")] == LINES[:3]

@@ -4,6 +4,9 @@
     {
       "anecdote": {
         "narration": "Marta llega el lunes y encuentra un cambio sin dueño.",
+        "lines": [
+          "Marta llega el lunes y encuentra"
+        ],
         "image_prompt": "A developer looking at a board full of unassigned sticky notes"
       },
       "concept": {
@@ -35,6 +38,9 @@
       },
       "connection": {
         "narration": "Con un dueño claro, Marta habría sabido a quién preguntarle.",
+        "lines": [
+          "Con un dueño claro, Marta habría"
+        ],
         "anecdote_callback": "Marta finding the unowned change"
       },
       "expansion": {
@@ -58,6 +64,9 @@
     {
       "anecdote": {
         "narration": "Marta recibe un reporte que dice que todo funciona.",
+        "lines": [
+          "Marta recibe un reporte que dice"
+        ],
         "image_prompt": "A developer reading a report that shows only green checks"
       },
       "concept": {
@@ -79,6 +88,9 @@
       },
       "connection": {
         "narration": "Marta corre el gate y descubre que una prueba falla.",
+        "lines": [
+          "Marta corre el gate y descubre"
+        ],
         "anecdote_callback": "Marta finding the unowned change"
       },
       "expansion": {

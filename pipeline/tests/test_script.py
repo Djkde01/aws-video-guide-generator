@@ -15,6 +15,7 @@ from video_guide.maps import (
     MIN_TABLE_COLUMNS,
 )
 from video_guide.model_call import ModelResponseInvalid
+from video_guide.narration import MAX_ZONE_WORDS, zones
 from video_guide.schemas import SCRIPT_SCHEMA
 from video_guide.script import (
     ScriptRejected,
@@ -44,6 +45,28 @@ def narrated_words(response):
     )
 
 
+LINE_BEATS = ("anecdote", "connection")
+
+
+def paced(response):
+    """Enough on-screen lines and visual parts for each beat's narration, as the model is asked."""
+    for cycle in response["cycles"]:
+        for beat in LINE_BEATS:
+            cycle[beat]["lines"] = ["Una línea corta"] * len(zones(cycle[beat]["narration"]))
+        for beat in ("concept", "expansion"):
+            text = f"{cycle[beat]['narration']} {cycle[beat].get('next_link', '')}"
+            needed = len(zones(text))
+            visual = cycle[beat]["map"]
+            if visual["kind"] == "graph" and 2 * len(visual["nodes"]) < needed:
+                count = (needed + 1) // 2
+                visual["nodes"] = [
+                    {"id": f"n{index}", "label": f"Idea {index}", "stage": index}
+                    for index in range(1, count + 1)
+                ]
+                visual["edges"] = []
+    return response
+
+
 def sized(response, words):
     """The same script with its narration repeated to about this many words."""
     sized_response = copy.deepcopy(response)
@@ -51,7 +74,7 @@ def sized(response, words):
     for cycle in sized_response["cycles"]:
         for beat in cycle:
             cycle[beat]["narration"] = " ".join([cycle[beat]["narration"]] * repeat)
-    return sized_response
+    return paced(sized_response)
 
 
 @pytest.fixture
@@ -284,7 +307,7 @@ def with_spoken_words(response, words):
     padded["cycles"][-1]["expansion"]["next_link"] = ""
     missing = words - sum(len(segment.split()) for segment in narrated_segments(padded))
     padded["cycles"][0]["anecdote"]["narration"] += " palabra" * missing
-    return padded
+    return paced(padded)
 
 
 @pytest.mark.parametrize("words", [595, 1105])
@@ -491,8 +514,8 @@ def test_the_schema_closes_every_object_and_avoids_unsupported_keywords():
 def test_the_connection_narration_is_never_the_last_field_of_its_beat():
     connection = SCRIPT_SCHEMA["properties"]["cycles"]["items"]["properties"]["connection"]
 
-    assert list(connection["properties"]) == ["narration", "anecdote_callback"]
-    assert connection["required"] == ["narration", "anecdote_callback"]
+    assert list(connection["properties"]) == ["narration", "lines", "anecdote_callback"]
+    assert connection["required"] == ["narration", "lines", "anecdote_callback"]
 
 
 def test_the_model_runs_at_the_configured_temperature(fake_bedrock, script):
@@ -519,6 +542,7 @@ TABLE_VISUAL = {
     "rows": [
         {"cells": ["Plan", "Contrato"], "stage": 1},
         {"cells": ["Tarea", "Prueba"], "stage": 2},
+        {"cells": ["Cierre", "Firma"], "stage": 3},
     ],
 }
 STEPS_VISUAL = {
@@ -526,6 +550,7 @@ STEPS_VISUAL = {
     "nodes": [
         {"id": "a", "label": "Planear", "stage": 1},
         {"id": "b", "label": "Probar", "stage": 2},
+        {"id": "c", "label": "Cerrar", "stage": 3},
     ],
     "edges": [],
     "columns": [],
@@ -615,3 +640,89 @@ def test_the_closing_is_read_last_and_ends_the_transcript(fake_bedrock, script):
 
     assert narrated_segments(written)[-1] == script["closing"]
     assert transcript(written).endswith(script["closing"])
+
+
+def test_pacing_the_prompt_asks_for_lines_and_enough_reveals(fake_bedrock, script):
+    system = prompt_sent(fake_bedrock, script, position=2, total=3)["system"][0]["text"]
+
+    # A 5-minute video of 2 cycles: up to 127 words a beat, about 18 words a sentence.
+    assert "lines holds short Spanish on-screen lines" in system
+    assert "Write at least 8 lines in each of those beats" in system
+    assert f"Keep every sentence under {MAX_ZONE_WORDS} words" in system
+    assert "its own stage" in system
+    assert "at least 3 nodes or rows\n  in each visual" in system
+
+
+@pytest.mark.parametrize("beat", LINE_BEATS)
+def test_pacing_lines_belong_to_the_illustrated_beats_in_the_schema(beat):
+    properties = SCRIPT_SCHEMA["properties"]["cycles"]["items"]["properties"][beat]
+
+    assert properties["properties"]["lines"] == {"type": "array", "items": {"type": "string"}}
+    assert "lines" in properties["required"]
+
+
+@pytest.mark.parametrize("beat", LINE_BEATS)
+def test_pacing_a_beat_with_too_few_lines_is_rejected(fake_bedrock, script, beat):
+    script["cycles"][0][beat]["lines"] = script["cycles"][0][beat]["lines"][:1]
+
+    with pytest.raises(ScriptRejected, match=f"Cycle 1 {beat} needs .* on-screen lines"):
+        write(fake_bedrock, script)
+
+
+@pytest.mark.parametrize("line", ["", "   ", "una " * 13])
+def test_pacing_a_blank_or_long_line_is_rejected(fake_bedrock, script, line):
+    script["cycles"][1]["connection"]["lines"][0] = line
+
+    with pytest.raises(ScriptRejected, match="Cycle 2 connection line"):
+        write(fake_bedrock, script)
+
+
+def test_pacing_a_visual_with_too_few_reveals_is_rejected(fake_bedrock, script):
+    script["cycles"][0]["concept"]["map"]["nodes"] = [{"id": "a", "label": "Sola", "stage": 1}]
+    script["cycles"][0]["concept"]["map"]["edges"] = []
+
+    with pytest.raises(ScriptRejected, match="Cycle 1 concept visual needs"):
+        write(fake_bedrock, script)
+
+
+def test_pacing_the_link_counts_toward_the_expansion_visual(fake_bedrock, script):
+    expansion = script["cycles"][0]["expansion"]
+    expansion["narration"] = "Una frase corta."
+    expansion["map"] = copy.deepcopy(STEPS_VISUAL)
+    expansion["next_link"] = " ".join(["sigamos"] * (12 * MAX_ZONE_WORDS)) + "."
+
+    with pytest.raises(ScriptRejected, match="Cycle 1 expansion visual needs"):
+        write(fake_bedrock, script)
+
+
+def test_pacing_an_opener_longer_than_one_zone_is_rejected(fake_bedrock, script):
+    script["opener"] = " ".join(["video"] * (MAX_ZONE_WORDS + 1)) + "."
+
+    with pytest.raises(ScriptRejected, match="opener"):
+        write(fake_bedrock, script)
+
+
+def test_pacing_a_closing_longer_than_one_zone_is_rejected(fake_bedrock, script):
+    script["closing"] = "¿Y si " + "probamos " * (MAX_ZONE_WORDS - 1) + "?"
+
+    with pytest.raises(ScriptRejected, match="closing"):
+        write(fake_bedrock, script)
+
+
+def test_pacing_a_single_part_visual_that_would_repeat_its_mark_is_rejected(fake_bedrock, script):
+    script["cycles"][0]["concept"]["map"] = {
+        **TABLE_VISUAL,
+        "rows": [{"cells": ["Plan", "Contrato"], "stage": index} for index in range(1, 2)],
+    }
+    script["cycles"][0]["concept"]["narration"] = " ".join(
+        ["Una frase de unas quince palabras que no comparte zona con ninguna otra frase."] * 3
+    )
+
+    with pytest.raises(ScriptRejected, match="Cycle 1 concept visual needs"):
+        write(fake_bedrock, script)
+
+
+def test_pacing_a_script_with_enough_lines_and_reveals_passes(fake_bedrock, script):
+    written = write(fake_bedrock, script)
+
+    assert written["cycles"][0]["anecdote"]["lines"]

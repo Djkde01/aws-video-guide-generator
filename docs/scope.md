@@ -19,8 +19,9 @@ The thesis to prove: **a 5-minute explainer video costs under 1 USD on AWS.** Th
 | Input | PDF with a text layer, TXT or MD, up to about 50 pages. No OCR. |
 | Output | 1 to 5 MP4 videos of 3 to 10 minutes. The system decides how many and how long. |
 | Language | Spanish with one narrator. English documents are narrated in Spanish. |
-| Visual format | Narrated slideshow: each image holds 30 to 120 seconds with a slow zoom. No generative video. |
-| Beat visuals | A concept map, numbered steps or a table, chosen by the model per beat: a table for comparisons, steps for sequences, a map otherwise. Generated from JSON, rendered with Graphviz and revealed zone by zone in sync with the narration. |
+| Visual format | Narrated slideshow with a slow zoom on each illustration. No generative video. |
+| Pacing | Something new appears at least every 10 seconds: the next stage or highlight of a beat visual, or the next short on-screen line over an illustration. No extra images. |
+| Beat visuals | A concept map, numbered steps or a table, chosen by the model per beat: a table for comparisons, steps for sequences, a map otherwise. Generated from JSON, rendered with Graphviz and revealed zone by zone in sync with the narration. Once every stage is shown, its nodes or rows are marked in turn. |
 | Visual style | One fixed style, with no selector. |
 | Deployment | Open source reference architecture, deployed per account. Single-tenant. MIT license. |
 

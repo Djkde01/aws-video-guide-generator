@@ -7,7 +7,6 @@ import pytest
 
 from video_guide.render import (
     MAX_HOLD_SECONDS,
-    MIN_HOLD_SECONDS,
     AudioSlot,
     RenderError,
     Segment,
@@ -94,9 +93,19 @@ def rendered(media, tmp_path_factory):
 
 def spoken_script():
     cycle = {
-        "anecdote": {"narration": "Una historia corta.", "image_prompt": "A desk"},
+        "anecdote": {
+            "narration": "Una historia corta.",
+            "lines": ["Ana y su escritorio"],
+            "image_prompt": "A desk",
+        },
         "concept": {
-            "narration": "Primero leemos. Luego probamos. Después medimos. Al final decidimos.",
+            # Sentences too long to share a zone, so each one reveals a stage.
+            "narration": (
+                "Primero leemos el documento completo con calma para entender bien qué pide "
+                "el cliente. Luego probamos cada idea con un ejemplo pequeño antes de escribir "
+                "una sola línea. Al final medimos el resultado y decidimos juntos si el cambio "
+                "vale la pena."
+            ),
             "quote": "tests come first",
             "map": {
                 "kind": "graph",
@@ -110,9 +119,16 @@ def spoken_script():
                 "rows": [],
             },
         },
-        "connection": {"narration": "Volvamos a la historia.", "anecdote_callback": "the desk"},
+        "connection": {
+            "narration": "Volvamos a la historia.",
+            "lines": ["De vuelta con Ana"],
+            "anecdote_callback": "the desk",
+        },
         "expansion": {
-            "narration": "Esto se extiende. Y se repite.",
+            "narration": (
+                "Esto se extiende a todo el equipo cuando cada persona repite el mismo ciclo. "
+                "Y se repite en cada entrega, hasta que el hábito queda firme en el grupo."
+            ),
             "map": {
                 "kind": "graph",
                 "nodes": [
@@ -202,7 +218,8 @@ def test_sync_the_arguments_never_hold_model_text(monkeypatch, tmp_path):
     script["cycles"][0]["expansion"]["next_link"] = hostile
     segments = plan_segments(script)
     timeline = build_timeline(segments, timed(segments))
-    visuals = {shot.visual: tmp_path / f"v{i}.png" for i, shot in enumerate(timeline.shots)}
+    shown = {shot.visual for shot in timeline.shots} | {shot.overlay for shot in timeline.shots}
+    visuals = {visual: tmp_path / f"v{i}.png" for i, visual in enumerate(shown)}
     audio = {slot.key: tmp_path / f"a{i}.mp3" for i, slot in enumerate(timeline.audio)}
     calls = []
     monkeypatch.setattr(subprocess, "run", lambda args, **_: calls.append(args))
@@ -214,23 +231,23 @@ def test_sync_the_arguments_never_hold_model_text(monkeypatch, tmp_path):
 
 
 @pytest.mark.parametrize("seconds", [1.0, 29.9, 30.0, 45.0, 120.0, 120.1, 300.0, 700.0])
-def test_hold_stays_between_the_limits_for_any_narration_length(seconds):
+def test_hold_never_passes_the_maximum_for_any_narration_length(seconds):
     segments = plan_segments(spoken_script())
 
     timeline = build_timeline(segments, timed(segments, seconds))
 
     held = [shot.seconds for shot in timeline.shots if shot.zoom]
     assert held
-    assert all(MIN_HOLD_SECONDS <= hold <= MAX_HOLD_SECONDS for hold in held)
+    assert max(held) <= MAX_HOLD_SECONDS
 
 
-def test_hold_a_short_image_waits_in_silence_after_its_narration():
+def test_hold_a_short_image_ends_with_its_narration():
     segments = [Segment("c1-anecdote", "Corta.", "illustration-1", True)]
 
     timeline = build_timeline(segments, {"c1-anecdote": 12.0})
 
-    assert timeline.shots == [Shot("illustration-1", 0, 30.0, "in")]
-    assert timeline.audio == [AudioSlot("c1-anecdote", 30.0)]
+    assert timeline.shots == [Shot("illustration-1", 0, 12.0, "in")]
+    assert timeline.audio == [AudioSlot("c1-anecdote", 12.0)]
 
 
 def test_hold_a_long_image_splits_with_the_zoom_reversed():
@@ -245,12 +262,13 @@ def test_hold_a_long_image_splits_with_the_zoom_reversed():
     assert timeline.audio == [AudioSlot("c1-anecdote", 150.0)]
 
 
-def test_hold_the_opener_shares_the_hold_of_the_first_anecdote():
+def test_hold_the_opener_starts_the_zoom_of_the_first_anecdote():
     segments = plan_segments(spoken_script())
 
-    timeline = build_timeline(segments, timed(segments, 20.0))
+    shots = build_timeline(segments, timed(segments, 20.0)).shots
 
-    assert timeline.shots[0] == Shot("illustration-1", 0, 40.0, "in")
+    assert shots[0] == Shot("illustration-1", 0, 20.0, "in", None, (0.0, 0.5))
+    assert shots[1] == Shot("illustration-1", 20.0, 20.0, "in", "lines-1-anecdote-0", (0.5, 1.0))
 
 
 def test_a_table_reveals_its_row_stages_as_the_narration_goes():
@@ -266,16 +284,8 @@ def test_a_table_reveals_its_row_stages_as_the_narration_goes():
     assert beat_visuals(plan_segments(script), "concept") == [
         "map-1-concept-1",
         "map-1-concept-2",
+        "map-1-concept-h0",
     ]
-
-
-def test_hold_does_not_apply_to_map_stages():
-    segments = plan_segments(spoken_script())
-
-    timeline = build_timeline(segments, timed(segments, 2.0))
-
-    stages = [shot.seconds for shot in timeline.shots if shot.visual.startswith("map")]
-    assert min(stages) < MIN_HOLD_SECONDS
 
 
 def test_zoom_changes_the_image_between_the_first_and_last_frames(rendered):
@@ -380,17 +390,13 @@ def test_reveal_more_stages_than_sentences_still_ends_on_the_full_map():
     assert visuals == ["map-1-concept-3"]
 
 
-def test_reveal_more_sentences_than_stages_keeps_every_sentence():
+def test_reveal_short_sentences_share_a_zone_that_shows_the_full_map():
     script = spoken_script()
     script["cycles"][0]["concept"]["narration"] = "Uno. Dos. Tres. Cuatro. Cinco. Seis. Siete."
 
     zones = [s for s in plan_segments(script) if "-concept-zone" in s.key]
 
-    assert [zone.visual for zone in zones] == [
-        "map-1-concept-1",
-        "map-1-concept-2",
-        "map-1-concept-3",
-    ]
+    assert [zone.visual for zone in zones] == ["map-1-concept-3"]
     assert " ".join(zone.text for zone in zones) == "Uno. Dos. Tres. Cuatro. Cinco. Seis. Siete."
 
 
@@ -442,7 +448,7 @@ def test_beats_skip_an_empty_opener_and_an_empty_link():
     texts = [segment.text for segment in plan_segments(script)]
 
     assert all(text.strip() for text in texts)
-    assert "Sigamos." not in texts
+    assert not any("Sigamos." in text for text in texts)
 
 
 def test_sync_paths_are_only_used_as_given(media, tmp_path):
@@ -469,3 +475,162 @@ def test_the_closing_card_holds_still_without_zoom():
 
     assert shots[-1].visual == "closing"
     assert shots[-1].zoom is None
+
+
+# The slowest rate demo-run-4 measured, over its 10 segments: 0.373 seconds per word.
+SECONDS_PER_WORD = 0.375
+
+
+def real_timing(segments):
+    return {segment.key: len(segment.text.split()) * SECONDS_PER_WORD for segment in segments}
+
+
+def test_pacing_no_visual_holds_longer_than_10_seconds_in_a_real_script(recorded):
+    script = json.loads(recorded("script_paced"))
+    segments = plan_segments(script)
+
+    shots = build_timeline(segments, real_timing(segments)).shots
+
+    assert max(shot.seconds for shot in shots) <= 10
+    assert sum(shot.seconds for shot in shots) > 200
+
+
+def test_pacing_a_long_beat_reads_in_zones_of_one_reveal_each():
+    script = spoken_script()
+    script["cycles"][0]["anecdote"]["narration"] = " ".join(["Una frase de cinco palabras."] * 12)
+    script["cycles"][0]["anecdote"]["lines"] = [f"Línea {index}" for index in range(1, 4)]
+
+    zones = [s for s in plan_segments(script) if s.key.startswith("c1-anecdote-")]
+
+    assert [zone.overlay for zone in zones] == [f"lines-1-anecdote-{index}" for index in range(3)]
+    assert all(len(zone.text.split()) <= 24 for zone in zones)
+
+
+def test_lines_appear_in_order_and_end_on_the_last_line():
+    script = spoken_script()
+    script["cycles"][0]["connection"]["narration"] = "Uno. Dos. " + "Tres cuatro. " * 20
+    script["cycles"][0]["connection"]["lines"] = ["a", "b", "c", "d", "e", "f"]
+
+    overlays = [s.overlay for s in plan_segments(script) if s.key.startswith("c1-connection")]
+
+    assert overlays == sorted(overlays, key=lambda overlay: int(overlay.rsplit("-", 1)[1]))
+    assert overlays[-1] == "lines-1-connection-5"
+    assert len(set(overlays)) == len(overlays)
+
+
+def test_pacing_a_map_beat_highlights_its_parts_once_its_stages_run_out():
+    script = spoken_script()
+    script["cycles"][0]["concept"]["narration"] = " ".join(
+        ["Una frase de veinte palabras " * 4 + "."] * 5
+    )
+
+    visuals = beat_visuals(plan_segments(script), "concept")
+
+    assert visuals == [
+        "map-1-concept-1",
+        "map-1-concept-2",
+        "map-1-concept-3",
+        "map-1-concept-h0",
+        "map-1-concept-h1",
+    ]
+
+
+def test_pacing_the_link_is_read_in_the_zones_of_its_expansion():
+    segments = plan_segments(spoken_script())
+
+    expansion = [s for s in segments if s.key.startswith("c1-expansion")]
+
+    assert expansion[-1].text.endswith("Sigamos.")
+    assert all(segment.key.startswith("c1-expansion-zone") for segment in expansion)
+
+
+def test_pacing_the_zoom_runs_on_across_line_changes():
+    segments = [
+        Segment("a1", "Uno.", "illustration-1", True, "lines-1-anecdote-0"),
+        Segment("a2", "Dos.", "illustration-1", True, "lines-1-anecdote-1"),
+        Segment("a3", "Tres.", "illustration-1", True, "lines-1-anecdote-1"),
+    ]
+
+    shots = build_timeline(segments, {"a1": 4.0, "a2": 3.0, "a3": 3.0}).shots
+
+    assert shots == [
+        Shot("illustration-1", 0, 4.0, "in", "lines-1-anecdote-0", (0.0, 0.4)),
+        Shot("illustration-1", 4.0, 6.0, "in", "lines-1-anecdote-1", (0.4, 1.0)),
+    ]
+
+
+def test_pacing_a_long_hold_reverses_the_zoom_inside_a_line():
+    segments = [
+        Segment("a1", "Uno.", "illustration-1", True, "lines-1-anecdote-0"),
+        Segment("a2", "Dos.", "illustration-1", True, "lines-1-anecdote-1"),
+    ]
+
+    shots = build_timeline(segments, {"a1": 100.0, "a2": 100.0}).shots
+
+    assert shots == [
+        Shot("illustration-1", 0, 100.0, "in", "lines-1-anecdote-0", (0.0, 1.0)),
+        Shot("illustration-1", 100.0, 100.0, "out", "lines-1-anecdote-1", (0.0, 1.0)),
+    ]
+
+
+def test_lines_panel_is_drawn_over_the_zooming_illustration(media, tmp_path):
+    panel = tmp_path / "panel.png"
+    ffmpeg("-f", "lavfi", "-i", "color=c=black@1.0:s=400x200,format=rgba", "-frames:v", 1, panel)
+    plain, covered = tmp_path / "plain.mp4", tmp_path / "covered.mp4"
+    audio = {"first": media["audio"]["first"]}
+    visuals = {"picture": media["illustration"], "panel": panel}
+
+    render_video(
+        Timeline([Shot("picture", 0, 2, "in")], [AudioSlot("first", 2)]), visuals, audio, plain
+    )
+    render_video(
+        Timeline([Shot("picture", 0, 2, "in", "panel")], [AudioSlot("first", 2)]),
+        visuals,
+        audio,
+        covered,
+    )
+
+    assert difference(frame_at(plain, 1), frame_at(covered, 1)) > 1
+    assert probe(covered)["format"]["duration"] == probe(plain)["format"]["duration"]
+
+
+def test_pacing_a_zoom_split_in_two_shots_moves_smoothly_across_the_cut(media, tmp_path):
+    whole, split = tmp_path / "whole.mp4", tmp_path / "split.mp4"
+    audio = {"first": media["audio"]["first"]}
+    visuals = {"picture": media["illustration"]}
+
+    render_video(
+        Timeline([Shot("picture", 0, 2, "in")], [AudioSlot("first", 2)]), visuals, audio, whole
+    )
+    render_video(
+        Timeline(
+            [
+                Shot("picture", 0, 1, "in", None, (0.0, 0.5)),
+                Shot("picture", 1, 1, "in", None, (0.5, 1.0)),
+            ],
+            [AudioSlot("first", 2)],
+        ),
+        visuals,
+        audio,
+        split,
+    )
+
+    assert difference(frame_at(whole, 1.5), frame_at(split, 1.5)) < 1
+
+
+def test_lines_are_marked_in_turn_once_a_long_beat_runs_out_of_them():
+    script = spoken_script()
+    script["cycles"][0]["anecdote"]["narration"] = " ".join(
+        ["Una frase de unas quince palabras que no comparte zona con ninguna otra frase."] * 5
+    )
+    script["cycles"][0]["anecdote"]["lines"] = ["Uno", "Dos"]
+
+    overlays = [s.overlay for s in plan_segments(script) if s.key.startswith("c1-anecdote")]
+
+    assert overlays == [
+        "lines-1-anecdote-0",
+        "lines-1-anecdote-1",
+        "lines-1-anecdote-r0",
+        "lines-1-anecdote-r1",
+        "lines-1-anecdote-r0",
+    ]

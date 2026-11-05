@@ -26,14 +26,16 @@ flowchart TD
 | Write script | Topic | Structured script with narrative beats | Mistral Large 3, structured output |
 | Verify quotes | Script and text | Accepted script, or one retry | Code on Lambda |
 | Illustrations | Anecdote prompts | Images in S3 | Stable Image Core on Bedrock |
-| Beat visuals | Map, steps or table JSON from the script | One image per reveal stage | Graphviz on Lambda |
+| Beat visuals | Map, steps or table JSON from the script | One image per reveal stage and per marked node or row | Graphviz on Lambda |
+| On-screen lines | Lines of the anecdote and connection beats | One transparent panel per line, and per marked line | Graphviz on Lambda |
 | Narration | Script segments | Audio in S3, duration per segment | Amazon Polly generative |
 | Render | Keys of images and audio | MP4 | ffmpeg on a container-image Lambda |
 
 Audio duration sets the timing: narration is synthesized one segment at a time, and each segment's length decides how long its image or map stage stays on screen.
 
 - **Map stages.** A map's narration is split by sentences into one segment per stage, so each stage appears when its audio starts. The script does not tie a stage to specific words.
-- **Illustrations.** Each one holds 30 to 120 seconds. A shorter narration is followed by silence, and a longer one reverses the zoom halfway, because the beat has no other image.
+- **Zones.** Each beat is read in zones of at most 24 words, about 9 seconds, and each zone has its own audio and shows something new. Short sentences share a zone, and a long one breaks at its commas.
+- **Illustrations.** Each one zooms for as long as its beat is read, and turns the zoom back past 120 seconds. Its on-screen lines appear in pages of three over the bottom-left corner, cut in without stopping the zoom. A beat with more zones than lines marks its lines in turn.
 
 ## Orchestration
 

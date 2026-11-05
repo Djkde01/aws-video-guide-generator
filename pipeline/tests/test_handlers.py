@@ -271,11 +271,11 @@ def test_maps_adds_every_stage_of_every_map_under_the_visual_the_plan_names(aws)
         video_state(script_key="videos/doc1-1/script.json", visuals={"illustration-1": "k"}), None
     )
 
-    needed = {segment.visual for segment in steps.plan_segments(script)} - {
-        "illustration-1",
-        "illustration-2",
-    }
-    assert needed <= set(state["visuals"])
+    segments = steps.plan_segments(script)
+    needed = {segment.visual for segment in segments} - {"illustration-1", "illustration-2"}
+    overlays = {segment.overlay for segment in segments if segment.overlay}
+    assert overlays
+    assert needed | overlays <= set(state["visuals"])
     assert state["visuals"]["illustration-1"] == "k"
     first = state["visuals"]["map-1-concept-1"]
     assert aws["s3"].objects[first].startswith(b"\x89PNG")
@@ -290,7 +290,7 @@ def test_narrate_stores_audio_and_the_length_of_every_segment(aws):
     timing = json.loads(aws["s3"].objects[state["timing_key"]])
     assert set(timing) == {segment.key for segment in steps.plan_segments(script)}
     assert all(seconds == pytest.approx(1, abs=0.2) for seconds in timing.values())
-    assert "videos/doc1-1/audio/c1-anecdote.mp3" in aws["s3"].objects
+    assert "videos/doc1-1/audio/c1-anecdote-zone1.mp3" in aws["s3"].objects
     assert len(cost_keys(aws["s3"], "costs/doc1-1/")) == 1
 
 
@@ -302,8 +302,9 @@ def test_render_gives_the_composer_local_files_and_stores_the_video(aws, monkeyp
     s3.objects["videos/doc1-1/timing.json"] = json.dumps({s.key: 40.0 for s in segments}).encode()
     visuals = {}
     for segment in segments:
-        visuals[segment.visual] = f"videos/doc1-1/{segment.visual}.png"
-        s3.objects[visuals[segment.visual]] = b"image"
+        for visual in filter(None, (segment.visual, segment.overlay)):
+            visuals[visual] = f"videos/doc1-1/{visual}.png"
+            s3.objects[visuals[visual]] = b"image"
         s3.objects[f"videos/doc1-1/audio/{segment.key}.mp3"] = b"audio"
     seen = {}
 

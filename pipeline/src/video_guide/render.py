@@ -1,5 +1,7 @@
 """Plan what is read over which image, and compose it all into an MP4 with ffmpeg.
 
+Each beat is read in zones of a few seconds, and each zone shows something new: the next stage
+or highlight of a visual, or the next on-screen line over an illustration.
 Segment keys and visual ids are built here from counters, so model text never reaches ffmpeg.
 """
 
@@ -7,14 +9,17 @@ import math
 import subprocess
 import tempfile
 from dataclasses import dataclass
-from itertools import groupby
+from itertools import groupby, pairwise
 from pathlib import Path
 
-from video_guide.maps import stages_of
-from video_guide.narration import sentences
+from video_guide.maps import parts_of, stages_of
+from video_guide.narration import zones
+from video_guide.script import LINE_BEATS, beat_text
 
 WIDTH, HEIGHT, FPS = 1920, 1080, 24
-MIN_HOLD_SECONDS, MAX_HOLD_SECONDS = 30.0, 120.0
+MAX_HOLD_SECONDS = 120.0
+# Where the panel of on-screen lines sits over an illustration: the bottom-left corner.
+PANEL_MARGIN = 60
 ZOOM_RANGE = 0.1
 AUDIO_SAMPLE_RATE = 24_000
 ENCODE = ("-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p", "-r", str(FPS))
@@ -32,14 +37,19 @@ class Segment:
     text: str
     visual: str
     zooms: bool = False
+    overlay: str | None = None
 
 
 @dataclass(frozen=True)
 class Shot:
+    """span is the part of the zoom this shot runs, so a zoom carries on across cuts."""
+
     visual: str
     start: float
     seconds: float
     zoom: str | None
+    overlay: str | None = None
+    span: tuple[float, float] = (0.0, 1.0)
 
 
 @dataclass(frozen=True)
@@ -56,27 +66,49 @@ class Timeline:
     audio: list[AudioSlot]
 
 
-def _zones(narration: str, stages: list[int]) -> list[tuple[str, int]]:
-    """Share the sentences among the stages, always ending on the stage with the full map."""
-    # ponytail: stages follow sentence count, because the script does not tie a stage to its
-    # words. Add a stage to each sentence in the schema if reveals land on the wrong words.
-    parts = sentences(narration)
-    count = min(len(parts), len(stages))
-    return [
-        (
-            " ".join(parts[index * len(parts) // count : (index + 1) * len(parts) // count]),
-            stages[(index + 1) * len(stages) // count - 1],
-        )
-        for index in range(count)
-    ]
+def _spread(index: int, count: int, total: int) -> int:
+    """Which of total reveals zone index of count shows: in order, and ending on the last."""
+    return (index + 1) * total // count - 1 if total >= count else min(index, total - 1)
 
 
-def _map_segments(number: int, beat: str, narration: str, visual: dict) -> list[Segment]:
+def _map_segments(number: int, beat: str, text: str, visual: dict) -> list[Segment]:
+    """Stages come first. When a long beat runs out of them, its parts are marked in turn."""
     stages = stages_of(visual)
-    return [
-        Segment(f"c{number}-{beat}-zone{index}", text, f"map-{number}-{beat}-{stage}")
-        for index, (text, stage) in enumerate(_zones(narration, stages), start=1)
-    ]
+    parts = len(parts_of(visual))
+    pieces = zones(text)
+    segments = []
+    for index, piece in enumerate(pieces):
+        if len(pieces) <= len(stages):
+            shown = str(stages[_spread(index, len(pieces), len(stages))])
+        elif index < len(stages):
+            shown = str(stages[index])
+        else:
+            shown = f"h{(index - len(stages)) % parts}"
+        segments.append(
+            Segment(f"c{number}-{beat}-zone{index + 1}", piece, f"map-{number}-{beat}-{shown}")
+        )
+    return segments
+
+
+def _line_segments(number: int, beat: str, text: str, lines: list[str]) -> list[Segment]:
+    """Lines appear in order. When a long beat runs out of them, they are marked in turn."""
+    pieces = zones(text)
+    segments = []
+    for index, piece in enumerate(pieces):
+        if not lines:
+            overlay = None
+        elif len(pieces) <= len(lines):
+            overlay = f"lines-{number}-{beat}-{_spread(index, len(pieces), len(lines))}"
+        elif index < len(lines):
+            overlay = f"lines-{number}-{beat}-{index}"
+        else:
+            overlay = f"lines-{number}-{beat}-r{(index - len(lines)) % len(lines)}"
+        segments.append(
+            Segment(
+                f"c{number}-{beat}-zone{index + 1}", piece, f"illustration-{number}", True, overlay
+            )
+        )
+    return segments
 
 
 def plan_segments(script: dict) -> list[Segment]:
@@ -85,53 +117,66 @@ def plan_segments(script: dict) -> list[Segment]:
     if script["opener"].strip():
         segments.append(Segment("opener", script["opener"], "illustration-1", True))
     for number, cycle in enumerate(script["cycles"], start=1):
-        illustration = f"illustration-{number}"
-        concept = _map_segments(
-            number, "concept", cycle["concept"]["narration"], cycle["concept"]["map"]
-        )
-        expansion = _map_segments(
-            number, "expansion", cycle["expansion"]["narration"], cycle["expansion"]["map"]
-        )
-        segments += [
-            Segment(f"c{number}-anecdote", cycle["anecdote"]["narration"], illustration, True),
-            *concept,
-            Segment(f"c{number}-connection", cycle["connection"]["narration"], illustration, True),
-            *expansion,
-        ]
-        if cycle["expansion"]["next_link"].strip():
-            segments.append(
-                Segment(
-                    f"c{number}-expansion-link",
-                    cycle["expansion"]["next_link"],
-                    expansion[-1].visual,
-                )
-            )
+        for beat in ("anecdote", "concept", "connection", "expansion"):
+            text = beat_text(cycle, beat)
+            if beat in LINE_BEATS:
+                segments += _line_segments(number, beat, text, cycle[beat]["lines"])
+            else:
+                segments += _map_segments(number, beat, text, cycle[beat]["map"])
     segments.append(Segment("closing", script["closing"], "closing"))
     return segments
 
 
+def _zoom_shots(
+    visual: str, start: float, segments: list[Segment], slots: list[AudioSlot]
+) -> list[Shot]:
+    """Cut where the on-screen line changes, and keep the zoom moving across the cuts.
+
+    Past the maximum hold the only image left is this one, so the zoom turns back.
+    """
+    hold = sum(slot.seconds for slot in slots)
+    parts = max(1, math.ceil(hold / MAX_HOLD_SECONDS))
+    length = hold / parts
+    cuts = {0.0, hold, *(length * index for index in range(1, parts))}
+    changes: list[tuple[float, str | None]] = []
+    elapsed = 0.0
+    for segment, slot in zip(segments, slots, strict=True):
+        if not changes or changes[-1][1] != segment.overlay:
+            changes.append((elapsed, segment.overlay))
+            cuts.add(elapsed)
+        elapsed += slot.seconds
+    shots = []
+    for begin, end in pairwise(sorted(cuts)):
+        part = min(parts - 1, int(begin / length + 1e-9))
+        overlay = [overlay for at, overlay in changes if at <= begin + 1e-9][-1]
+        offset = part * length
+        shots.append(
+            Shot(
+                visual,
+                start + begin,
+                end - begin,
+                ("in", "out")[part % 2],
+                overlay,
+                ((begin - offset) / length, (end - offset) / length),
+            )
+        )
+    return shots
+
+
 def build_timeline(segments: list[Segment], durations: dict[str, float]) -> Timeline:
-    """Audio sets the timing. Only an image outside the hold limits changes it."""
+    """Audio sets the timing: each image holds while its segments are read."""
     shots: list[Shot] = []
     audio: list[AudioSlot] = []
     start = 0.0
-    for (visual, zooms), group in groupby(segments, key=lambda s: (s.visual, s.zooms)):
+    for (visual, zooms), grouped in groupby(segments, key=lambda s: (s.visual, s.zooms)):
+        group = list(grouped)
         slots = [AudioSlot(segment.key, durations[segment.key]) for segment in group]
         hold = sum(slot.seconds for slot in slots)
-        if zooms and hold < MIN_HOLD_SECONDS:
-            # Silence keeps the image up to its minimum, and the next beat starts on time.
-            slots[-1] = AudioSlot(slots[-1].key, slots[-1].seconds + MIN_HOLD_SECONDS - hold)
-            hold = MIN_HOLD_SECONDS
         audio += slots
-        if not zooms:
-            shots.append(Shot(visual, start, hold, None))
+        if zooms:
+            shots += _zoom_shots(visual, start, group, slots)
         else:
-            # Past the maximum the only image left is this one, so the zoom turns back.
-            parts = math.ceil(hold / MAX_HOLD_SECONDS)
-            shots += [
-                Shot(visual, start + index * hold / parts, hold / parts, ("in", "out")[index % 2])
-                for index in range(parts)
-            ]
+            shots.append(Shot(visual, start, hold, None))
         start += hold
     return Timeline(shots, audio)
 
@@ -148,16 +193,25 @@ def _run(*args: str | Path) -> None:
         raise RenderError(f"ffmpeg could not render the video: {reason}") from error
 
 
-def _render_shot(shot: Shot, image: Path, frames: int, output: Path) -> None:
-    if shot.zoom is None:
-        _run(
-            "-loop", "1", "-framerate", str(FPS), "-i", image,
-            "-vf", f"scale={WIDTH}:{HEIGHT}", "-frames:v", str(frames), *ENCODE, output,
-        )  # fmt: skip
-        return
-    progress = f"in/{frames}" if shot.zoom == "in" else f"(1-in/{frames})"
+def _render_shot(shot: Shot, image: Path, overlay: Path | None, frames: int, output: Path) -> None:
+    video_filter = f"scale={WIDTH}:{HEIGHT}" if shot.zoom is None else _zoom_filter(shot, frames)
+    inputs: list[str | Path] = ["-loop", "1", "-framerate", str(FPS), "-i", image]
+    if overlay is None:
+        filters = ["-vf", video_filter]
+    else:
+        inputs += ["-loop", "1", "-framerate", str(FPS), "-i", overlay]
+        position = f"{PANEL_MARGIN}:main_h-overlay_h-{PANEL_MARGIN}"
+        filters = ["-filter_complex", f"[0:v]{video_filter}[base];[base][1:v]overlay={position}"]
+    _run(*inputs, *filters, "-frames:v", str(frames), *ENCODE, output)
+
+
+def _zoom_filter(shot: Shot, frames: int) -> str:
+    first, last = shot.span
+    progress = f"({first:.6f}+{last - first:.6f}*in/{frames})"
+    if shot.zoom == "out":
+        progress = f"(1-{progress})"
     inset = f"(0.5-0.5/(1+{ZOOM_RANGE}*{progress}))"
-    video_filter = (
+    return (
         # Core returns 7:4 for a 16:9 request, so crop first instead of stretching.
         "crop='min(iw,ih*16/9)':'min(ih,iw*9/16)',"
         f"scale={WIDTH}:{HEIGHT}:flags=lanczos,"
@@ -166,10 +220,6 @@ def _render_shot(shot: Shot, image: Path, frames: int, output: Path) -> None:
         f":x2='W*{inset}':y2='H*(1-{inset})':x3='W*(1-{inset})':y3='H*(1-{inset})'"
         ":interpolation=linear:eval=frame"
     )
-    _run(
-        "-loop", "1", "-framerate", str(FPS), "-i", image,
-        "-vf", video_filter, "-frames:v", str(frames), *ENCODE, output,
-    )  # fmt: skip
 
 
 def render_video(
@@ -182,7 +232,8 @@ def render_video(
             # Counting frames from the start keeps rounding from adding up along the video.
             frames = round((shot.start + shot.seconds) * FPS) - round(shot.start * FPS)
             part = work / f"shot-{index}.mp4"
-            _render_shot(shot, visuals[shot.visual], frames, part)
+            overlay = visuals[shot.overlay] if shot.overlay else None
+            _render_shot(shot, visuals[shot.visual], overlay, frames, part)
             parts.append(part)
         listing = work / "shots.txt"
         listing.write_text("".join(f"file '{part}'\n" for part in parts))
