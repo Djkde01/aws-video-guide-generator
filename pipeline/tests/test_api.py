@@ -316,6 +316,19 @@ def test_start_of_a_finished_document_is_a_conflict(s3, states):
     assert response["statusCode"] == 409
 
 
+def test_start_of_a_finished_document_is_a_conflict_when_the_lookup_lags(s3, states, monkeypatch):
+    s3.objects[DOCUMENT_KEY] = b"text"
+    call("POST", "/generations", {"document_key": DOCUMENT_KEY})
+    states.executions[DOCUMENT_ID]["status"] = "SUCCEEDED"
+
+    def lagging(executionArn):
+        raise client_error("ExecutionDoesNotExist")
+
+    monkeypatch.setattr(states, "describe_execution", lagging)
+
+    assert call("POST", "/generations", {"document_key": DOCUMENT_KEY})["statusCode"] == 409
+
+
 def test_start_without_the_upload_is_not_found_and_starts_nothing(states):
     response = call("POST", "/generations", {"document_key": DOCUMENT_KEY})
 

@@ -186,11 +186,17 @@ def _start_generation(event: dict) -> dict:
     # documents. One presenter generates at a time, and the spend limit still stops them all.
     if _started_today(states, workflow) >= int(os.environ["DAILY_GENERATION_CAP"]):
         raise ApiError(429, "The daily limit of generations was reached. Try again tomorrow.")
-    states.start_execution(
-        stateMachineArn=workflow,
-        name=match[1],
-        input=json.dumps({"document_key": key}),
-    )
+    try:
+        states.start_execution(
+            stateMachineArn=workflow,
+            name=match[1],
+            input=json.dumps({"document_key": key}),
+        )
+    except ClientError as error:
+        # The lookup above is eventually consistent, so it can miss a finished execution.
+        if error.response["Error"]["Code"] != "ExecutionAlreadyExists":
+            raise
+        raise ApiError(409, "This document was already generated. Upload it again.") from error
     return _response(202, {"generation_id": match[1]})
 
 
