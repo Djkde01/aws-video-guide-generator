@@ -30,6 +30,8 @@
         "lambda:InvokeFunction",
         "states:StartExecution",
         "states:DescribeExecution",
+        "states:GetExecutionHistory",
+        "states:ListExecutions",
         "states:StopExecution",
         "dynamodb:GetItem",
         "dynamodb:PutItem",
@@ -57,6 +59,23 @@
       "Effect": "Allow",
       "Action": "polly:SynthesizeSpeech",
       "Resource": "*"
+    },
+    {
+      "Sid": "AccessCode",
+      "Effect": "Allow",
+      "Action": "secretsmanager:GetSecretValue",
+      "Resource": "arn:aws:secretsmanager:us-west-2:ACCOUNT_ID:secret:VideoGuide*"
+    },
+    {
+      "Sid": "AccessCodeKey",
+      "Effect": "Allow",
+      "Action": "kms:Decrypt",
+      "Resource": "*",
+      "Condition": {
+        "StringEquals": {
+          "kms:ViaService": "secretsmanager.us-west-2.amazonaws.com"
+        }
+      }
     }
   ]
 }

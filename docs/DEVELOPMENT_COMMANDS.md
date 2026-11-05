@@ -65,13 +65,14 @@ Verified on 2026-11-04 with one test per package and one end-to-end test.
 
 ## Commands that change AWS
 
-These require the owner's explicit authorization, and are never validation gates. They have not run yet.
+These require the owner's explicit authorization, and are never validation gates.
 
 | Task | Command |
 |------|---------|
 | Bootstrap the account, once and with an administrator | `pnpm --filter infra exec cdk bootstrap "aws://$ACCOUNT_ID/us-west-2" --qualifier videoguide --toolkit-stack-name CDKToolkit-videoguide --cloudformation-execution-policies arn:aws:iam::aws:policy/ReadOnlyAccess --profile "$AWS_PROFILE"` |
 | Deploy | `pnpm --filter infra exec cdk deploy --profile "$AWS_PROFILE" --parameters AlertEmail="$ALERT_EMAIL"` |
 | Deploy with the live demo limits | Add `-c limits=demo` to the deploy command |
+| Read the access code, with an administrator | `aws secretsmanager get-secret-value --secret-id VideoGuide-AccessCode --query SecretString --output text --region us-west-2 --profile "$ADMIN_PROFILE"` |
 | Deploy the render spike | `pnpm --filter infra exec cdk deploy --app "pnpm exec tsx spike/render-app.ts" --profile "$AWS_PROFILE"` |
 | Destroy the render spike | `pnpm --filter infra exec cdk destroy --app "pnpm exec tsx spike/render-app.ts" --profile "$AWS_PROFILE"` |
 

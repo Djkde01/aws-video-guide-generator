@@ -1,12 +1,19 @@
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { CfnOutput, CfnParameter, Duration, RemovalPolicy, Size, Stack, type StackProps } from "aws-cdk-lib";
+import { ArnFormat, CfnOutput, CfnParameter, Duration, RemovalPolicy, Size, Stack, type StackProps } from "aws-cdk-lib";
 import { CfnBudget } from "aws-cdk-lib/aws-budgets";
 import { Platform } from "aws-cdk-lib/aws-ecr-assets";
 import { PolicyStatement } from "aws-cdk-lib/aws-iam";
-import { Architecture, DockerImageCode, DockerImageFunction } from "aws-cdk-lib/aws-lambda";
+import {
+  Architecture,
+  DockerImageCode,
+  DockerImageFunction,
+  FunctionUrlAuthType,
+  HttpMethod,
+} from "aws-cdk-lib/aws-lambda";
 import { LogGroup, RetentionDays } from "aws-cdk-lib/aws-logs";
-import { BlockPublicAccess, Bucket } from "aws-cdk-lib/aws-s3";
+import { BlockPublicAccess, Bucket, HttpMethods } from "aws-cdk-lib/aws-s3";
+import { Secret } from "aws-cdk-lib/aws-secretsmanager";
 import {
   Chain,
   DefinitionBody,
@@ -33,6 +40,8 @@ const LIMITS = {
   demo: { MAX_VIDEOS: "1", MIN_MINUTES: "3", MAX_MINUTES: "4" },
 };
 const MAX_CONCURRENT_VIDEOS = 5;
+const WORKFLOW_NAME = "VideoGuide-Workflow";
+const DAILY_GENERATION_CAP = "5";
 // A retry cannot help these: the document stays the same, and so does the spend.
 const FINAL_ERRORS = ["SpendLimitExceeded", "DocumentRejected"];
 
@@ -69,6 +78,8 @@ export class VideoGuideStack extends Stack {
     const bucket = new Bucket(this, "Media", {
       blockPublicAccess: BlockPublicAccess.BLOCK_ALL,
       enforceSSL: true,
+      // Browsers post uploads straight here. Each post still needs a policy signed by the API.
+      cors: [{ allowedMethods: [HttpMethods.POST], allowedOrigins: ["*"], allowedHeaders: ["*"] }],
       // A destroy fails until the bucket is emptied by hand, so videos and spend records are
       // never lost by accident. CDK's automatic emptying would add a role with wildcard actions.
       removalPolicy: RemovalPolicy.DESTROY,
@@ -76,12 +87,15 @@ export class VideoGuideStack extends Stack {
 
     const pipelineDirectory = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "pipeline");
 
+    const image = (handler: string) =>
+      DockerImageCode.fromImageAsset(pipelineDirectory, {
+        platform: Platform.LINUX_AMD64,
+        cmd: [handler],
+      });
+
     const task = (step: Step): TaskStateBase => {
       const fn = new DockerImageFunction(this, step.name, {
-        code: DockerImageCode.fromImageAsset(pipelineDirectory, {
-          platform: Platform.LINUX_AMD64,
-          cmd: [`video_guide.handlers.steps.${step.handler}`],
-        }),
+        code: image(`video_guide.handlers.steps.${step.handler}`),
         architecture: Architecture.X86_64,
         memorySize: step.memorySize ?? 512,
         ephemeralStorageSize: Size.gibibytes(step.handler === "render" ? 4 : 1),
@@ -183,11 +197,65 @@ export class VideoGuideStack extends Stack {
     );
 
     const workflow = new StateMachine(this, "Workflow", {
-      stateMachineName: "VideoGuide-Workflow",
+      stateMachineName: WORKFLOW_NAME,
       stateMachineType: StateMachineType.STANDARD,
       timeout: Duration.hours(2),
       definitionBody: DefinitionBody.fromChainable(Chain.start(extract).next(plan).next(videos)),
     });
+
+    const accessCode = new Secret(this, "AccessCode", {
+      secretName: "VideoGuide-AccessCode",
+      // Generated here so that no value reaches the template, and short enough to type on stage.
+      generateSecretString: { passwordLength: 24, excludePunctuation: true },
+    });
+    const api = new DockerImageFunction(this, "Api", {
+      code: image("video_guide.api.handler"),
+      architecture: Architecture.X86_64,
+      memorySize: 256,
+      timeout: Duration.seconds(15),
+      logGroup: new LogGroup(this, "ApiLogs", {
+        retention: RetentionDays.ONE_WEEK,
+        removalPolicy: RemovalPolicy.DESTROY,
+      }),
+      environment: {
+        BUCKET: bucket.bucketName,
+        WORKFLOW_ARN: workflow.stateMachineArn,
+        ACCESS_CODE_SECRET: accessCode.secretArn,
+        DAILY_GENERATION_CAP,
+      },
+    });
+    const apiUrl = api.addFunctionUrl({
+      authType: FunctionUrlAuthType.NONE,
+      cors: {
+        allowedOrigins: ["*"],
+        allowedMethods: [HttpMethod.GET, HttpMethod.POST],
+        allowedHeaders: ["content-type", "x-access-code"],
+      },
+    });
+    const allowApi = (actions: string[], resources: string[], conditions?: Record<string, unknown>) =>
+      api.addToRolePolicy(new PolicyStatement({ actions, resources, conditions }));
+    // Signed URLs act with these permissions, so they limit what a URL can ever reach.
+    allowApi(["s3:PutObject"], [bucket.arnForObjects("uploads/*")]);
+    allowApi(
+      ["s3:GetObject"],
+      [bucket.arnForObjects("videos/*/metadata.json"), bucket.arnForObjects("videos/*/video.mp4")],
+    );
+    allowApi(["s3:ListBucket"], [bucket.bucketArn], {
+      StringLike: { "s3:prefix": ["uploads/*", "videos/*"] },
+    });
+    allowApi(["states:StartExecution", "states:ListExecutions"], [workflow.stateMachineArn]);
+    allowApi(
+      ["states:DescribeExecution", "states:GetExecutionHistory"],
+      [
+        this.formatArn({
+          service: "states",
+          resource: "execution",
+          resourceName: `${WORKFLOW_NAME}:*`,
+          arnFormat: ArnFormat.COLON_RESOURCE_NAME,
+        }),
+      ],
+    );
+    allowApi(["secretsmanager:GetSecretValue"], [accessCode.secretArn]);
 
     const alertEmail = new CfnParameter(this, "AlertEmail", {
       type: "String",
@@ -215,6 +283,8 @@ export class VideoGuideStack extends Stack {
 
     new CfnOutput(this, "BucketName", { value: bucket.bucketName });
     new CfnOutput(this, "WorkflowArn", { value: workflow.stateMachineArn });
+    new CfnOutput(this, "ApiUrl", { value: apiUrl.url });
+    new CfnOutput(this, "AccessCodeSecret", { value: accessCode.secretName });
   }
 
   private workflowTask(step: Step, fn: DockerImageFunction, bucket: Bucket): TaskStateBase {

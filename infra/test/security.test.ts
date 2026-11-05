@@ -8,7 +8,7 @@ function actions(statement: { Action: string | string[] }): string[] {
 }
 
 function roleStatements(handler: string) {
-  const role = functionsByHandler(template)[`video_guide.handlers.steps.${handler}`].Role["Fn::GetAtt"][0];
+  const role = functionsByHandler(template)[handler].Role["Fn::GetAtt"][0];
   return Object.values(template.findResources("AWS::IAM::Policy"))
     .filter((policy) => policy.Properties.Roles.some((ref: { Ref: string }) => ref.Ref === role))
     .flatMap((policy) => policy.Properties.PolicyDocument.Statement as { Action: string | string[]; Resource: unknown }[]);
@@ -29,7 +29,7 @@ describe("AC-infra-secure", () => {
   });
 
   it("gives no role a wildcard action", () => {
-    expect(Object.values(functionsByHandler(template)).length).toBe(8);
+    expect(Object.values(functionsByHandler(template)).length).toBe(9);
     const bucketPolicies = Object.values(template.findResources("AWS::S3::BucketPolicy")).flatMap(
       (policy) => policy.Properties.PolicyDocument.Statement as Statement[],
     );
@@ -60,7 +60,7 @@ describe("AC-infra-secure", () => {
 
   it("allows each model only to the step that calls it", () => {
     const models = (step: string) =>
-      JSON.stringify(roleStatements(step).filter((s) => actions(s).includes("bedrock:InvokeModel")));
+      JSON.stringify(roleStatements(`video_guide.handlers.steps.${step}`).filter((s) => actions(s).includes("bedrock:InvokeModel")));
     expect(models("plan")).toContain("mistral.mistral-large-3-675b-instruct");
     expect(models("script")).toContain("mistral.mistral-large-3-675b-instruct");
     expect(models("illustrate")).toContain("stability.stable-image-core-v1:1");
@@ -72,11 +72,10 @@ describe("AC-infra-secure", () => {
 
   it("scopes object access to prefixes, never the whole bucket", () => {
     for (const handler of Object.keys(functionsByHandler(template))) {
-      const step = handler.split(".").pop() as string;
-      for (const statement of roleStatements(step)) {
+      for (const statement of roleStatements(handler)) {
         if (!actions(statement).some((action) => action.endsWith("Object"))) continue;
         const text = JSON.stringify(statement.Resource);
-        expect(text, step).toMatch(/\/(uploads|documents|videos|costs)\/\*/);
+        expect(text, handler).toMatch(/\/(uploads|documents|videos|costs)\/\*/);
       }
     }
   });

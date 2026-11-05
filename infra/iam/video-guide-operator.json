@@ -187,6 +187,25 @@
         "polly:DescribeVoices"
       ],
       "Resource": "*"
+    },
+    {
+      "Sid": "ManageAccessCodeSecret",
+      "Effect": "Allow",
+      "Action": [
+        "secretsmanager:CreateSecret",
+        "secretsmanager:DeleteSecret",
+        "secretsmanager:DescribeSecret",
+        "secretsmanager:UpdateSecret",
+        "secretsmanager:TagResource",
+        "secretsmanager:UntagResource"
+      ],
+      "Resource": "arn:aws:secretsmanager:us-west-2:ACCOUNT_ID:secret:VideoGuide*"
+    },
+    {
+      "Sid": "GenerateAccessCode",
+      "Effect": "Allow",
+      "Action": "secretsmanager:GetRandomPassword",
+      "Resource": "*"
     }
   ]
 }

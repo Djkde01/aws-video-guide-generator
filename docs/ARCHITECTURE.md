@@ -43,7 +43,19 @@ Audio duration sets the timing: narration is synthesized one segment at a time, 
 
 ## Web application
 
-React with Vite, served from a private S3 bucket behind CloudFront. The API requires a shared access code and enforces a daily generation cap. The browser polls progress every 5 seconds, and plays videos through S3 signed URLs.
+React with Vite, served from a private S3 bucket behind CloudFront. The browser polls progress every 5 seconds, and plays videos through S3 signed URLs.
+
+The API is one Lambda behind a function URL, and every route needs the `x-access-code` header:
+
+| Route | Does |
+|-------|------|
+| `POST /uploads` | Checks the file's name and size, and signs a post straight to S3 |
+| `POST /generations` | Applies the daily cap and starts the workflow for an uploaded document |
+| `GET /generations/{id}` | Status, current step, and the videos finished so far |
+| `GET /videos` | Stored videos, newest first, with their cost |
+| `GET /videos/{id}` | One video with its transcript, real cost and a signed URL |
+
+A generation is named after its document, so starting one twice while it runs keeps one execution. A finished document gets 409, and generating it again means uploading it again.
 
 ## Deployment
 
@@ -79,6 +91,8 @@ scripts/            # Evidence gate and its test
 | Mistral Large 3 for scripts | Answered on this account, supports structured output, kept to the word target and verified its quotes in trials on 2026-11-04 | Claude Sonnet 5.5: account restriction returns 403. DeepSeek V3.2: 355 of 750 words, one quote not found |
 | Images with zoom | Keeps a 5-minute video near the 1 USD target | Generative video: cost |
 | Polly generative | AWS native, no endpoint to run | SageMaker speech models: endpoint cost |
+| Function URL for the API | One Lambda, no new service, and the access code is checked in code anyway | API Gateway: throttling and usage plans this demo does not need |
+| Secrets Manager for the access code | The stack generates the value, so nobody types it into a command. Costs about 0.40 USD a month | SSM SecureString: free, but CloudFormation cannot create one |
 | pypdf | Text PDFs need no paid extraction | Textract: unnecessary cost, and OCR is out of scope |
 
 The Graphviz figures come from a local test with 7 colored nodes. The render spike also ran Graphviz and ffmpeg on a container-image Lambda; its timings are in [PERFORMANCE.md](PERFORMANCE.md).
