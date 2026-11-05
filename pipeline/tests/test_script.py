@@ -611,6 +611,7 @@ def test_the_prompt_asks_for_a_closing_question_or_action(fake_bedrock, script):
 
     assert "closing ends the video with an open question or a concrete action" in system
     assert "leads to the next session" in system
+    assert f"so it holds at most {MAX_ZONE_WORDS} words in total" in system
 
 
 def test_a_script_without_its_closing_is_rejected(fake_bedrock, script):
@@ -650,7 +651,7 @@ def test_pacing_the_prompt_asks_for_lines_and_enough_reveals(fake_bedrock, scrip
     assert "Write at least 8 lines in each of those beats" in system
     assert f"Keep every sentence under {MAX_ZONE_WORDS} words" in system
     assert "its own stage" in system
-    assert "at least 3 nodes or rows\n  in each visual" in system
+    assert "Use 3 to 6 nodes or rows in each visual, never more than 6" in system
 
 
 @pytest.mark.parametrize("beat", LINE_BEATS)
