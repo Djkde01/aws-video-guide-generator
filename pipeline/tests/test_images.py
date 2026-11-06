@@ -180,7 +180,11 @@ def test_every_request_uses_the_one_fixed_style():
     for body in client.bodies:
         # Core ignored a style placed after a long subject, so the style leads.
         assert body["prompt"].startswith(config.IMAGE_STYLE)
-        assert config.IMAGE_STYLE.startswith("Hand-drawn sketchnote illustration")
+        # "Sketchnote" and "notebook paper" filled scenes with made-up handwriting in demo-run-7.
+        assert config.IMAGE_STYLE.startswith("Hand-drawn illustration, black ink line drawing")
+        assert "sketchnote" not in config.IMAGE_STYLE
+        assert "notebook" not in config.IMAGE_STYLE
+        assert "handwriting" in body["negative_prompt"]
         assert body["negative_prompt"] == config.IMAGE_NEGATIVE_PROMPT
         assert body["aspect_ratio"] == "16:9"
         assert body["modelId"] == config.IMAGE_MODEL_ID
@@ -195,3 +199,4 @@ def test_style_every_prompt_asks_for_a_hand_drawn_scene_with_no_text():
         assert ", showing: " in body["prompt"]
         assert "Drawn by hand, not a photograph" in body["prompt"]
         assert "no words, letters or signs" in body["prompt"]
+        assert "Every screen, page, board and sign in it is blank" in body["prompt"]

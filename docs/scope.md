@@ -22,7 +22,7 @@ The thesis to prove: **a 5-minute explainer video costs under 1 USD on AWS.** Th
 | Visual format | Narrated slideshow with a slow zoom on each illustration. No generative video. |
 | Pacing | Something new appears at least every 10 seconds: the next stage or highlight of a beat visual, a new scene, or the next short lines on a card. Illustrated beats show a scene alone, then a card that reveals its lines in stages, about every 20 seconds. Images carry no text, and text stands alone on its card, as the owner chose on 2026-11-05 at about 0.04 USD a scene. |
 | Beat visuals | A concept map, numbered steps or a table, chosen by the model per beat: a table for comparisons, steps for sequences, a map otherwise. Generated from JSON, rendered with Graphviz and revealed zone by zone in sync with the narration. Once every stage is shown, its nodes or rows are marked in turn. |
-| Visual style | One fixed style, with no selector: a hand-drawn sketchnote, ink lines with a light watercolor wash, chosen by the owner from samples. Illustrations hold no text. |
+| Visual style | One fixed style, with no selector: a hand-drawn illustration, ink lines with a light watercolor wash on a plain background, chosen by the owner from samples. The owner dropped "sketchnote" on 2026-11-05 because it drew made-up handwriting. Illustrations hold no text. |
 | Deployment | Open source reference architecture, deployed per account. Single-tenant. MIT license. |
 
 ### Narrative

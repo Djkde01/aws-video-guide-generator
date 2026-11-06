@@ -28,9 +28,11 @@ def _generate(client: Any, ledger: CostLedger, video_id: str, subject: str) -> b
             modelId=config.IMAGE_MODEL_ID,
             body=json.dumps(
                 {
-                    # The model draws unreadable text, so the scene asks for none.
-                    "prompt": f"{config.IMAGE_STYLE}, showing: {subject}. Drawn by hand, not a "
-                    "photograph, with no words, letters or signs anywhere.",
+                    # The model draws unreadable text, so the scene asks for none. The script
+                    # model still asks for screens and boards, so those are asked to be blank.
+                    "prompt": f"{config.IMAGE_STYLE}, showing: {subject}. Every screen, page, "
+                    "board and sign in it is blank. Drawn by hand, not a photograph, with no "
+                    "words, letters or signs anywhere.",
                     "negative_prompt": config.IMAGE_NEGATIVE_PROMPT,
                     "aspect_ratio": "16:9",
                     "output_format": "png",
