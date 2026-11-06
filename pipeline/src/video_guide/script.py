@@ -62,13 +62,14 @@ MAX_HEADING_WORDS = 8
 MAX_DETAIL_WORDS = 15
 MAX_BULLETS = 3
 MIN_SECTIONS, MAX_SECTIONS = 2, 3
-# The model is asked for enough cards before the narration is recorded, so it estimates the
-# seconds of a beat. Pedro reads about 0.38 seconds a word, and a full-frame change comes every 7
-# to 10 seconds. A new illustration comes every 3 changes: each one costs an image, so this is
-# the knob between variety and cost.
-ESTIMATED_SECONDS_PER_WORD = 0.38
-SECONDS_PER_CHANGE = 8.5
-CHANGES_PER_SCENE = 3
+# An illustrated beat is written as moments, each one full frame. Pedro reads about 0.38 seconds
+# a word, so a moment of about 21 words holds the 7 to 10 seconds a frame should last.
+WORDS_PER_MOMENT = 21
+# Past this, one frame would hold for over 15 seconds.
+MAX_MOMENT_WORDS = 40
+# The first moment of a beat and every 3rd after it show their scene, the others their card.
+# Each scene costs an image, so this is the knob between variety and cost.
+SCENE_EVERY = 3
 EMPHASIS = re.compile(r"\*+([^*\n]+)\*+")
 
 SYSTEM_PROMPT = """You write the script of a narrated explainer video from a document.
@@ -84,21 +85,24 @@ Each cycle has four beats, in this order:
 
 Rules:
 - narration holds only the words read aloud: plain text, with no Markdown, lists,
-  stage directions or descriptions of images. Images belong only in image_prompts and map.
+  stage directions or descriptions of images. Images belong only in image_prompt and map.
 - Narration tells the story and explains: never tell anyone to illustrate or show something,
-  never describe a picture or a map, and never name a field such as image_prompts or
+  never describe a picture or a map, and never name a field such as image_prompt or
   anecdote_callback.
 - opener and next_link follow the same rule: only the words read aloud.
-- image_prompts are always in English, even though the narration is in Spanish.
+- image_prompt is always in English, even though the narration is in Spanish.
 - Each image prompt shows people in a place, doing something, told by pose, gesture, place,
   light and mood. A screen, document, list, chart, board or sign is never its subject, and
   never describe what a screen, page or board shows: the image cannot hold any text.
-- image_prompts holds the illustrations of an anecdote or connection beat, one scene each,
-  following the story in order, each one clearly different from the one before.
-  Write at least {beat_images} image_prompts in each of those beats.
-- cards holds the on-screen cards of an anecdote or connection beat, in the order they are read,
-  each summing up what is said as it shows. Each card picks a template and fills only its
-  fields, leaving the others empty:
+- moments holds an anecdote or connection beat, in the order it is read, so the viewer follows
+  the thread. Write {beat_moments} moments in each of those beats. Each moment has:
+  narration: one or two Spanish sentences, about 18 to 25 words, read aloud. The beat is read
+  as its moments' narrations, one after another.
+  card: the on-screen card shown while that narration is read. It restates what its moment's
+  narration says, in fewer words, using the template that fits that content.
+  image_prompt: an English scene that illustrates this moment, following the story in order,
+  each one clearly different from the one before.
+- Each card picks a template and fills only its fields, leaving the others empty:
   statement: text, one idea in at most 14 words.
   hierarchy: a title of at most 8 words, an optional subtitle of at most 8 words, an optional
   text of at most 15 words, and 0 to 3 bullets of at most 8 words each.
@@ -112,8 +116,6 @@ Rules:
   document. Use statement for one strong idea, hierarchy for an idea and its details, sections
   for the parts of one idea, and number or comparison for figures. Vary the templates, and
   never use the same template twice in a row. Card text is in Spanish, except a quote.
-  Write cards for at least {beat_cards} card changes in each of those beats, where a sections
-  card counts one change per section. They show between the illustrations as the beat is read.
 - Write at least {beat_sentences} full sentences in each beat, between {beat_words} and {beat_max}
   words. The video's duration depends on it.
 - A quote is one continuous passage from the document, of at most {quote_words} words,
@@ -167,11 +169,14 @@ def statement(text: str) -> dict:
     return {"template": "statement", "title": "", "subtitle": "", "text": text, **empty}
 
 
-def changes_for(words: int) -> tuple[int, int]:
-    """The scenes and card changes a beat of this many words needs, by its estimated seconds."""
-    changes = max(1, round(words * ESTIMATED_SECONDS_PER_WORD / SECONDS_PER_CHANGE))
-    scenes = math.ceil(changes / CHANGES_PER_SCENE)
-    return scenes, changes - scenes
+def moments_for(words: int) -> int:
+    """How many moments a beat of this many words is read in."""
+    return max(1, round(words / WORDS_PER_MOMENT))
+
+
+def shows_scene(index: int, moment: dict) -> bool:
+    """Whether a moment shows its scene: by its place in the beat, or because it has no card."""
+    return index % SCENE_EVERY == 0 or moment["card"] is None
 
 
 def cycles_for(minutes: int) -> int:
@@ -194,8 +199,6 @@ def write_script(
     # About one zone a sentence. The model asked for one part per zone wrote too few in 4 of 4
     # real scripts, because its long sentences read as two zones; a count by words leaves room.
     beat_zones = math.ceil(beat_max / WORDS_PER_SENTENCE)
-    # Cards and scenes follow the longest beat it may write.
-    beat_scenes, beat_cards = changes_for(beat_max)
     script = call_structured(
         client,
         ledger,
@@ -207,9 +210,7 @@ def write_script(
             words=video.minutes * WORDS_PER_MINUTE,
             beat_words=beat_words,
             beat_max=beat_max,
-            beat_cards=beat_cards,
-            # One more than needed, so a card dropped later still leaves a scene to show.
-            beat_images=beat_scenes + 1,
+            beat_moments=moments_for(beat_words),
             # A part shows twice, when its stage appears and when it is marked. Asked for half the
             # zones, the model wrote tables past their 6 rows in 3 of 4 real scripts.
             beat_parts=math.ceil(beat_zones / 3),
@@ -248,7 +249,7 @@ def write_script(
     _check_rules(script, cycles, total, video.minutes * WORDS_PER_MINUTE)
     for cycle in script["cycles"]:
         for beat in LINE_BEATS:
-            cycle[beat]["cards"] = shown_cards(cycle[beat]["cards"], document_text)
+            _keep_shown_cards(cycle[beat]["moments"], document_text)
     return script
 
 
@@ -295,26 +296,33 @@ def _sourced(card: dict, document_text: str) -> bool:
     return True
 
 
-def shown_cards(cards: list[dict], document_text: str) -> list[dict]:
-    """The cards that may be shown, in order.
+def shown_card(card: dict, document_text: str) -> dict | None:
+    """The card as it may be shown, or None when it must not be.
 
     A number or quote not found in the document drops its card, so it never reaches the screen.
     A card that breaks its template becomes a statement of its title or text, or is dropped when
-    it has neither. Two cards in a row never share a template: the later one is dropped.
+    it has neither.
     """
-    kept: list[dict] = []
-    for card in cards:
-        if not _sourced(card, document_text):
-            continue
-        if not _fits(card):
-            words = (card["title"].strip() or card["text"]).split()[:MAX_STATEMENT_WORDS]
-            if not words:
-                continue
-            card = statement(" ".join(words))
-        if kept and kept[-1]["template"] == card["template"]:
-            continue
-        kept.append(card)
-    return kept
+    if not _sourced(card, document_text):
+        return None
+    if _fits(card):
+        return card
+    words = (card["title"].strip() or card["text"]).split()[:MAX_STATEMENT_WORDS]
+    return statement(" ".join(words)) if words else None
+
+
+def _keep_shown_cards(moments: list[dict], document_text: str) -> None:
+    """Keep only the card each moment shows, so the stored script says which moments show scenes.
+
+    A scene moment keeps no card. A dropped card, or one that would repeat the template of the
+    card just before it, leaves its moment showing its own scene.
+    """
+    previous = None
+    for index, moment in enumerate(moments):
+        card = None if index % SCENE_EVERY == 0 else shown_card(moment["card"], document_text)
+        if card and previous and previous["template"] == card["template"]:
+            card = None
+        moment["card"] = previous = card
 
 
 def _spoken(text: str) -> str:
@@ -334,45 +342,54 @@ def _clean_spoken_text(script: dict) -> None:
     script["opener"] = _spoken(script["opener"])
     for cycle in script["cycles"]:
         for beat in cycle.values():
-            beat["narration"] = _spoken(beat["narration"])
+            for read in beat.get("moments", [beat]):
+                read["narration"] = _spoken(read["narration"])
         cycle["expansion"]["next_link"] = _spoken(cycle["expansion"]["next_link"])
     script["closing"] = _spoken(script["closing"])
+
+
+def narration_of(beat: dict) -> str:
+    """What a beat reads aloud. An illustrated beat reads its moments' narrations in order."""
+    if "moments" in beat:
+        return " ".join(moment["narration"] for moment in beat["moments"])
+    return beat["narration"]
 
 
 def beat_text(cycle: dict, beat: str) -> str:
     """What is read under a beat's visual. The link to the next cycle closes the expansion."""
     link = cycle[beat].get("next_link", "")
-    return f"{cycle[beat]['narration']} {link}".strip()
+    return f"{narration_of(cycle[beat])} {link}".strip()
 
 
 def _check_pacing(number: int, cycle: dict) -> None:
-    """A beat needs enough cards and scenes for its narration, and a map enough reveals.
+    """An illustrated beat needs moments for its narration, and a map beat enough reveals.
 
-    An illustrated beat changes its full frame every few seconds, so a missing card or scene
-    would hold a frame too long. Past its reveals, a map beat marks its parts in turn, which still
-    changes the screen but repeats what was shown.
+    Each moment is one full frame, so too few moments would hold a frame too long. Past its
+    reveals, a map beat marks its parts in turn, which still changes the screen but repeats what
+    was shown.
     """
     for beat in LINE_BEATS:
-        cards = cycle[beat]["cards"]
-        if any(first["template"] == then["template"] for first, then in pairwise(cards)):
+        moments = cycle[beat]["moments"]
+        expected = moments_for(len(beat_text(cycle, beat).split()))
+        if abs(len(moments) - expected) > 1:
+            raise ScriptRejected(
+                f"Cycle {number} {beat} needs about {expected} moments for its narration, "
+                f"and has {len(moments)}"
+            )
+        for place, moment in enumerate(moments, start=1):
+            if not moment["narration"].strip():
+                raise ScriptRejected(f"Cycle {number} {beat} has a blank narration")
+            if not moment["image_prompt"].strip():
+                raise ScriptRejected(f"Cycle {number} {beat} has a blank image prompt")
+            if len(moment["narration"].split()) > MAX_MOMENT_WORDS:
+                raise ScriptRejected(f"Cycle {number} {beat} moment {place} is too long")
+        # Only the moments that show their card follow one another as card frames.
+        shown = [(i, m["card"]) for i, m in enumerate(moments) if i % SCENE_EVERY]
+        if any(
+            first[0] + 1 == then[0] and first[1]["template"] == then[1]["template"]
+            for first, then in pairwise(shown)
+        ):
             raise ScriptRejected(f"Cycle {number} {beat} repeats a card template back to back")
-        scenes, needed = changes_for(len(beat_text(cycle, beat).split()))
-        changes = sum(
-            len(card["sections"]) if card["template"] == "sections" else 1 for card in cards
-        )
-        if changes < needed:
-            raise ScriptRejected(
-                f"Cycle {number} {beat} needs {needed} card changes for its narration, "
-                f"and has {changes}"
-            )
-        prompts = cycle[beat]["image_prompts"]
-        if any(not prompt.strip() for prompt in prompts):
-            raise ScriptRejected(f"Cycle {number} {beat} has a blank image prompt")
-        if len(prompts) < scenes:
-            raise ScriptRejected(
-                f"Cycle {number} {beat} needs {scenes} illustrations for its narration, "
-                f"and has {len(prompts)}"
-            )
     for beat in MAP_BEATS:
         visual = cycle[beat]["map"]
         pieces = len(zones(beat_text(cycle, beat)))
@@ -395,12 +412,12 @@ def _check_rules(script: dict, cycles: int, total: int, target_words: int) -> No
     if len(zones(script["opener"])) > 1:
         raise ScriptRejected("The opener is too long to read over one visual")
     for number, cycle in enumerate(script["cycles"], start=1):
-        if any(not cycle[beat]["narration"].strip() for beat in cycle):
+        if any(not narration_of(cycle[beat]).strip() for beat in cycle):
             raise ScriptRejected(f"Cycle {number} has a blank narration")
         if number < cycles and not cycle["expansion"]["next_link"].strip():
             raise ScriptRejected(f"Cycle {number} has no link to the next cycle")
         for beat in cycle:
-            if NOT_SPOKEN.search(cycle[beat]["narration"]):
+            if NOT_SPOKEN.search(narration_of(cycle[beat])):
                 raise ScriptRejected(
                     f"Cycle {number} {beat} narration holds text not meant to be read"
                 )
@@ -430,9 +447,9 @@ def narrated_segments(script: dict) -> list[str]:
     segments = [script["opener"]]
     for cycle in script["cycles"]:
         segments += [
-            cycle["anecdote"]["narration"],
+            narration_of(cycle["anecdote"]),
             cycle["concept"]["narration"],
-            cycle["connection"]["narration"],
+            narration_of(cycle["connection"]),
             cycle["expansion"]["narration"],
             cycle["expansion"]["next_link"],
         ]
@@ -445,10 +462,10 @@ def transcript(script: dict) -> str:
     parts = [script["opener"]]
     for cycle in script["cycles"]:
         parts += [
-            cycle["anecdote"]["narration"],
+            narration_of(cycle["anecdote"]),
             cycle["concept"]["narration"],
             cycle["concept"]["quote"],
-            cycle["connection"]["narration"],
+            narration_of(cycle["connection"]),
             cycle["expansion"]["narration"],
             cycle["expansion"]["next_link"],
         ]

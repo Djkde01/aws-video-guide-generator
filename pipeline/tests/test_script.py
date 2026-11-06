@@ -1,9 +1,8 @@
 import copy
 import json
-import math
 import re
 from decimal import Decimal
-from itertools import pairwise
+from itertools import accumulate, pairwise
 
 import pytest
 
@@ -17,7 +16,7 @@ from video_guide.maps import (
     MIN_TABLE_COLUMNS,
 )
 from video_guide.model_call import ModelResponseInvalid
-from video_guide.narration import MAX_ZONE_WORDS, zones
+from video_guide.narration import MAX_ZONE_WORDS, sentences, zones
 from video_guide.schemas import SCRIPT_SCHEMA
 from video_guide.script import (
     ScriptRejected,
@@ -47,10 +46,15 @@ def write(fake_bedrock, response, *, minutes=5, position=2, total=3, document=DO
     )
 
 
+def spoken(beat):
+    """What a beat reads aloud: its narration, or its moments' narrations in order."""
+    if "moments" in beat:
+        return " ".join(moment["narration"] for moment in beat["moments"])
+    return beat["narration"]
+
+
 def narrated_words(response):
-    return sum(
-        len(cycle[beat]["narration"].split()) for cycle in response["cycles"] for beat in cycle
-    )
+    return sum(len(spoken(cycle[beat]).split()) for cycle in response["cycles"] for beat in cycle)
 
 
 LINE_BEATS = ("anecdote", "connection")
@@ -62,13 +66,6 @@ def card(template, **fields):
     return {"template": template, **empty, "bullets": [], "sections": [], "numbers": [], **fields}
 
 
-def estimated(narration):
-    """Scenes and card changes for a beat: one change every 8.5 seconds, at 0.38 s a word."""
-    changes = max(1, round(len(narration.split()) * 0.38 / 8.5))
-    scenes = math.ceil(changes / 3)
-    return scenes, changes - scenes
-
-
 def filler(count):
     """Cards that alternate two templates, as the model is asked to vary them."""
     return [
@@ -77,13 +74,34 @@ def filler(count):
     ]
 
 
+def moments_of(text):
+    """The text as moments of about 21 words, sentence by sentence, as the model is asked."""
+    read = sentences(text)
+    total = len(text.split())
+    count = min(len(read), max(1, round(total / 21)))
+    # Cut after the sentence that ends nearest each n-th share of the words.
+    ends = list(accumulate(len(sentence.split()) for sentence in read))
+    bounds = (
+        [0]
+        + [
+            1 + min(range(len(read)), key=lambda i: abs(ends[i] - n * total / count))
+            for n in range(1, count)
+        ]
+        + [len(read)]
+    )
+    narrations = [" ".join(read[start:end]) for start, end in pairwise(bounds) if end > start]
+    count = len(narrations)
+    return [
+        {"narration": narration, "card": shown_card, "image_prompt": f"A calm scene, moment {n}"}
+        for n, (narration, shown_card) in enumerate(zip(narrations, filler(count), strict=True))
+    ]
+
+
 def paced(response):
-    """Enough cards, scenes and visual parts for each beat's narration, as the model is asked."""
+    """Moments for each illustrated beat, and enough visual parts for each map beat."""
     for cycle in response["cycles"]:
         for beat in LINE_BEATS:
-            scenes, cards = estimated(cycle[beat]["narration"])
-            cycle[beat]["cards"] = filler(cards + 1)
-            cycle[beat]["image_prompts"] = [f"A calm scene, moment {n}" for n in range(scenes)]
+            cycle[beat]["moments"] = moments_of(spoken(cycle[beat]))
         for beat in ("concept", "expansion"):
             text = f"{cycle[beat]['narration']} {cycle[beat].get('next_link', '')}"
             needed = len(zones(text))
@@ -104,7 +122,11 @@ def sized(response, words):
     repeat = max(1, round(words / narrated_words(response)))
     for cycle in sized_response["cycles"]:
         for beat in cycle:
-            cycle[beat]["narration"] = " ".join([cycle[beat]["narration"]] * repeat)
+            text = " ".join([spoken(cycle[beat])] * repeat)
+            if beat in LINE_BEATS:
+                cycle[beat]["moments"] = moments_of(text)
+            else:
+                cycle[beat]["narration"] = text
     return paced(sized_response)
 
 
@@ -154,26 +176,14 @@ def test_a_single_video_drops_any_opener_from_the_cycle(fake_bedrock, script):
 
 @pytest.mark.parametrize("beat", LINE_BEATS)
 def test_a_blank_image_prompt_is_rejected_in_a_cycle(fake_bedrock, script, beat):
-    script["cycles"][0][beat]["image_prompts"][0] = " "
+    script["cycles"][0][beat]["moments"][1]["image_prompt"] = " "
 
     with pytest.raises(ScriptRejected, match="image prompt"):
         write(fake_bedrock, script)
 
 
-@pytest.mark.parametrize("beat", LINE_BEATS)
-def test_scenes_a_beat_with_fewer_illustrations_than_its_narration_needs_is_rejected(
-    fake_bedrock, script, beat
-):
-    # A scene every 3 changes of about 8.5 seconds, so a beat of over 26 seconds needs 2.
-    assert estimated(script["cycles"][1][beat]["narration"])[0] > 1
-    script["cycles"][1][beat]["image_prompts"] = ["A single scene"]
-
-    with pytest.raises(ScriptRejected, match=f"Cycle 2 {beat} needs .* illustrations"):
-        write(fake_bedrock, script)
-
-
 def test_a_blank_narration_is_rejected_in_a_cycle(fake_bedrock, script):
-    script["cycles"][1]["connection"]["narration"] = ""
+    script["cycles"][1]["connection"]["moments"][0]["narration"] = ""
 
     with pytest.raises(ScriptRejected, match="narration"):
         write(fake_bedrock, script)
@@ -238,7 +248,7 @@ def test_links_may_be_blank_on_the_last_cycle(fake_bedrock, script):
     ],
 )
 def test_narration_with_anything_not_spoken_is_rejected(fake_bedrock, script, narration):
-    script["cycles"][1]["connection"]["narration"] = narration
+    script["cycles"][1]["connection"]["moments"][0]["narration"] = narration
 
     with pytest.raises(ScriptRejected, match="Cycle 2 .*connection"):
         write(fake_bedrock, script)
@@ -258,11 +268,11 @@ def test_narration_with_anything_not_spoken_is_rejected(fake_bedrock, script, na
 def test_ordinary_spanish_sentences_are_not_mistaken_for_directions(
     fake_bedrock, script, narration
 ):
-    script["cycles"][1]["connection"]["narration"] = narration
+    script["cycles"][1]["connection"]["moments"][0]["narration"] = narration
 
     written = write(fake_bedrock, script)
 
-    assert written["cycles"][1]["connection"]["narration"] == narration
+    assert written["cycles"][1]["connection"]["moments"][0]["narration"] == narration
 
 
 def test_emphasis_marks_are_removed_because_they_are_never_read_aloud(fake_bedrock, script):
@@ -350,7 +360,12 @@ def with_spoken_words(response, words):
     padded["opener"] = ""
     padded["cycles"][-1]["expansion"]["next_link"] = ""
     missing = words - sum(len(segment.split()) for segment in narrated_segments(padded))
-    padded["cycles"][0]["anecdote"]["narration"] += " palabra" * missing
+    # Sentences of 21 words, so the padding reads as moments of the length the model is asked for.
+    padding = [
+        "palabra." if n % 21 == 20 or n == missing - 1 else "palabra" for n in range(missing)
+    ]
+    anecdote = padded["cycles"][0]["anecdote"]
+    anecdote["moments"] = moments_of(f"{spoken(anecdote)} {' '.join(padding)}")
     return paced(padded)
 
 
@@ -423,9 +438,9 @@ def test_rules_are_stated_in_the_prompt(fake_bedrock, script):
     assert "Each video stands alone" in system
     assert "narration holds only the words read aloud" in system
     assert "never tell anyone to illustrate or show something" in system
-    assert "never name a field such as image_prompts or\n  anecdote_callback" in system
+    assert "never name a field such as image_prompt or\n  anecdote_callback" in system
     assert "opener and next_link follow the same rule" in system
-    assert "image_prompts are always in English" in system
+    assert "image_prompt is always in English" in system
     assert "with no quotation marks around it" in system
     assert "exactly 2 cycle(s)" in system
     assert "at least 5 full sentences in each beat, between 106 and 127\n  words" in system
@@ -557,10 +572,12 @@ def test_the_schema_closes_every_object_and_avoids_unsupported_keywords():
 
 def test_the_connection_narration_is_never_the_last_field_of_its_beat():
     connection = SCRIPT_SCHEMA["properties"]["cycles"]["items"]["properties"]["connection"]
+    moment = connection["properties"]["moments"]["items"]
 
-    fields = ["narration", "cards", "image_prompts", "anecdote_callback"]
-    assert list(connection["properties"]) == fields
-    assert connection["required"] == fields
+    assert list(connection["properties"]) == connection["required"]
+    assert connection["required"] == ["moments", "anecdote_callback"]
+    assert list(moment["properties"]) == moment["required"]
+    assert moment["required"] == ["narration", "card", "image_prompt"]
 
 
 def test_the_model_runs_at_the_configured_temperature(fake_bedrock, script):
@@ -688,39 +705,51 @@ def test_the_closing_is_read_last_and_ends_the_transcript(fake_bedrock, script):
     assert transcript(written).endswith(script["closing"])
 
 
-def test_pacing_the_prompt_asks_for_cards_and_enough_reveals(fake_bedrock, script):
+def test_pacing_the_prompt_asks_for_moments_and_enough_reveals(fake_bedrock, script):
     system = prompt_sent(fake_bedrock, script, position=2, total=3)["system"][0]["text"]
 
-    # A 5-minute video of 2 cycles: up to 127 words a beat, about 48 seconds, so 6 changes of
-    # 8.5 seconds: 2 scenes, one every 3 changes, and 4 cards.
-    assert "cards holds the on-screen cards of an anecdote or connection beat" in system
-    assert "at least 4 card changes in each of those beats" in system
-    assert "card counts one change per section" in system
-    assert "Write at least 3 image_prompts in each of those beats" in system
+    # A 5-minute video of 2 cycles: 106 words a beat, so 5 moments of about 21 words, each
+    # about 8 seconds at 0.38 seconds a word.
+    assert "moments holds an anecdote or connection beat, in the order it is read" in system
+    assert "Write 5 moments in each of those beats" in system
+    assert "one or two Spanish sentences, about 18 to 25 words" in system
     assert f"Keep every sentence under {MAX_ZONE_WORDS} words" in system
     assert "its own stage" in system
     assert "Use 3 to 6 nodes or rows in each visual, never more than 6" in system
 
 
 @pytest.mark.parametrize("beat", LINE_BEATS)
-def test_pacing_a_beat_with_too_few_card_changes_is_rejected(fake_bedrock, script, beat):
-    _, needed = estimated(script["cycles"][0][beat]["narration"])
-    assert needed > 1
-    script["cycles"][0][beat]["cards"] = filler(needed - 1)
+@pytest.mark.parametrize("change", [-2, 2])
+def test_pacing_a_beat_with_a_moment_count_far_from_its_narration_is_rejected(
+    fake_bedrock, script, beat, change
+):
+    moments = script["cycles"][0][beat]["moments"]
+    expected = round(len(spoken(script["cycles"][0][beat]).split()) / 21)
+    narrations = [moment["narration"] for moment in moments]
+    sentences_read = [part for narration in narrations for part in sentences(narration)]
+    count = expected + change
+    assert 0 < count <= len(sentences_read)
+    # The same words, over too few or too many moments.
+    groups = [sentences_read[n::count] for n in range(count)]
+    script["cycles"][0][beat]["moments"] = [
+        {**moments[n % len(moments)], "narration": " ".join(group)}
+        for n, group in enumerate(groups)
+    ]
+    for moment, shown_card in zip(script["cycles"][0][beat]["moments"], filler(count), strict=True):
+        moment["card"] = shown_card
 
-    with pytest.raises(ScriptRejected, match=f"Cycle 1 {beat} needs {needed} card changes"):
+    with pytest.raises(ScriptRejected, match=f"Cycle 1 {beat} needs about {expected} moments"):
         write(fake_bedrock, script)
 
 
-def test_pacing_each_section_counts_as_a_card_change(fake_bedrock, script):
-    _, needed = estimated(script["cycles"][0]["anecdote"]["narration"])
-    sections = [{"heading": f"Parte {n}", "text": "Una idea"} for n in range(3)]
-    cards = [card("sections", title="Tres partes", sections=sections), *filler(needed - 3)]
-    script["cycles"][0]["anecdote"]["cards"] = cards
+@pytest.mark.parametrize("beat", LINE_BEATS)
+def test_pacing_a_moment_too_long_to_follow_is_rejected(fake_bedrock, script, beat):
+    moments = script["cycles"][0][beat]["moments"]
+    moments[1]["narration"] = " ".join(["palabra"] * 19 + ["palabra."] + ["otra"] * 21) + "."
+    moments[2]["narration"] = "Corta."
 
-    assert write(fake_bedrock, script)["cycles"][0]["anecdote"]["cards"][0]["template"] == (
-        "sections"
-    )
+    with pytest.raises(ScriptRejected, match=f"Cycle 1 {beat} moment 2 is too long"):
+        write(fake_bedrock, script)
 
 
 def test_pacing_a_visual_with_too_few_reveals_is_rejected(fake_bedrock, script):
@@ -768,10 +797,10 @@ def test_pacing_a_single_part_visual_that_would_repeat_its_mark_is_rejected(fake
         write(fake_bedrock, script)
 
 
-def test_pacing_a_script_with_enough_cards_and_reveals_passes(fake_bedrock, script):
+def test_pacing_a_script_with_its_moments_and_reveals_passes(fake_bedrock, script):
     written = write(fake_bedrock, script)
 
-    assert written["cycles"][0]["anecdote"]["cards"]
+    assert shown(written)
 
 
 def test_style_the_prompt_asks_for_an_illustration_with_no_text(fake_bedrock, script):
@@ -784,18 +813,40 @@ def test_style_the_prompt_asks_for_an_illustration_with_no_text(fake_bedrock, sc
     assert "never describe what a screen, page or board shows" in system
 
 
+def card_positions(beat):
+    """The moments that show their card: every one but the first and each 3rd after it."""
+    return [index for index in range(len(beat["moments"])) if index % 3]
+
+
 def with_cards(script, cards, beat="anecdote"):
-    """The script with these cards first in one beat, followed by enough others to pass pacing."""
-    _, needed = estimated(script["cycles"][0][beat]["narration"])
-    rest = filler(needed + 1)
-    if rest[0]["template"] == cards[-1]["template"]:
-        rest = rest[1:] + rest[:1]
-    script["cycles"][0][beat]["cards"] = [*cards, *rest]
+    """The script with these cards on the first card moments of one beat, in order.
+
+    The other card moments alternate two templates, so the script passes pacing.
+    """
+    moments = script["cycles"][0][beat]["moments"]
+    positions = card_positions(script["cycles"][0][beat])
+    placed = list(cards)
+    assert len(positions) >= len(placed)
+    while len(placed) < len(positions):
+        n = len(placed)
+        statement = placed[-1]["template"] == "statement"
+        placed.append(card("hierarchy", title=f"Idea {n}") if statement else filler(2)[1])
+    for position, placed_card in zip(positions, placed, strict=True):
+        moments[position]["card"] = placed_card
     return script
 
 
 def shown(written, beat="anecdote"):
-    return written["cycles"][0][beat]["cards"]
+    """The cards a beat shows, in order. A moment that shows its scene holds no card."""
+    return [moment["card"] for moment in written["cycles"][0][beat]["moments"] if moment["card"]]
+
+
+def scene_moments(written, beat="anecdote"):
+    return [
+        index
+        for index, moment in enumerate(written["cycles"][0][beat]["moments"])
+        if not moment["card"]
+    ]
 
 
 VALID_CARDS = [
@@ -889,11 +940,13 @@ def test_templates_a_card_breaking_its_template_falls_back_to_a_statement(
 def test_templates_a_broken_card_with_nothing_usable_is_dropped(fake_bedrock, script, unusable):
     quote = card("quote", text="Tests come first in this guide", source="La guía")
     sent = with_cards(script, [quote, unusable])
-    after = sent["cycles"][0]["anecdote"]["cards"][2]
+    after = sent["cycles"][0]["anecdote"]["moments"][4]["card"]
 
     written = write(fake_bedrock, sent)
 
     assert shown(written)[:2] == [quote, after]
+    # The moment of the dropped card shows its own scene instead.
+    assert scene_moments(written)[:3] == [0, 2, 3]
 
 
 def test_templates_two_cards_in_a_row_never_share_a_template_after_fallbacks(fake_bedrock, script):
@@ -904,7 +957,13 @@ def test_templates_two_cards_in_a_row_never_share_a_template_after_fallbacks(fak
     written = write(fake_bedrock, with_cards(script, [first, broken, after]))
 
     assert shown(written)[:2] == [first, after]
-    assert all(a["template"] != b["template"] for a, b in pairwise(shown(written)))
+    assert scene_moments(written)[:3] == [0, 2, 3]
+    moments = written["cycles"][0]["anecdote"]["moments"]
+    assert all(
+        a["card"]["template"] != b["card"]["template"]
+        for a, b in pairwise(moments)
+        if a["card"] and b["card"]
+    )
 
 
 @pytest.mark.parametrize("beat", LINE_BEATS)
@@ -921,9 +980,8 @@ def test_templates_the_schema_asks_each_card_for_one_of_six_templates_and_every_
     beats = SCRIPT_SCHEMA["properties"]["cycles"]["items"]["properties"]
     for beat in LINE_BEATS:
         properties = beats[beat]["properties"]
-        assert "lines" not in properties
-        assert "cards" in beats[beat]["required"]
-        schema = properties["cards"]["items"]
+        assert not {"lines", "cards", "narration", "image_prompts"} & set(properties)
+        schema = properties["moments"]["items"]["properties"]["card"]
         assert schema["properties"]["template"]["enum"] == [
             "statement",
             "hierarchy",
@@ -1006,3 +1064,54 @@ def test_sourced_numbers_and_quotes_found_in_the_document_are_shown(fake_bedrock
     written = write(fake_bedrock, with_cards(script, [quote, number]))
 
     assert shown(written)[:2] == [quote, number]
+
+
+def test_templates_a_repeat_after_a_scene_is_not_back_to_back(fake_bedrock, script):
+    # Moments 2 and 4 show cards, with the scene of moment 3 between them.
+    same = [card("statement", text="Ana abre el documento"), card("hierarchy", title="Dudas")]
+    sent = with_cards(script, [*same, card("hierarchy", title="Otra vez")])
+
+    written = write(fake_bedrock, sent)
+
+    assert [c["template"] for c in shown(written)[:3]] == ["statement", "hierarchy", "hierarchy"]
+
+
+def test_templates_only_the_cards_shown_are_kept(fake_bedrock, script):
+    written = write(fake_bedrock, script)
+
+    for beat in LINE_BEATS:
+        moments = written["cycles"][0][beat]["moments"]
+        assert [index for index, m in enumerate(moments) if m["card"] is None] == [
+            index for index in range(len(moments)) if index % 3 == 0
+        ]
+
+
+def test_follow_the_schema_pairs_each_narration_with_its_card_and_scene():
+    beats = SCRIPT_SCHEMA["properties"]["cycles"]["items"]["properties"]
+    for beat in LINE_BEATS:
+        moments = beats[beat]["properties"]["moments"]
+        assert moments["type"] == "array"
+        moment = moments["items"]
+        assert moment["required"] == ["narration", "card", "image_prompt"]
+        assert moment["properties"]["narration"] == {"type": "string"}
+        assert moment["properties"]["image_prompt"] == {"type": "string"}
+        assert moment["properties"]["card"]["type"] == "object"
+
+
+def test_follow_the_prompt_asks_each_card_to_restate_its_moment(fake_bedrock, script):
+    sent = prompt_sent(fake_bedrock, script, position=2, total=3)["system"][0]["text"]
+    system = " ".join(sent.split())
+
+    assert "restates what its moment's narration says, in fewer words" in system
+    assert "using the template that fits that content" in system
+    assert "image_prompt: an English scene that illustrates this moment" in system
+    assert "the same person in every image prompt" in system
+
+
+def test_follow_the_beat_reads_its_moments_in_order(fake_bedrock, script):
+    written = write(fake_bedrock, script)
+
+    moments = written["cycles"][0]["anecdote"]["moments"]
+    read = transcript(written).split("\n\n")
+    assert " ".join(moment["narration"] for moment in moments) in read
+    assert narrated_segments(written)[1] == " ".join(moment["narration"] for moment in moments)

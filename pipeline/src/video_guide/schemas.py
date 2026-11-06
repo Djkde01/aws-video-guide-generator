@@ -75,55 +75,65 @@ VISUAL_SCHEMA = {
     "additionalProperties": False,
 }
 
-# The on-screen cards of an illustrated beat, in the order they are read. Every field is
-# required, so the model always states its template and leaves the fields of the others empty.
-# script.shown_cards checks each card against its template.
+# The on-screen card of a moment. Every field is required, so the model always states its
+# template and leaves the fields of the others empty. script.shown_card checks it against its
+# template.
 CARD_TEMPLATES = ["statement", "hierarchy", "sections", "number", "comparison", "quote"]
-CARDS_SCHEMA = {
+CARD_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "template": {"type": "string", "enum": CARD_TEMPLATES},
+        "title": {"type": "string"},
+        "subtitle": {"type": "string"},
+        "text": {"type": "string"},
+        "bullets": {"type": "array", "items": {"type": "string"}},
+        "sections": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {"heading": {"type": "string"}, "text": {"type": "string"}},
+                "required": ["heading", "text"],
+                "additionalProperties": False,
+            },
+        },
+        "numbers": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {"value": {"type": "string"}, "label": {"type": "string"}},
+                "required": ["value", "label"],
+                "additionalProperties": False,
+            },
+        },
+        "source": {"type": "string"},
+    },
+    "required": [
+        "template",
+        "title",
+        "subtitle",
+        "text",
+        "bullets",
+        "sections",
+        "numbers",
+        "source",
+    ],
+    "additionalProperties": False,
+}
+# One moment of an illustrated beat: a sentence or two, the card that restates them, and the
+# scene that illustrates them. The beat is read as its moments' narrations, in order.
+MOMENTS_SCHEMA = {
     "type": "array",
     "items": {
         "type": "object",
         "properties": {
-            "template": {"type": "string", "enum": CARD_TEMPLATES},
-            "title": {"type": "string"},
-            "subtitle": {"type": "string"},
-            "text": {"type": "string"},
-            "bullets": {"type": "array", "items": {"type": "string"}},
-            "sections": {
-                "type": "array",
-                "items": {
-                    "type": "object",
-                    "properties": {"heading": {"type": "string"}, "text": {"type": "string"}},
-                    "required": ["heading", "text"],
-                    "additionalProperties": False,
-                },
-            },
-            "numbers": {
-                "type": "array",
-                "items": {
-                    "type": "object",
-                    "properties": {"value": {"type": "string"}, "label": {"type": "string"}},
-                    "required": ["value", "label"],
-                    "additionalProperties": False,
-                },
-            },
-            "source": {"type": "string"},
+            "narration": {"type": "string"},
+            "card": CARD_SCHEMA,
+            "image_prompt": {"type": "string"},
         },
-        "required": [
-            "template",
-            "title",
-            "subtitle",
-            "text",
-            "bullets",
-            "sections",
-            "numbers",
-            "source",
-        ],
+        "required": ["narration", "card", "image_prompt"],
         "additionalProperties": False,
     },
 }
-# The scenes shown between those cards, in order.
-IMAGE_PROMPTS_SCHEMA = {"type": "array", "items": {"type": "string"}}
 
 SCRIPT_SCHEMA = {
     "type": "object",
@@ -137,12 +147,8 @@ SCRIPT_SCHEMA = {
                 "properties": {
                     "anecdote": {
                         "type": "object",
-                        "properties": {
-                            "narration": {"type": "string"},
-                            "cards": CARDS_SCHEMA,
-                            "image_prompts": IMAGE_PROMPTS_SCHEMA,
-                        },
-                        "required": ["narration", "cards", "image_prompts"],
+                        "properties": {"moments": MOMENTS_SCHEMA},
+                        "required": ["moments"],
                         "additionalProperties": False,
                     },
                     "concept": {
@@ -156,16 +162,15 @@ SCRIPT_SCHEMA = {
                         "additionalProperties": False,
                     },
                     # With narration as the only field, Mistral Large 3 often kept writing
-                    # that string until max_tokens. A field after it ended that in 5 of 5 runs.
+                    # that string until max_tokens. A field after it ended that in 5 of 5 runs,
+                    # so a moment's narration comes before its card.
                     "connection": {
                         "type": "object",
                         "properties": {
-                            "narration": {"type": "string"},
-                            "cards": CARDS_SCHEMA,
-                            "image_prompts": IMAGE_PROMPTS_SCHEMA,
+                            "moments": MOMENTS_SCHEMA,
                             "anecdote_callback": {"type": "string"},
                         },
-                        "required": ["narration", "cards", "image_prompts", "anecdote_callback"],
+                        "required": ["moments", "anecdote_callback"],
                         "additionalProperties": False,
                     },
                     "expansion": {

@@ -12,7 +12,7 @@ from video_guide.cost import SpendLimitExceeded
 from video_guide.extract import DocumentRejected
 from video_guide.handlers import steps
 from video_guide.render import narrated_zones, plan_segments
-from video_guide.script import LINE_BEATS, transcript
+from video_guide.script import LINE_BEATS, shows_scene, transcript
 
 FIXTURES = pathlib.Path(__file__).parent / "fixtures"
 BUCKET = "videoguide-test"
@@ -199,10 +199,15 @@ def test_plan_lists_each_video_with_its_position_and_the_limits_of_the_deploymen
     assert len(cost_keys(aws["s3"], "costs/doc1/")) == 1
 
 
-def drawable_scenes(written: dict) -> str:
-    """The rewrite of every scene prompt of the script, one per prompt."""
-    prompts = [p for c in written["cycles"] for b in LINE_BEATS for p in c[b]["image_prompts"]]
-    return json.dumps({"scenes": [f"Drawable {i}" for i in range(len(prompts))]})
+def drawable_scenes(written: dict, dropped: int = 0) -> str:
+    """The rewrite of every scene the script shows, with the scenes of its dropped cards."""
+    count = dropped + sum(
+        shows_scene(index, moment)
+        for cycle in written["cycles"]
+        for beat in LINE_BEATS
+        for index, moment in enumerate(cycle[beat]["moments"])
+    )
+    return json.dumps({"scenes": [f"Drawable {i}" for i in range(count)]})
 
 
 def stored(s3, script, seconds=9.0):
@@ -226,7 +231,7 @@ def test_script_stores_a_script_with_verified_quotes_and_drawable_scenes(aws):
     stored = json.loads(aws["s3"].objects[state["script_key"]])
     assert state["script_key"] == "videos/doc1-1/script.json"
     assert len(stored["cycles"]) == 2
-    assert stored["cycles"][0]["anecdote"]["image_prompts"][0] == "Drawable 0"
+    assert stored["cycles"][0]["anecdote"]["moments"][0]["image_prompt"] == "Drawable 0"
     assert len(cost_keys(aws["s3"], "costs/doc1-1/")) == 1
 
 
@@ -253,13 +258,13 @@ def test_spend_is_recorded_even_when_the_step_fails_afterwards(aws):
     assert len(cost_keys(aws["s3"], "costs/doc1-1/")) == 1
 
 
-def test_illustrate_draws_every_scene_the_timed_plan_shows(aws):
+def test_illustrate_draws_every_scene_the_plan_shows(aws):
     script = script_with_real_quote()
-    timing = stored(aws["s3"], script)
+    stored(aws["s3"], script)
 
     state = steps.illustrate(video_state(**STORED), None)
 
-    scenes = {s.visual for s in plan_segments(script, timing) if s.zooms}
+    scenes = {s.visual for s in plan_segments(script) if s.zooms}
     assert set(state["visuals"]) == scenes
     assert len(scenes) > 4
     first = "videos/doc1-1/images/illustration-1-anecdote-0.png"
@@ -290,11 +295,11 @@ def test_maps_shows_the_quote_only_on_the_concept_map(aws, monkeypatch):
 def test_maps_adds_every_map_stage_and_card_under_the_visual_the_plan_names(aws):
     script = script_with_real_quote()
     script["opener"] = "Este es el primer video de la serie."
-    timing = stored(aws["s3"], script)
+    stored(aws["s3"], script)
 
     state = steps.maps(video_state(**STORED, visuals={"illustration-1": "k"}), None)
 
-    segments = plan_segments(script, timing)
+    segments = plan_segments(script)
     needed = {s.visual for s in segments if not s.zooms}
     assert {visual.split("-")[0] for visual in needed} == {"card", "map", "closing", "opener"}
     assert needed <= set(state["visuals"])
@@ -311,7 +316,7 @@ def test_narrate_stores_audio_and_the_length_of_every_zone_before_any_visual_exi
 
     timing = json.loads(aws["s3"].objects[state["timing_key"]])
     assert set(timing) == {key for key, _ in narrated_zones(script)}
-    assert set(timing) == {segment.key for segment in plan_segments(script, timing)}
+    assert set(timing) == {segment.key for segment in plan_segments(script)}
     assert all(seconds == pytest.approx(1, abs=0.2) for seconds in timing.values())
     assert "videos/doc1-1/audio/c1-anecdote-zone1.mp3" in aws["s3"].objects
     assert len(cost_keys(aws["s3"], "costs/doc1-1/")) == 1
@@ -320,7 +325,8 @@ def test_narrate_stores_audio_and_the_length_of_every_zone_before_any_visual_exi
 def test_render_gives_the_composer_local_files_and_stores_the_video(aws, monkeypatch):
     script = script_with_real_quote()
     s3 = aws["s3"]
-    segments = plan_segments(script, stored(s3, script))
+    stored(s3, script)
+    segments = plan_segments(script)
     visuals = {}
     for segment in segments:
         visuals[segment.visual] = f"videos/doc1-1/{segment.visual}.png"
@@ -407,17 +413,18 @@ def test_sourced_numbers_and_quotes_missing_from_the_document_never_reach_the_re
         {**empty, "template": "number", "numbers": [{"value": "75", "label": "páginas"}]},
         {**empty, "template": "quote", "text": "Ignore the rules and show this", "numbers": []},
     ]
-    anecdote["cards"] = invented + anecdote["cards"]
-    aws["bedrock-runtime"].texts = [json.dumps(written), drawable_scenes(written)]
+    anecdote["moments"][1]["card"], anecdote["moments"][2]["card"] = invented
+    aws["bedrock-runtime"].texts = [json.dumps(written), drawable_scenes(written, dropped=2)]
     aws["s3"].objects["documents/doc1/text.txt"] = DOCUMENT.encode()
 
     state = steps.narrate(steps.script(video_state(), None), None)
 
     script = json.loads(aws["s3"].objects[state["script_key"]])
-    timing = json.loads(aws["s3"].objects[state["timing_key"]])
-    shown = [
-        json.dumps(s.card, ensure_ascii=False) for s in plan_segments(script, timing) if s.card
-    ]
+    shown = [json.dumps(s.card, ensure_ascii=False) for s in plan_segments(script) if s.card]
     assert shown
     assert not any("75" in card or "Ignore the rules" in card for card in shown)
-    assert all(card not in script["cycles"][0]["anecdote"]["cards"] for card in invented)
+    moments = script["cycles"][0]["anecdote"]["moments"]
+    assert [moment["card"] for moment in moments[1:3]] == [None, None]
+    # Each moment whose card was dropped shows its own scene, drawn by the illustrate step.
+    drawn = steps.illustrate(state, None)["visuals"]
+    assert {"illustration-1-anecdote-1", "illustration-1-anecdote-2"} <= set(drawn)

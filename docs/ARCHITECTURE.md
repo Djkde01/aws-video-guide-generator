@@ -11,7 +11,7 @@ flowchart TD
     C --> D[Write script for each video]
     D --> E[Verify literal quotes, numbers and quotes on cards in code]
     E --> H[Synthesize narration per zone]
-    H --> F[Generate the illustrations the timed plan shows]
+    H --> F[Generate the illustrations the script shows]
     F --> G[Render cards and visual stages: map, steps or table]
     G --> I[Render MP4 with ffmpeg]
     I --> J[Store video, transcript and real cost]
@@ -24,20 +24,20 @@ flowchart TD
 | Write script | Topic | Structured script with narrative beats | Mistral Large 3, structured output |
 | Verify quotes | Script and text | Accepted script, or one retry; cards checked against their templates and the text | Code on Lambda |
 | Narration | Script zones | Audio in S3, duration per zone | Amazon Polly generative |
-| Illustrations | Scene prompts of the anecdote and connection beats, and the timing | One image per scene the timed plan shows, in S3 | Stable Image Core on Bedrock |
+| Illustrations | Scene prompts of the moments that show their scene | One image per scene moment, in S3 | Stable Image Core on Bedrock |
 | Beat visuals | Map, steps or table JSON from the script | One image per reveal stage and per marked node or row | Graphviz on Lambda |
-| Cards | Cards of the anecdote and connection beats, the opener and the closing, and the timing | One full-frame image per reveal step of each card the timed plan shows | Graphviz on Lambda |
+| Cards | Cards of the moments that show one, the opener and the closing | One full-frame image per reveal step of each card | Graphviz on Lambda |
 | Render | Keys of images and audio, and the timing | MP4 | ffmpeg on a container-image Lambda |
 
-The workflow runs Script, Narrate, Illustrate, Maps and Render in that order. Narration only needs each zone's text, so it is recorded first, and the later steps plan the screen from its real durations.
+The workflow runs Script, Narrate, Illustrate, Maps and Render in that order. The script already says what each moment shows, so the images and cards do not depend on the narration; Render takes each frame's length from the recorded audio.
 
 Audio duration sets the timing: narration is synthesized one zone at a time, and each zone's length decides how long its image, card or map stage stays on screen.
 
 - **Map stages.** A map's narration is split by sentences into one segment per stage, so each stage appears when its audio starts. The script does not tie a stage to specific words.
 - **Zones.** Each beat is read in zones of at most 20 words, under 10 seconds even for a zone full of acronyms, and each zone has its own audio and shows something new. Short sentences share a zone, and a long one breaks at its commas.
-- **Frames.** The anecdote and connection beats change the full frame every 7 to 10 seconds of real narration. Their zones are split, in order and never inside one, into frames that keep as much of the narration as possible inside that window; real zones last up to 7.5 seconds, so some frames fall a little outside it.
-- **Illustrations and cards.** A scene opens each of those beats with a slow zoom, then cards follow, and a new scene comes after every 2 cards. A sections card shows one more section per frame and finishes its sections before the next scene. The other parts of a card, a hierarchy's bullets or a comparison's second number, reveal over the zones of its one frame without moving, as the steps of a beat visual do. When the cards run out a frame shows the next scene, and when the scenes run out too, it holds the frame before it. Cards past the beat's frames are not shown, and no text is drawn over an image. Only the scenes the plan shows are drawn. The script step rewrites every scene prompt in one call so they hold nothing written, because which scenes show is known only once the narration is recorded; it is the only step allowed to call the script model.
-- **Card templates.** The script model picks one of six templates per card and fills its fields: statement, hierarchy (title, subtitle, text, bullets), sections, number, comparison of two numbers, and quote. Code checks each card in the script step: a card that breaks its template becomes a statement, a number or quote not found verbatim in the document drops its card, and two cards in a row never share a template. The opener and the closing are statement cards. Every text on screen, cards and beat visuals, uses Atkinson Hyperlegible, installed in the Lambda image.
+- **Moments.** The anecdote and connection beats are written as moments: one or two sentences of about 18 to 25 words, the card that restates them and the scene that illustrates them. A beat reads its moments' narrations in order, and each moment is one full frame, held for the real audio of its zones. Each moment is split into zones on its own, so a moment over 20 words spans two zones and no zone crosses two frames.
+- **Illustrations and cards.** The first moment of each of those beats and every 3rd after it shows its scene with a slow zoom; the others hold their card still. A card's parts, a hierarchy's bullets, a section or a comparison's second number, reveal across the zones of its moment without moving, as the steps of a beat visual do. A moment whose card cannot be shown shows its own scene, and no text is drawn over an image. The script step stores only the cards shown, so the stored script says which moments show their scene: only those are drawn, and the script step rewrites only their prompts, in one call, so they hold nothing written. It is the only step allowed to call the script model.
+- **Card templates.** The script model picks one of six templates per card and fills its fields: statement, hierarchy (title, subtitle, text, bullets), sections, number, comparison of two numbers, and quote. Code checks each card in the script step: a card that breaks its template becomes a statement, a number or quote not found verbatim in the document drops its card, and two card frames in a row never share a template; a repeat after a fallback shows its moment's scene instead. The opener and the closing are statement cards. Every text on screen, cards and beat visuals, uses Atkinson Hyperlegible, installed in the Lambda image.
 
 ## Orchestration
 

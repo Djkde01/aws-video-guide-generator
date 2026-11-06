@@ -9,7 +9,6 @@ from video_guide import config
 from video_guide.cost import CostLedger, SpendLimitExceeded
 from video_guide.images import ImageFailed, ImageFiltered, drawable_script, illustrate_script
 from video_guide.model_call import ModelResponseInvalid
-from video_guide.narration import zones
 
 PNG = b"png bytes"
 
@@ -39,33 +38,35 @@ class FakeS3:
         self.objects[Key] = Body
 
 
-def script(connection="N", anecdote_prompts=("Scene 0",), connection_prompts=("Scene 1",)):
-    """One cycle whose two illustrated beats need one scene each, unless told otherwise."""
+CARD = {
+    "template": "statement",
+    "title": "",
+    "subtitle": "",
+    "text": "Una idea",
+    "bullets": [],
+    "sections": [],
+    "numbers": [],
+    "source": "",
+}
+
+
+def moment(prompt, card=CARD):
+    """A moment as the script step stores it: a card moment, or a scene one with no card."""
+    return {"narration": "N.", "card": card, "image_prompt": prompt}
+
+
+def script(anecdote=None, connection=None):
+    """One cycle whose two illustrated beats show one scene each, unless told otherwise."""
+    anecdote = anecdote or (moment("Scene 0", None),)
+    connection = connection or (moment("Scene 1", None),)
     return {
         "opener": "",
         "cycles": [
             {
-                "anecdote": {
-                    "narration": "N",
-                    "cards": [],
-                    "image_prompts": list(anecdote_prompts),
-                },
-                "connection": {
-                    "narration": connection,
-                    "cards": [],
-                    "image_prompts": list(connection_prompts),
-                },
+                "anecdote": {"moments": list(anecdote)},
+                "connection": {"moments": list(connection), "anecdote_callback": "x"},
             }
         ],
-    }
-
-
-def timing(written, seconds=9.0):
-    """Every zone of the illustrated beats read in this many seconds, a full change each."""
-    return {
-        f"c1-{beat}-zone{index}": seconds
-        for beat in ("anecdote", "connection")
-        for index in range(1, len(zones(written["cycles"][0][beat]["narration"])) + 1)
     }
 
 
@@ -78,17 +79,11 @@ def illustrate(client, s3=None, costs=None, written=None):
         "video",
         "bucket",
         written,
-        timing(written),
     )
 
 
 ANECDOTE = "videos/video/images/illustration-1-anecdote-0.png"
 CONNECTION = "videos/video/images/illustration-1-connection-0.png"
-# Each sentence fills its own zone, so these are 4 zones.
-FOUR_ZONES = " ".join(
-    "Esta es una oración larga que ocupa una zona entera de la narración, sin compartirla."
-    for _ in range(4)
-)
 
 
 FILTERED = "Filter reason: output image"
@@ -106,15 +101,17 @@ def test_each_scene_stores_its_own_image_under_its_visual():
     assert s3.objects[ANECDOTE] == PNG
 
 
-def test_scenes_a_beat_without_cards_draws_a_new_scene_for_each_change_in_order():
+def test_scenes_each_moment_that_shows_its_scene_is_drawn_in_order():
     client = FakeImageClient(None, None, None)
+    # The second moment shows its card, and the third lost its card, so it shows its scene.
+    connection = (moment("Scene 1", None), moment("Card", CARD), moment("Scene 2", None))
 
-    keys = illustrate(client, written=script(FOUR_ZONES, connection_prompts=("Scene 1", "Scene 2")))
+    keys = illustrate(client, written=script(connection=connection))
 
     assert list(keys) == [
         "illustration-1-anecdote-0",
         "illustration-1-connection-0",
-        "illustration-1-connection-1",
+        "illustration-1-connection-2",
     ]
     assert [body["prompt"].split("showing: ")[1][:7] for body in client.bodies] == [
         "Scene 0",
@@ -123,11 +120,12 @@ def test_scenes_a_beat_without_cards_draws_a_new_scene_for_each_change_in_order(
     ]
 
 
-def test_scenes_prompts_past_what_the_narration_needs_are_never_drawn():
+def test_scenes_the_prompt_of_a_card_moment_is_never_drawn():
     client = FakeImageClient(None, None)
     costs = CostLedger(limit_usd=Decimal("50"))
+    anecdote = (moment("Scene 0", None), moment("Extra", CARD))
 
-    keys = illustrate(client, costs=costs, written=script(anecdote_prompts=("Scene 0", "Extra")))
+    keys = illustrate(client, costs=costs, written=script(anecdote=anecdote))
 
     assert len(keys) == 2
     assert not any("Extra" in body["prompt"] for body in client.bodies)
@@ -242,20 +240,25 @@ def test_rewrite_replaces_each_scene_in_order(fake_bedrock):
 
     drawable = rewrite(client, written)
 
-    assert drawable["cycles"][0]["anecdote"]["image_prompts"] == ["Clara walks"]
-    assert drawable["cycles"][0]["connection"]["image_prompts"] == ["Clara smiles"]
-    assert written["cycles"][0]["anecdote"]["image_prompts"] == ["Scene 0"]
+    assert prompts(drawable, "anecdote") == ["Clara walks"]
+    assert prompts(drawable, "connection") == ["Clara smiles"]
+    assert prompts(written, "anecdote") == ["Scene 0"]
 
 
-def test_rewrite_sends_every_scene_in_one_call_because_the_timing_comes_later(fake_bedrock):
+def prompts(written, beat):
+    return [moment["image_prompt"] for moment in written["cycles"][0][beat]["moments"]]
+
+
+def test_rewrite_sends_only_the_scenes_shown_in_one_call(fake_bedrock):
     client = fake_bedrock(json.dumps({"scenes": ["A", "B", "C"]}))
+    anecdote = (moment("Scene 0", None), moment("Card", CARD), moment("Dropped", None))
 
-    drawable = rewrite(client, script(anecdote_prompts=("Scene 0", "Extra")))
+    drawable = rewrite(client, script(anecdote=anecdote))
 
     assert len(client.requests) == 1
-    assert scenes_sent(client) == ["Scene 0", "Extra", "Scene 1"]
-    assert drawable["cycles"][0]["anecdote"]["image_prompts"] == ["A", "B"]
-    assert drawable["cycles"][0]["connection"]["image_prompts"] == ["C"]
+    assert scenes_sent(client) == ["Scene 0", "Dropped", "Scene 1"]
+    assert prompts(drawable, "anecdote") == ["A", "Card", "B"]
+    assert prompts(drawable, "connection") == ["C"]
 
 
 def test_rewrite_asks_for_scenes_with_no_screen_page_or_board(fake_bedrock):

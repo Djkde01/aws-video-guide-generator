@@ -3,132 +3,91 @@
   "cycles": [
     {
       "anecdote": {
-        "narration": "Imagina a Clara, una desarrolladora que lleva semanas trabajando en un proyecto con un agente de IA. Cada vez que termina una tarea, el agente le dice que todo está listo, pero al probar el sistema, Clara encuentra errores que no fueron detectados. Frustrada, revisa el código una y otra vez, pero no entiende por qué el agente no los capturó. Un día, su compañero le sugiere probar un método diferente: en lugar de confiar en que el agente haga todo, Clara debe definir criterios claros desde el principio y exigir evidencia observable de que cada uno se cumple. Clara decide probarlo, pero no sabe por dónde empezar. ¿Cómo puede asegurarse de que el agente realmente haga lo que ella necesita?",
-        "cards": [
+        "moments": [
           {
-            "template": "statement",
-            "title": "",
-            "subtitle": "",
-            "text": "Clara y su proyecto",
-            "bullets": [],
-            "sections": [],
-            "numbers": [],
-            "source": ""
+            "narration": "Imagina a Clara, una desarrolladora que lleva semanas trabajando en un proyecto con un agente de IA.",
+            "card": {
+              "template": "statement",
+              "title": "",
+              "subtitle": "",
+              "text": "Clara y su proyecto",
+              "bullets": [],
+              "sections": [],
+              "numbers": [],
+              "source": ""
+            },
+            "image_prompt": "A young female developer, Clara, sitting at her desk in a modern home office, looking frustrated at her laptop screen. Her screen shows a code editor with errors highlighted. A small robot assistant icon is visible on the screen, giving a thumbs-up, but Clara looks skeptical. The room has soft lighting and a few plants."
           },
           {
-            "template": "hierarchy",
-            "title": "El agente aprueba tareas",
-            "subtitle": "",
-            "text": "",
-            "bullets": [],
-            "sections": [],
-            "numbers": [],
-            "source": ""
+            "narration": "Cada vez que termina una tarea, el agente le dice que todo está listo, pero al probar el sistema, Clara encuentra errores que no fueron detectados.",
+            "card": {
+              "template": "hierarchy",
+              "title": "El agente aprueba tareas",
+              "subtitle": "",
+              "text": "",
+              "bullets": [],
+              "sections": [],
+              "numbers": [],
+              "source": ""
+            },
+            "image_prompt": "A young female developer, Clara, sitting at her desk in a modern home office, looking frustrated at her laptop screen. Her screen shows a code editor with errors highlighted. A small robot assistant icon is visible on the screen, giving a thumbs-up, but Clara looks skeptical. The room has soft lighting and a few plants."
           },
           {
-            "template": "statement",
-            "title": "",
-            "subtitle": "",
-            "text": "Errores pasan desapercibidos",
-            "bullets": [],
-            "sections": [],
-            "numbers": [],
-            "source": ""
+            "narration": "Frustrada, revisa el código una y otra vez, pero no entiende por qué el agente no los capturó.",
+            "card": {
+              "template": "statement",
+              "title": "",
+              "subtitle": "",
+              "text": "Errores pasan desapercibidos",
+              "bullets": [],
+              "sections": [],
+              "numbers": [],
+              "source": ""
+            },
+            "image_prompt": "A young female developer, Clara, sitting at her desk in a modern home office, looking frustrated at her laptop screen. Her screen shows a code editor with errors highlighted. A small robot assistant icon is visible on the screen, giving a thumbs-up, but Clara looks skeptical. The room has soft lighting and a few plants."
           },
           {
-            "template": "hierarchy",
-            "title": "Frustración con el proceso",
-            "subtitle": "",
-            "text": "",
-            "bullets": [],
-            "sections": [],
-            "numbers": [],
-            "source": ""
+            "narration": "Un día, su compañero le sugiere probar un método diferente: en lugar de confiar en que el agente haga todo, Clara debe definir criterios claros desde el principio y exigir evidencia observable de que cada uno se cumple.",
+            "card": {
+              "template": "hierarchy",
+              "title": "Frustración con el proceso",
+              "subtitle": "",
+              "text": "",
+              "bullets": [],
+              "sections": [],
+              "numbers": [],
+              "source": ""
+            },
+            "image_prompt": "A young female developer, Clara, sitting at her desk in a modern home office, looking frustrated at her laptop screen. Her screen shows a code editor with errors highlighted. A small robot assistant icon is visible on the screen, giving a thumbs-up, but Clara looks skeptical. The room has soft lighting and a few plants. A moment later, the same scene."
           },
           {
-            "template": "statement",
-            "title": "",
-            "subtitle": "",
-            "text": "El compañero sugiere un método",
-            "bullets": [],
-            "sections": [],
-            "numbers": [],
-            "source": ""
+            "narration": "Clara decide probarlo, pero no sabe por dónde empezar.",
+            "card": {
+              "template": "statement",
+              "title": "",
+              "subtitle": "",
+              "text": "El compañero sugiere un método",
+              "bullets": [],
+              "sections": [],
+              "numbers": [],
+              "source": ""
+            },
+            "image_prompt": "A young female developer, Clara, sitting at her desk in a modern home office, looking frustrated at her laptop screen. Her screen shows a code editor with errors highlighted. A small robot assistant icon is visible on the screen, giving a thumbs-up, but Clara looks skeptical. The room has soft lighting and a few plants. A moment later, the same scene."
           },
           {
-            "template": "hierarchy",
-            "title": "Criterios claros desde el inicio",
-            "subtitle": "",
-            "text": "",
-            "bullets": [],
-            "sections": [],
-            "numbers": [],
-            "source": ""
-          },
-          {
-            "template": "statement",
-            "title": "",
-            "subtitle": "",
-            "text": "Evidencia observable requerida",
-            "bullets": [],
-            "sections": [],
-            "numbers": [],
-            "source": ""
-          },
-          {
-            "template": "hierarchy",
-            "title": "Clara no sabe cómo empezar",
-            "subtitle": "",
-            "text": "",
-            "bullets": [],
-            "sections": [],
-            "numbers": [],
-            "source": ""
-          },
-          {
-            "template": "statement",
-            "title": "",
-            "subtitle": "",
-            "text": "Confiar en el agente no funciona",
-            "bullets": [],
-            "sections": [],
-            "numbers": [],
-            "source": ""
-          },
-          {
-            "template": "hierarchy",
-            "title": "Revisar código una y otra vez",
-            "subtitle": "",
-            "text": "",
-            "bullets": [],
-            "sections": [],
-            "numbers": [],
-            "source": ""
-          },
-          {
-            "template": "statement",
-            "title": "",
-            "subtitle": "",
-            "text": "¿Cómo garantizar calidad?",
-            "bullets": [],
-            "sections": [],
-            "numbers": [],
-            "source": ""
-          },
-          {
-            "template": "hierarchy",
-            "title": "Definir expectativas desde el plan",
-            "subtitle": "",
-            "text": "",
-            "bullets": [],
-            "sections": [],
-            "numbers": [],
-            "source": ""
+            "narration": "¿Cómo puede asegurarse de que el agente realmente haga lo que ella necesita?",
+            "card": {
+              "template": "hierarchy",
+              "title": "Criterios claros desde el inicio",
+              "subtitle": "",
+              "text": "",
+              "bullets": [],
+              "sections": [],
+              "numbers": [],
+              "source": ""
+            },
+            "image_prompt": "A young female developer, Clara, sitting at her desk in a modern home office, looking frustrated at her laptop screen. Her screen shows a code editor with errors highlighted. A small robot assistant icon is visible on the screen, giving a thumbs-up, but Clara looks skeptical. The room has soft lighting and a few plants. A moment later, the same scene."
           }
-        ],
-        "image_prompts": [
-          "A young female developer, Clara, sitting at her desk in a modern home office, looking frustrated at her laptop screen. Her screen shows a code editor with errors highlighted. A small robot assistant icon is visible on the screen, giving a thumbs-up, but Clara looks skeptical. The room has soft lighting and a few plants.",
-          "A young female developer, Clara, sitting at her desk in a modern home office, looking frustrated at her laptop screen. Her screen shows a code editor with errors highlighted. A small robot assistant icon is visible on the screen, giving a thumbs-up, but Clara looks skeptical. The room has soft lighting and a few plants. A moment later, the same scene."
         ]
       },
       "concept": {
@@ -195,133 +154,105 @@
         }
       },
       "connection": {
-        "narration": "Volvamos a Clara. En su situación, el problema no era la falta de esfuerzo, sino la ausencia de un proceso claro que le permitiera validar el trabajo del agente. Si hubiera aplicado el método DWP, habría comenzado con una entrevista de aclaración para definir exactamente qué necesitaba el proyecto. En lugar de asumir que el agente entendía sus expectativas, habría establecido criterios de aceptación concretos, como pruebas automatizadas que debían pasar. Durante el desarrollo, habría exigido evidencia observable, como videos de las pruebas, para confirmar que cada criterio se cumplía. Así, cuando el agente le dijera que una tarea estaba lista, Clara podría revisar los videos y los resultados de las pruebas para asegurarse de que todo funcionaba como debía. El momento clave aquí es cuando Clara revisa el código sin rumbo, sin saber qué validar. Con DWP, ese momento se transforma en una revisión estructurada, basada en evidencia tangible.",
-        "cards": [
+        "moments": [
           {
-            "template": "statement",
-            "title": "",
-            "subtitle": "",
-            "text": "Clara sin proceso claro",
-            "bullets": [],
-            "sections": [],
-            "numbers": [],
-            "source": ""
+            "narration": "Volvamos a Clara. En su situación, el problema no era la falta de esfuerzo, sino la ausencia de un proceso claro que le permitiera validar el trabajo del agente.",
+            "card": {
+              "template": "statement",
+              "title": "",
+              "subtitle": "",
+              "text": "Clara sin proceso claro",
+              "bullets": [],
+              "sections": [],
+              "numbers": [],
+              "source": ""
+            },
+            "image_prompt": "A young female developer, Clara, sitting at her desk in a modern home office, looking frustrated at her laptop screen. Her screen shows a code editor with errors highlighted. A small robot assistant icon is visible on the screen, giving a thumbs-up, but Clara looks skeptical. The room has soft lighting and a few plants. The same person, after the lesson."
           },
           {
-            "template": "hierarchy",
-            "title": "Problema: falta de validación",
-            "subtitle": "",
-            "text": "",
-            "bullets": [],
-            "sections": [],
-            "numbers": [],
-            "source": ""
+            "narration": "Si hubiera aplicado el método DWP, habría comenzado con una entrevista de aclaración para definir exactamente qué necesitaba el proyecto.",
+            "card": {
+              "template": "hierarchy",
+              "title": "Problema: falta de validación",
+              "subtitle": "",
+              "text": "",
+              "bullets": [],
+              "sections": [],
+              "numbers": [],
+              "source": ""
+            },
+            "image_prompt": "A young female developer, Clara, sitting at her desk in a modern home office, looking frustrated at her laptop screen. Her screen shows a code editor with errors highlighted. A small robot assistant icon is visible on the screen, giving a thumbs-up, but Clara looks skeptical. The room has soft lighting and a few plants. The same person, after the lesson."
           },
           {
-            "template": "statement",
-            "title": "",
-            "subtitle": "",
-            "text": "Entrevista de aclaración primero",
-            "bullets": [],
-            "sections": [],
-            "numbers": [],
-            "source": ""
+            "narration": "En lugar de asumir que el agente entendía sus expectativas, habría establecido criterios de aceptación concretos, como pruebas automatizadas que debían pasar.",
+            "card": {
+              "template": "statement",
+              "title": "",
+              "subtitle": "",
+              "text": "Entrevista de aclaración primero",
+              "bullets": [],
+              "sections": [],
+              "numbers": [],
+              "source": ""
+            },
+            "image_prompt": "A young female developer, Clara, sitting at her desk in a modern home office, looking frustrated at her laptop screen. Her screen shows a code editor with errors highlighted. A small robot assistant icon is visible on the screen, giving a thumbs-up, but Clara looks skeptical. The room has soft lighting and a few plants. The same person, after the lesson."
           },
           {
-            "template": "hierarchy",
-            "title": "Criterios de aceptación definidos",
-            "subtitle": "",
-            "text": "",
-            "bullets": [],
-            "sections": [],
-            "numbers": [],
-            "source": ""
+            "narration": "Durante el desarrollo, habría exigido evidencia observable, como videos de las pruebas, para confirmar que cada criterio se cumplía.",
+            "card": {
+              "template": "hierarchy",
+              "title": "Criterios de aceptación definidos",
+              "subtitle": "",
+              "text": "",
+              "bullets": [],
+              "sections": [],
+              "numbers": [],
+              "source": ""
+            },
+            "image_prompt": "A young female developer, Clara, sitting at her desk in a modern home office, looking frustrated at her laptop screen. Her screen shows a code editor with errors highlighted. A small robot assistant icon is visible on the screen, giving a thumbs-up, but Clara looks skeptical. The room has soft lighting and a few plants. The same person, after the lesson. A moment later, the same scene."
           },
           {
-            "template": "statement",
-            "title": "",
-            "subtitle": "",
-            "text": "Pruebas automatizadas vinculadas",
-            "bullets": [],
-            "sections": [],
-            "numbers": [],
-            "source": ""
+            "narration": "Así, cuando el agente le dijera que una tarea estaba lista, Clara podría revisar los videos y los resultados de las pruebas para asegurarse de que todo funcionaba como debía.",
+            "card": {
+              "template": "statement",
+              "title": "",
+              "subtitle": "",
+              "text": "Pruebas automatizadas vinculadas",
+              "bullets": [],
+              "sections": [],
+              "numbers": [],
+              "source": ""
+            },
+            "image_prompt": "A young female developer, Clara, sitting at her desk in a modern home office, looking frustrated at her laptop screen. Her screen shows a code editor with errors highlighted. A small robot assistant icon is visible on the screen, giving a thumbs-up, but Clara looks skeptical. The room has soft lighting and a few plants. The same person, after the lesson. A moment later, the same scene."
           },
           {
-            "template": "hierarchy",
-            "title": "Evidencia observable requerida",
-            "subtitle": "",
-            "text": "",
-            "bullets": [],
-            "sections": [],
-            "numbers": [],
-            "source": ""
+            "narration": "El momento clave aquí es cuando Clara revisa el código sin rumbo, sin saber qué validar.",
+            "card": {
+              "template": "hierarchy",
+              "title": "Evidencia observable requerida",
+              "subtitle": "",
+              "text": "",
+              "bullets": [],
+              "sections": [],
+              "numbers": [],
+              "source": ""
+            },
+            "image_prompt": "A young female developer, Clara, sitting at her desk in a modern home office, looking frustrated at her laptop screen. Her screen shows a code editor with errors highlighted. A small robot assistant icon is visible on the screen, giving a thumbs-up, but Clara looks skeptical. The room has soft lighting and a few plants. The same person, after the lesson. A moment later, the same scene."
           },
           {
-            "template": "statement",
-            "title": "",
-            "subtitle": "",
-            "text": "Videos de pruebas como prueba",
-            "bullets": [],
-            "sections": [],
-            "numbers": [],
-            "source": ""
-          },
-          {
-            "template": "hierarchy",
-            "title": "Revisión estructurada",
-            "subtitle": "",
-            "text": "",
-            "bullets": [],
-            "sections": [],
-            "numbers": [],
-            "source": ""
-          },
-          {
-            "template": "statement",
-            "title": "",
-            "subtitle": "",
-            "text": "Agente no define la calidad",
-            "bullets": [],
-            "sections": [],
-            "numbers": [],
-            "source": ""
-          },
-          {
-            "template": "hierarchy",
-            "title": "Dueño del plan controla",
-            "subtitle": "",
-            "text": "",
-            "bullets": [],
-            "sections": [],
-            "numbers": [],
-            "source": ""
-          },
-          {
-            "template": "statement",
-            "title": "",
-            "subtitle": "",
-            "text": "De la frustración a la claridad",
-            "bullets": [],
-            "sections": [],
-            "numbers": [],
-            "source": ""
-          },
-          {
-            "template": "hierarchy",
-            "title": "Validación basada en evidencia",
-            "subtitle": "",
-            "text": "",
-            "bullets": [],
-            "sections": [],
-            "numbers": [],
-            "source": ""
+            "narration": "Con DWP, ese momento se transforma en una revisión estructurada, basada en evidencia tangible.",
+            "card": {
+              "template": "statement",
+              "title": "",
+              "subtitle": "",
+              "text": "Videos de pruebas como prueba",
+              "bullets": [],
+              "sections": [],
+              "numbers": [],
+              "source": ""
+            },
+            "image_prompt": "A young female developer, Clara, sitting at her desk in a modern home office, looking frustrated at her laptop screen. Her screen shows a code editor with errors highlighted. A small robot assistant icon is visible on the screen, giving a thumbs-up, but Clara looks skeptical. The room has soft lighting and a few plants. The same person, after the lesson. Later still, the same person, in a new place."
           }
-        ],
-        "image_prompts": [
-          "A young female developer, Clara, sitting at her desk in a modern home office, looking frustrated at her laptop screen. Her screen shows a code editor with errors highlighted. A small robot assistant icon is visible on the screen, giving a thumbs-up, but Clara looks skeptical. The room has soft lighting and a few plants. The same person, after the lesson.",
-          "A young female developer, Clara, sitting at her desk in a modern home office, looking frustrated at her laptop screen. Her screen shows a code editor with errors highlighted. A small robot assistant icon is visible on the screen, giving a thumbs-up, but Clara looks skeptical. The room has soft lighting and a few plants. The same person, after the lesson. A moment later, the same scene.",
-          "A young female developer, Clara, sitting at her desk in a modern home office, looking frustrated at her laptop screen. Her screen shows a code editor with errors highlighted. A small robot assistant icon is visible on the screen, giving a thumbs-up, but Clara looks skeptical. The room has soft lighting and a few plants. The same person, after the lesson. Later still, the same person, in a new place."
         ],
         "anecdote_callback": "Clara revisa el código sin rumbo"
       },

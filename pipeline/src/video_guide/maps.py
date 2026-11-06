@@ -35,8 +35,8 @@ FONT = "Atkinson Hyperlegible"
 CARD_ACCENT = "#a8591f"
 # Space around a card's text, in points, and the point sizes of its parts at 1920 wide.
 CARD_MARGIN = 150
-TITLE_SIZE, SUBTITLE_SIZE, BODY_SIZE, SOURCE_SIZE = 96, 64, 52, 44
-STATEMENT_SIZE, QUOTE_SIZE, NUMBER_SIZE = 84, 68, 220
+TITLE_SIZE, SUBTITLE_SIZE, BODY_SIZE, SOURCE_SIZE = 110, 72, 60, 52
+STATEMENT_SIZE, QUOTE_SIZE, NUMBER_SIZE = 110, 76, 220
 # An average character of the font is about half its size wide, so text wraps within the room.
 CHARACTER_WIDTH = 0.55
 TEXT_WIDTH = WIDTH - 2 * CARD_MARGIN
@@ -260,7 +260,7 @@ def _hierarchy(card: dict, step: int) -> tuple[str, str]:
         _text(f"• {bullet}", BODY_SIZE, index < step)
         for index, bullet in enumerate(card["bullets"])
     ]
-    return _table([[cell] for cell in cells], width=TEXT_WIDTH), "t"
+    return _table([[cell] for cell in cells]), "c"
 
 
 def _sections(card: dict, step: int) -> tuple[str, str]:
@@ -269,7 +269,7 @@ def _sections(card: dict, step: int) -> tuple[str, str]:
         cells.append(_text(section["heading"], SUBTITLE_SIZE, index <= step, CARD_ACCENT))
         if section["text"].strip():
             cells.append(_text(section["text"], BODY_SIZE, index <= step))
-    return _table([[cell] for cell in cells], width=TEXT_WIDTH), "t"
+    return _table([[cell] for cell in cells]), "c"
 
 
 def _numbers(card: dict, step: int) -> tuple[str, str]:
@@ -312,8 +312,8 @@ def card_source(card: dict, step: int) -> str:
 
     A hierarchy shows its title, subtitle and text first, then one more bullet at each step.
     Sections show one more section at each step, and a comparison its second number. Hidden parts
-    keep their place, so nothing shown moves as more appear. Statements, numbers and quotes are
-    centered; hierarchies and sections read from the top left.
+    keep their place, so nothing shown moves as more appear. Every card is centered on the frame;
+    hierarchies and sections read from the left edge of their centered block.
     """
     inner, place = CARD_LAYOUTS[card["template"]](card, step)
     # The node is the frame. A table would stretch what it holds to fill a fixed size.

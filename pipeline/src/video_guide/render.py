@@ -1,8 +1,8 @@
 """Plan what is read over which image, and compose it all into an MP4 with ffmpeg.
 
 Each beat is read in zones of a few seconds. A map beat shows the next stage or highlight of its
-visual in each zone. A beat read over illustrations changes its full frame every 7 to 10 seconds
-of real narration: a scene opens it, then cards follow, and a new scene comes every 3 changes.
+visual in each zone. A beat read over illustrations is written as moments of about 7 to 10
+seconds, and each moment is one full frame: its scene, or its card, for as long as it is read.
 Segment keys and visual ids are built here from counters, so model text never reaches ffmpeg.
 """
 
@@ -14,17 +14,13 @@ from pathlib import Path
 
 from video_guide.maps import card_steps, parts_of, stages_of
 from video_guide.narration import zones
-from video_guide.script import LINE_BEATS, beat_text, statement
+from video_guide.script import LINE_BEATS, beat_text, shows_scene, statement
 
 WIDTH, HEIGHT, FPS = 1920, 1080, 24
 ZOOM_RANGE = 0.1
 AUDIO_SAMPLE_RATE = 24_000
 ENCODE = ("-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p", "-r", str(FPS))
 BEATS = ("anecdote", "concept", "connection", "expansion")
-# A full-frame change holds this long, in seconds of real narration, whenever the zones allow it.
-MIN_FRAME_SECONDS, MAX_FRAME_SECONDS = 7.0, 10.0
-# Cards shown between two scenes, so a scene comes every 3 changes.
-CARDS_PER_SCENE = 2
 
 
 class RenderError(Exception):
@@ -72,7 +68,24 @@ def _spread(index: int, count: int, total: int) -> int:
     return (index + 1) * total // count - 1 if total >= count else min(index, total - 1)
 
 
+def _moment_zones(number: int, beat: str, cycle: dict) -> list[list[tuple[str, str]]]:
+    """The zones of each moment of an illustrated beat, numbered across the beat.
+
+    Each moment is split on its own, so no zone is read across two frames.
+    """
+    result, count = [], 0
+    for moment in cycle[beat]["moments"]:
+        pieces = zones(moment["narration"])
+        result.append(
+            [(f"c{number}-{beat}-zone{count + i + 1}", piece) for i, piece in enumerate(pieces)]
+        )
+        count += len(pieces)
+    return result
+
+
 def _beat_zones(number: int, beat: str, cycle: dict) -> list[tuple[str, str]]:
+    if beat in LINE_BEATS:
+        return [zone for moment in _moment_zones(number, beat, cycle) for zone in moment]
     pieces = zones(beat_text(cycle, beat))
     return [(f"c{number}-{beat}-zone{index + 1}", piece) for index, piece in enumerate(pieces)]
 
@@ -107,95 +120,36 @@ def _map_segments(number: int, beat: str, cycle: dict) -> list[Segment]:
     return segments
 
 
-def frames(seconds: list[float]) -> list[range]:
-    """Split zones, in order and never inside one, into frames of 7 to 10 seconds where possible.
-
-    The split keeps the total seconds outside that window to the minimum.
-    """
-
-    def off(held: float) -> float:
-        return max(0.0, MIN_FRAME_SECONDS - held) + max(0.0, held - MAX_FRAME_SECONDS)
-
-    # best[end] is the least time off for the zones before end, and where its last frame starts.
-    best: list[tuple[float, int]] = [(0.0, 0)]
-    for end in range(1, len(seconds) + 1):
-        best.append(
-            min((best[start][0] + off(sum(seconds[start:end])), start) for start in range(end))
-        )
-    bounds, end = [], len(seconds)
-    while end:
-        start = best[end][1]
-        bounds.append(range(start, end))
-        end = start
-    return bounds[::-1]
-
-
 def scene_visual(number: int, beat: str, index: int) -> str:
     """The id of a beat's illustration, the same for the step that draws it and for render."""
     return f"illustration-{number}-{beat}-{index}"
 
 
-def _line_segments(
-    number: int, beat: str, cycle: dict, durations: dict[str, float]
-) -> list[Segment]:
-    """Show each frame of a beat as a scene or a card.
+def _line_segments(number: int, beat: str, cycle: dict) -> list[Segment]:
+    """Show each moment of a beat as one full frame, while its zones are read.
 
-    A scene opens the beat, and a new one follows every 2 cards. A sections card shows one more
-    section per frame, and finishes its sections before the next scene. The other parts of a
-    card reveal over the zones of its one frame. When the cards run out, a frame shows the next
-    scene, and when the scenes run out too, it holds the frame before it. Cards past the frames
-    of the beat are never shown.
+    A scene moment shows its illustration, zooming slowly. A card moment holds its card still,
+    and reveals the card's parts across its zones, ending on the full card.
     """
-    pieces = _beat_zones(number, beat, cycle)
-    cards, prompts = cycle[beat]["cards"], cycle[beat]["image_prompts"]
     segments: list[Segment] = []
-    next_card = next_scene = cards_since_scene = 0
-    open_sections: tuple[int, int] | None = None
-    for frame in frames([durations[key] for key, _ in pieces]):
-        frame_pieces = [pieces[index] for index in frame]
-        count = len(frame_pieces)
-        scene_due = not segments or cards_since_scene >= CARDS_PER_SCENE or next_card == len(cards)
-        if open_sections:
-            position, step = open_sections
-            steps = [step] * count
-        elif scene_due and next_scene < len(prompts):
-            scene = scene_visual(number, beat, next_scene)
-            next_scene += 1
-            cards_since_scene = 0
-            segments += [Segment(key, piece, scene, True) for key, piece in frame_pieces]
+    for index, (moment, pieces) in enumerate(
+        zip(cycle[beat]["moments"], _moment_zones(number, beat, cycle), strict=True)
+    ):
+        if shows_scene(index, moment):
+            scene = scene_visual(number, beat, index)
+            segments += [Segment(key, piece, scene, True) for key, piece in pieces]
             continue
-        elif next_card < len(cards):
-            # A card also shows when a scene is due and every prompt has been shown.
-            position = next_card
-            next_card += 1
-            total = card_steps(cards[position])
-            sections = cards[position]["template"] == "sections"
-            steps = [0] * count if sections else [_spread(i, count, total) for i in range(count)]
-        else:
-            last = segments[-1]
-            segments += [
-                Segment(key, piece, last.visual, last.zooms, last.card)
-                for key, piece in frame_pieces
-            ]
-            continue
-        if cards[position]["template"] == "sections":
-            following = steps[0] + 1
-            more = following < card_steps(cards[position])
-            open_sections = (position, following) if more else None
-        cards_since_scene += 1
-        segments += [
-            Segment(
-                key, piece, f"card-{number}-{beat}-{position}-{step}", card=(cards[position], step)
-            )
-            for (key, piece), step in zip(frame_pieces, steps, strict=True)
-        ]
+        card, total = moment["card"], card_steps(moment["card"])
+        for zone, (key, piece) in enumerate(pieces):
+            step = _spread(zone, len(pieces), total)
+            visual = f"card-{number}-{beat}-{index}-{step}"
+            segments.append(Segment(key, piece, visual, card=(card, step)))
     return segments
 
 
-def plan_segments(script: dict, durations: dict[str, float]) -> list[Segment]:
+def plan_segments(script: dict) -> list[Segment]:
     """Every narrated zone in the transcript's order, with what shows while it is read.
 
-    durations holds the real seconds of each zone's audio, by key, as narrated_zones names them.
     The opener and the closing are read over a statement card of their own text.
     """
     segments = []
@@ -205,23 +159,12 @@ def plan_segments(script: dict, durations: dict[str, float]) -> list[Segment]:
     for number, cycle in enumerate(script["cycles"], start=1):
         for beat in BEATS:
             if beat in LINE_BEATS:
-                segments += _line_segments(number, beat, cycle, durations)
+                segments += _line_segments(number, beat, cycle)
             else:
                 segments += _map_segments(number, beat, cycle)
     closing = script["closing"]
     segments.append(Segment("closing", closing, "closing", card=(statement(closing), 0)))
     return segments
-
-
-def scenes_shown(script: dict, durations: dict[str, float]) -> set[str]:
-    """The illustrations the plan shows, so only those are drawn."""
-    return {
-        segment.visual
-        for number, cycle in enumerate(script["cycles"], start=1)
-        for beat in LINE_BEATS
-        for segment in _line_segments(number, beat, cycle, durations)
-        if segment.zooms
-    }
 
 
 def build_timeline(segments: list[Segment], durations: dict[str, float]) -> Timeline:

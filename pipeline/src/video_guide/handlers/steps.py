@@ -164,10 +164,9 @@ def illustrate(event: dict, _context: object) -> dict:
     s3 = boto3.client("s3")
     video_id = event["video"]["video_id"]
     written = _read_json(s3, event["script_key"])
-    timing = _read_json(s3, event["timing_key"])
     client = boto3.client("bedrock-runtime", config=BEDROCK_CONFIG)
     with _ledger(s3, video_id, "illustrate") as ledger:
-        visuals = illustrate_script(client, s3, ledger, video_id, _bucket(), written, timing)
+        visuals = illustrate_script(client, s3, ledger, video_id, _bucket(), written)
     return {**event, "visuals": visuals}
 
 
@@ -176,7 +175,6 @@ def maps(event: dict, _context: object) -> dict:
     video_id = event["video"]["video_id"]
     visuals = dict(event["visuals"])
     written = _read_json(s3, event["script_key"])
-    timing = _read_json(s3, event["timing_key"])
 
     def upload(visual: str, image: Path) -> None:
         key = f"videos/{video_id}/maps/{visual}.png"
@@ -196,9 +194,9 @@ def maps(event: dict, _context: object) -> dict:
                     render_highlights(concept_map, Path(directory), caption)
                 ):
                     upload(f"map-{number}-{beat}-h{index}", image)
-    # The cards depend on the narration's timing, the opener and the closing included.
+    # Each card moment's reveals, the opener and the closing included.
     with tempfile.TemporaryDirectory() as directory:
-        for segment in plan_segments(written, timing):
+        for segment in plan_segments(written):
             if segment.card and segment.visual not in visuals:
                 upload(segment.visual, render_card(*segment.card, Path(directory) / "card.png"))
     return {**event, "visuals": visuals}
@@ -228,7 +226,7 @@ def render(event: dict, _context: object) -> dict:
     s3 = boto3.client("s3")
     video_id = event["video"]["video_id"]
     timing = _read_json(s3, event["timing_key"])
-    segments = plan_segments(_read_json(s3, event["script_key"]), timing)
+    segments = plan_segments(_read_json(s3, event["script_key"]))
     timeline = build_timeline(segments, timing)
     video_key = f"videos/{video_id}/video.mp4"
     with tempfile.TemporaryDirectory() as directory:

@@ -3,21 +3,21 @@
   "cycles": [
     {
       "anecdote": {
-        "narration": "Marta llega el lunes y encuentra un cambio sin dueño.",
-        "cards": [
+        "moments": [
           {
-            "template": "statement",
-            "title": "",
-            "subtitle": "",
-            "text": "Marta llega el lunes y encuentra",
-            "bullets": [],
-            "sections": [],
-            "numbers": [],
-            "source": ""
+            "narration": "Marta llega el lunes y encuentra un cambio sin dueño.",
+            "card": {
+              "template": "statement",
+              "title": "",
+              "subtitle": "",
+              "text": "Marta llega el lunes y encuentra",
+              "bullets": [],
+              "sections": [],
+              "numbers": [],
+              "source": ""
+            },
+            "image_prompt": "A developer looking at a board full of unassigned sticky notes"
           }
-        ],
-        "image_prompts": [
-          "A developer looking at a board full of unassigned sticky notes"
         ]
       },
       "concept": {
@@ -48,21 +48,21 @@
         }
       },
       "connection": {
-        "narration": "Con un dueño claro, Marta habría sabido a quién preguntarle.",
-        "cards": [
+        "moments": [
           {
-            "template": "statement",
-            "title": "",
-            "subtitle": "",
-            "text": "Con un dueño claro, Marta habría",
-            "bullets": [],
-            "sections": [],
-            "numbers": [],
-            "source": ""
+            "narration": "Con un dueño claro, Marta habría sabido a quién preguntarle.",
+            "card": {
+              "template": "statement",
+              "title": "",
+              "subtitle": "",
+              "text": "Con un dueño claro, Marta habría",
+              "bullets": [],
+              "sections": [],
+              "numbers": [],
+              "source": ""
+            },
+            "image_prompt": "A developer looking at a board full of unassigned sticky notes The same person, after the lesson."
           }
-        ],
-        "image_prompts": [
-          "A developer looking at a board full of unassigned sticky notes The same person, after the lesson."
         ],
         "anecdote_callback": "Marta finding the unowned change"
       },
@@ -86,21 +86,21 @@
     },
     {
       "anecdote": {
-        "narration": "Marta recibe un reporte que dice que todo funciona.",
-        "cards": [
+        "moments": [
           {
-            "template": "statement",
-            "title": "",
-            "subtitle": "",
-            "text": "Marta recibe un reporte que dice",
-            "bullets": [],
-            "sections": [],
-            "numbers": [],
-            "source": ""
+            "narration": "Marta recibe un reporte que dice que todo funciona.",
+            "card": {
+              "template": "statement",
+              "title": "",
+              "subtitle": "",
+              "text": "Marta recibe un reporte que dice",
+              "bullets": [],
+              "sections": [],
+              "numbers": [],
+              "source": ""
+            },
+            "image_prompt": "A developer reading a report that shows only green checks"
           }
-        ],
-        "image_prompts": [
-          "A developer reading a report that shows only green checks"
         ]
       },
       "concept": {
@@ -121,21 +121,21 @@
         }
       },
       "connection": {
-        "narration": "Marta corre el gate y descubre que una prueba falla.",
-        "cards": [
+        "moments": [
           {
-            "template": "statement",
-            "title": "",
-            "subtitle": "",
-            "text": "Marta corre el gate y descubre",
-            "bullets": [],
-            "sections": [],
-            "numbers": [],
-            "source": ""
+            "narration": "Marta corre el gate y descubre que una prueba falla.",
+            "card": {
+              "template": "statement",
+              "title": "",
+              "subtitle": "",
+              "text": "Marta corre el gate y descubre",
+              "bullets": [],
+              "sections": [],
+              "numbers": [],
+              "source": ""
+            },
+            "image_prompt": "A developer reading a report that shows only green checks The same person, after the lesson."
           }
-        ],
-        "image_prompts": [
-          "A developer reading a report that shows only green checks The same person, after the lesson."
         ],
         "anecdote_callback": "Marta finding the unowned change"
       },

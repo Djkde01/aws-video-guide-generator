@@ -838,12 +838,29 @@ def test_templates_a_quote_has_its_source_smaller_below_it():
     assert visible(QUOTE, 0) == "“Tests come first in this guide” — La guía del equipo"
 
 
-def test_templates_a_hierarchy_reads_from_the_top_left():
-    title = next(t for t in card_texts(HIERARCHY, 0) if t.text == HIERARCHY["title"])
+@pytest.mark.parametrize("shown", [HIERARCHY, SECTIONS], ids=lambda c: c["template"])
+def test_templates_hierarchies_and_sections_are_centered_on_the_frame(shown, tmp_path):
+    x, y = ink_center(render_card(shown, last_step(shown), tmp_path / "card.png"))
 
-    # SVG puts the origin at the bottom, so the top of the frame is at -HEIGHT.
-    assert float(title.attrib["x"]) < WIDTH * 0.15
-    assert float(title.attrib["y"]) < -HEIGHT * 0.75
+    assert x == pytest.approx(WIDTH / 2, abs=WIDTH * 0.03)
+    assert y == pytest.approx(HEIGHT / 2, abs=HEIGHT * 0.05)
+
+
+@pytest.mark.parametrize("shown", [HIERARCHY, SECTIONS], ids=lambda c: c["template"])
+def test_templates_hierarchies_and_sections_read_from_one_left_edge(shown):
+    # SVG text starts at its x, so lines aligned to the left of their block share it.
+    lefts = {round(float(t.attrib["x"])) for t in card_texts(shown, last_step(shown))}
+
+    assert len(lefts) == 1
+
+
+@pytest.mark.parametrize("shown", [HIERARCHY, SECTIONS], ids=lambda c: c["template"])
+def test_templates_hierarchies_and_sections_are_large_enough_to_read_at_a_glance(shown):
+    sizes = sorted(set(sizes_by_text(shown).values()), reverse=True)
+
+    assert sizes[0] >= 110
+    assert sizes[1] >= 72
+    assert sizes[-1] >= 60
 
 
 def test_templates_a_long_statement_wraps_into_several_lines():
