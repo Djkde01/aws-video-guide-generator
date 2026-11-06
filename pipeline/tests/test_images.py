@@ -199,4 +199,6 @@ def test_style_every_prompt_asks_for_a_hand_drawn_scene_with_no_text():
         assert ", showing: " in body["prompt"]
         assert "Drawn by hand, not a photograph" in body["prompt"]
         assert "no words, letters or signs" in body["prompt"]
-        assert "Every screen, page, board and sign in it is blank" in body["prompt"]
+        # A screen in the scene drew made-up text, even when asked to be blank.
+        assert "Any screen faces away from the viewer" in body["prompt"]
+        assert "every page, board and sign is blank" in body["prompt"]

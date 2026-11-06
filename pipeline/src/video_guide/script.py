@@ -78,9 +78,9 @@ Rules:
   anecdote_callback.
 - opener and next_link follow the same rule: only the words read aloud.
 - image_prompts are always in English, even though the narration is in Spanish.
-- Each image prompt describes one scene with no text, signs or screens with writing in it:
-  people, places and actions, never a notebook, document, screen, whiteboard, sign or paper
-  with writing on it.
+- Each image prompt shows people in a place, doing something, told by pose, gesture, place,
+  light and mood. A screen, document, list, chart, board or sign is never its subject, and
+  never describe what a screen, page or board shows: the image cannot hold any text.
 - image_prompts holds the illustrations of an anecdote or connection beat, one scene each,
   following the story in order, each one clearly different from the one before.
   Write at least {beat_images} image_prompts in each of those beats.

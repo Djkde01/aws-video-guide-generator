@@ -760,6 +760,8 @@ def test_pacing_a_script_with_enough_lines_and_reveals_passes(fake_bedrock, scri
 def test_style_the_prompt_asks_for_an_illustration_with_no_text(fake_bedrock, script):
     system = prompt_sent(fake_bedrock, script, position=2, total=3)["system"][0]["text"]
 
-    assert "Each image prompt describes one scene with no text, signs or screens" in system
+    assert "the image cannot hold any text" in system
     # Asked for a checklist notebook and a screen, the image model drew made-up letters.
-    assert "never a notebook, document, screen, whiteboard, sign or paper" in system
+    # Asked only for no writing, the model still made screens and lists the subject in 7 of 11.
+    assert "Each image prompt shows people in a place, doing something" in system
+    assert "never describe what a screen, page or board shows" in system
