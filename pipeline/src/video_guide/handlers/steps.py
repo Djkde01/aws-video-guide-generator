@@ -19,7 +19,7 @@ from botocore.config import Config
 
 from video_guide.cost import CostLedger
 from video_guide.extract import extract_text
-from video_guide.images import illustrate_script
+from video_guide.images import drawable_script, illustrate_script
 from video_guide.limits import Limits
 from video_guide.maps import (
     MAP_BEATS,
@@ -161,8 +161,9 @@ def script(event: dict, _context: object) -> dict:
             total=video["total"],
         )
         verified = verify_quotes(client, ledger, video_id, text, written)
+        drawable = drawable_script(client, ledger, video_id, verified)
     script_key = f"videos/{video_id}/script.json"
-    _write_json(s3, script_key, verified)
+    _write_json(s3, script_key, drawable)
     return {**event, "script_key": script_key}
 
 

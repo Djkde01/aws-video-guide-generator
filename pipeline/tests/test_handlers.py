@@ -123,9 +123,11 @@ def tiny_video(path):
 
 def test_every_step_finds_what_the_earlier_steps_left(aws, monkeypatch):
     planned = {"title": "El ciclo", "summary": "S", "minutes": 5}
+    written = script_with_real_quote()
     aws["bedrock-runtime"].texts = [
         json.dumps({"videos": [planned]}),
-        json.dumps(script_with_real_quote()),
+        json.dumps(written),
+        drawable_scenes(written),
     ]
     monkeypatch.setattr(steps, "render_video", lambda *args: tiny_video(args[3]))
 
@@ -196,8 +198,15 @@ def test_plan_lists_each_video_with_its_position_and_the_limits_of_the_deploymen
     assert len(cost_keys(aws["s3"], "costs/doc1/")) == 1
 
 
-def test_script_stores_a_script_with_verified_quotes(aws):
-    aws["bedrock-runtime"].texts = [json.dumps(script_with_real_quote())]
+def drawable_scenes(written: dict) -> str:
+    """The rewrite of the scenes the script shows, one per scene."""
+    scenes = {s.visual for s in steps.plan_segments(written) if s.visual.startswith("illustration")}
+    return json.dumps({"scenes": [f"Drawable {i}" for i in range(len(scenes))]})
+
+
+def test_script_stores_a_script_with_verified_quotes_and_drawable_scenes(aws):
+    written = script_with_real_quote()
+    aws["bedrock-runtime"].texts = [json.dumps(written), drawable_scenes(written)]
     aws["s3"].objects["documents/doc1/text.txt"] = DOCUMENT.encode()
 
     state = steps.script(video_state(), None)
@@ -205,6 +214,7 @@ def test_script_stores_a_script_with_verified_quotes(aws):
     stored = json.loads(aws["s3"].objects[state["script_key"]])
     assert state["script_key"] == "videos/doc1-1/script.json"
     assert len(stored["cycles"]) == 2
+    assert stored["cycles"][0]["anecdote"]["image_prompts"][0] == "Drawable 0"
     assert len(cost_keys(aws["s3"], "costs/doc1-1/")) == 1
 
 

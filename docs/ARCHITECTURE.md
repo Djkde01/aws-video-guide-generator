@@ -35,7 +35,7 @@ Audio duration sets the timing: narration is synthesized one segment at a time, 
 
 - **Map stages.** A map's narration is split by sentences into one segment per stage, so each stage appears when its audio starts. The script does not tie a stage to specific words.
 - **Zones.** Each beat is read in zones of at most 20 words, under 10 seconds even for a zone full of acronyms, and each zone has its own audio and shows something new. Short sentences share a zone, and a long one breaks at its commas.
-- **Illustrations and cards.** The anecdote and connection beats work in groups of 3 zones, about 20 seconds: a new scene shows alone for one zone with a slow zoom, then a card shows its lines for the next two, revealed in stages without moving, as the steps of a beat visual are. Only the scenes the narration needs are drawn, and no text is drawn over an image.
+- **Illustrations and cards.** The anecdote and connection beats work in groups of 3 zones, about 20 seconds: a new scene shows alone for one zone with a slow zoom, then a card shows its lines for the next two, revealed in stages without moving, as the steps of a beat visual are. Only the scenes the narration needs are drawn, and no text is drawn over an image. Before they are drawn, the script step rewrites those scenes in one call so they hold nothing written; it is the only step allowed to call the script model.
 
 ## Orchestration
 

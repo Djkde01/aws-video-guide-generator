@@ -7,7 +7,8 @@ import pytest
 
 from video_guide import config
 from video_guide.cost import CostLedger, SpendLimitExceeded
-from video_guide.images import ImageFailed, ImageFiltered, illustrate_script
+from video_guide.images import ImageFailed, ImageFiltered, drawable_script, illustrate_script
+from video_guide.model_call import ModelResponseInvalid
 
 PNG = b"png bytes"
 
@@ -202,3 +203,65 @@ def test_style_every_prompt_asks_for_a_hand_drawn_scene_with_no_text():
         # A screen in the scene drew made-up text, even when asked to be blank.
         assert "Any screen faces away from the viewer" in body["prompt"]
         assert "every page, board and sign is blank" in body["prompt"]
+
+
+def rewrite(client, written=None, costs=None):
+    return drawable_script(
+        client, costs or CostLedger(limit_usd=Decimal("50")), "video", written or script()
+    )
+
+
+def scenes_sent(client):
+    user = client.requests[0]["messages"][0]["content"][0]["text"]
+    return json.loads(user.split("<scenes>")[1].split("</scenes>")[0])
+
+
+def test_rewrite_replaces_each_scene_the_narration_shows_in_order(fake_bedrock):
+    client = fake_bedrock(json.dumps({"scenes": ["Clara walks", "Clara smiles"]}))
+    written = script()
+
+    drawable = rewrite(client, written)
+
+    assert drawable["cycles"][0]["anecdote"]["image_prompts"] == ["Clara walks"]
+    assert drawable["cycles"][0]["connection"]["image_prompts"] == ["Clara smiles"]
+    assert written["cycles"][0]["anecdote"]["image_prompts"] == ["Scene 0"]
+
+
+def test_rewrite_sends_only_the_scenes_the_narration_needs_in_one_call(fake_bedrock):
+    client = fake_bedrock(json.dumps({"scenes": ["A", "B"]}))
+
+    drawable = rewrite(client, script(anecdote_prompts=("Scene 0", "Extra")))
+
+    assert len(client.requests) == 1
+    assert scenes_sent(client) == ["Scene 0", "Scene 1"]
+    assert drawable["cycles"][0]["anecdote"]["image_prompts"] == ["A"]
+
+
+def test_rewrite_asks_for_scenes_with_no_screen_page_or_board(fake_bedrock):
+    client = fake_bedrock(json.dumps({"scenes": ["A", "B"]}))
+
+    rewrite(client)
+
+    request = client.requests[0]
+    system = request["system"][0]["text"]
+    # The script model built 9 of 9 scenes in demo-run-8 around what a screen shows.
+    for banned in ("screen", "document", "whiteboard", "sticky note", "sign"):
+        assert banned in system
+    assert "same person" in system
+    assert request["modelId"] == config.SCRIPT_MODEL_ID
+
+
+def test_rewrite_is_charged_to_the_video(fake_bedrock):
+    costs = CostLedger(limit_usd=Decimal("50"))
+    client = fake_bedrock(
+        json.dumps({"scenes": ["A", "B"]}), input_tokens=1_000_000, output_tokens=1_000_000
+    )
+
+    rewrite(client, costs=costs)
+
+    assert costs.video_total("video") == Decimal("2.00")
+
+
+def test_rewrite_with_the_wrong_scene_count_is_rejected(fake_bedrock):
+    with pytest.raises(ModelResponseInvalid):
+        rewrite(fake_bedrock(json.dumps({"scenes": ["Only one"]})))
