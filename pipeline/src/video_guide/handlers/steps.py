@@ -23,15 +23,15 @@ from video_guide.images import illustrate_script
 from video_guide.limits import Limits
 from video_guide.maps import (
     MAP_BEATS,
+    render_card,
     render_closing,
     render_highlights,
-    render_line_panel,
     render_stages,
     stages_of,
 )
 from video_guide.narration import media_seconds, narrate_segment
 from video_guide.quotes import verify_quotes
-from video_guide.render import build_timeline, line_panels, plan_segments, render_video
+from video_guide.render import build_timeline, card_stages, plan_segments, render_video
 from video_guide.script import LINE_BEATS, beat_text, transcript, write_script
 from video_guide.series import PlannedVideo, plan_series
 
@@ -202,15 +202,16 @@ def maps(event: dict, _context: object) -> dict:
                     upload(f"map-{number}-{beat}-h{index}", image)
         for beat in LINE_BEATS:
             lines = cycle[beat]["lines"]
-            panels = dict(filter(None, line_panels(number, beat, beat_text(cycle, beat), lines)))
+            cards = dict(filter(None, card_stages(number, beat, beat_text(cycle, beat), lines)))
             with tempfile.TemporaryDirectory() as directory:
-                for visual, panel in panels.items():
-                    upload(visual, render_line_panel(lines, Path(directory) / "panel.png", **panel))
+                for visual, card in cards.items():
+                    upload(visual, render_card(lines, Path(directory) / "card.png", **card))
+    # The opener and the closing are read over a card of their own text.
+    texts = {"opener": written["opener"], "closing": written["closing"]}
     with tempfile.TemporaryDirectory() as directory:
-        image = render_closing(written["closing"], Path(directory) / "closing.png")
-        key = f"videos/{video_id}/maps/closing.png"
-        s3.upload_file(str(image), _bucket(), key)
-        visuals["closing"] = key
+        for visual, text in texts.items():
+            if text.strip():
+                upload(visual, render_closing(text, Path(directory) / f"{visual}.png"))
     return {**event, "visuals": visuals}
 
 
@@ -249,8 +250,7 @@ def render(event: dict, _context: object) -> dict:
     with tempfile.TemporaryDirectory() as directory:
         work = Path(directory)
         images = {}
-        shown = {shot.visual for shot in timeline.shots}
-        for visual in shown | {shot.overlay for shot in timeline.shots if shot.overlay}:
+        for visual in {shot.visual for shot in timeline.shots}:
             images[visual] = work / f"{visual}.png"
             s3.download_file(_bucket(), event["visuals"][visual], str(images[visual]))
         audio = {}

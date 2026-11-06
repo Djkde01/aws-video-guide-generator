@@ -27,15 +27,15 @@ flowchart TD
 | Verify quotes | Script and text | Accepted script, or one retry | Code on Lambda |
 | Illustrations | Scene prompts of the anecdote and connection beats | One image per scene the narration needs, in S3 | Stable Image Core on Bedrock |
 | Beat visuals | Map, steps or table JSON from the script | One image per reveal stage and per marked node or row | Graphviz on Lambda |
-| On-screen lines | Lines of the anecdote and connection beats | One transparent panel per line, and per marked line | Graphviz on Lambda |
+| Cards | Lines of the anecdote and connection beats, the opener and the closing | One full-frame card per stage of lines, and one for the opener and the closing | Graphviz on Lambda |
 | Narration | Script segments | Audio in S3, duration per segment | Amazon Polly generative |
 | Render | Keys of images and audio | MP4 | ffmpeg on a container-image Lambda |
 
 Audio duration sets the timing: narration is synthesized one segment at a time, and each segment's length decides how long its image or map stage stays on screen.
 
 - **Map stages.** A map's narration is split by sentences into one segment per stage, so each stage appears when its audio starts. The script does not tie a stage to specific words.
-- **Zones.** Each beat is read in zones of at most 24 words, about 9 seconds, and each zone has its own audio and shows something new. Short sentences share a zone, and a long one breaks at its commas.
-- **Illustrations.** The anecdote and connection beats move to a new scene every 3 zones, about 20 seconds, and only the scenes the narration needs are drawn. Each cut on a scene frames it anew, a wide shot or a close-up on either side, and reverses its slow zoom. Its on-screen lines appear in pages of three over the bottom-left corner, and each new line is a cut. A beat with more zones than lines marks its lines in turn.
+- **Zones.** Each beat is read in zones of at most 20 words, under 10 seconds even for a zone full of acronyms, and each zone has its own audio and shows something new. Short sentences share a zone, and a long one breaks at its commas.
+- **Illustrations and cards.** The anecdote and connection beats work in groups of 3 zones, about 20 seconds: a new scene shows alone for one zone with a slow zoom, then a card shows its lines for the next two, revealed in stages without moving, as the steps of a beat visual are. Only the scenes the narration needs are drawn, and no text is drawn over an image.
 
 ## Orchestration
 

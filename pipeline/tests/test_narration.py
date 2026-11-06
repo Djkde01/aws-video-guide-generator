@@ -168,3 +168,9 @@ def test_pacing_no_zone_passes_the_word_limit(text):
 
 def test_pacing_blank_text_has_no_zones():
     assert zones("  ") == []
+
+
+def test_pacing_a_full_zone_read_at_the_slowest_measured_pace_fits_10_seconds():
+    # Pedro read a zone full of acronyms such as DWP and RDD at 0.486 seconds a word in
+    # demo-run-6, which held a 24-word zone for 11.2 seconds.
+    assert MAX_ZONE_WORDS * 0.486 <= 10

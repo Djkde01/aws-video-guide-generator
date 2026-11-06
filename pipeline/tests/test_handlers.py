@@ -267,6 +267,7 @@ def test_maps_shows_the_quote_only_on_the_concept_map(aws, monkeypatch):
 
 def test_maps_adds_every_stage_of_every_map_under_the_visual_the_plan_names(aws):
     script = script_with_real_quote()
+    script["opener"] = "Este es el primer video de la serie."
     aws["s3"].objects["videos/doc1-1/script.json"] = json.dumps(script).encode()
 
     state = steps.maps(
@@ -275,9 +276,8 @@ def test_maps_adds_every_stage_of_every_map_under_the_visual_the_plan_names(aws)
 
     segments = steps.plan_segments(script)
     needed = {s.visual for s in segments if not s.visual.startswith("illustration")}
-    overlays = {segment.overlay for segment in segments if segment.overlay}
-    assert overlays
-    assert needed | overlays <= set(state["visuals"])
+    assert {visual.split("-")[0] for visual in needed} >= {"card", "map", "closing", "opener"}
+    assert needed <= set(state["visuals"])
     assert state["visuals"]["illustration-1"] == "k"
     first = state["visuals"]["map-1-concept-1"]
     assert aws["s3"].objects[first].startswith(b"\x89PNG")
@@ -304,9 +304,8 @@ def test_render_gives_the_composer_local_files_and_stores_the_video(aws, monkeyp
     s3.objects["videos/doc1-1/timing.json"] = json.dumps({s.key: 40.0 for s in segments}).encode()
     visuals = {}
     for segment in segments:
-        for visual in filter(None, (segment.visual, segment.overlay)):
-            visuals[visual] = f"videos/doc1-1/{visual}.png"
-            s3.objects[visuals[visual]] = b"image"
+        visuals[segment.visual] = f"videos/doc1-1/{segment.visual}.png"
+        s3.objects[visuals[segment.visual]] = b"image"
         s3.objects[f"videos/doc1-1/audio/{segment.key}.mp3"] = b"audio"
     seen = {}
 

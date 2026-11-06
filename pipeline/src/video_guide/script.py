@@ -78,7 +78,9 @@ Rules:
   anecdote_callback.
 - opener and next_link follow the same rule: only the words read aloud.
 - image_prompts are always in English, even though the narration is in Spanish.
-- Each image prompt describes one scene with no text, signs or screens with writing in it.
+- Each image prompt describes one scene with no text, signs or screens with writing in it:
+  people, places and actions, never a notebook, document, screen, whiteboard, sign or paper
+  with writing on it.
 - image_prompts holds the illustrations of an anecdote or connection beat, one scene each,
   following the story in order, each one clearly different from the one before.
   Write at least {beat_images} image_prompts in each of those beats.
@@ -102,8 +104,8 @@ Rules:
 - Keep every sentence under {zone_words} words, the opener and the closing included.
 - lines holds short Spanish on-screen lines for an anecdote or connection beat, of at most
   8 words each, that sum up what is said, in order.
-  Write at least {beat_lines} lines in each of those beats. They appear over the illustration as
-  the beat is read.
+  Write at least {beat_lines} lines in each of those beats. They appear on their own card, after
+  each illustration, as the beat is read.
 - map holds the visual of a concept or expansion beat, and kind picks the visual of the beat:
   table when the beat compares items along the same attributes,
   steps when it explains an ordered sequence,
@@ -232,17 +234,19 @@ def scenes_needed(text: str) -> int:
 
 
 def _check_pacing(number: int, cycle: dict) -> None:
-    """A beat needs its own lines or reveals for at least half its zones.
+    """A beat needs enough lines for its cards, and enough reveals for half its map zones.
 
-    Past them, the render marks earlier lines or parts in turn, which still changes the screen
-    but repeats what was shown.
+    An illustrated beat shows a card in 2 of every 3 zones, each with a new line or more, so a
+    missing line would keep a scene on screen for a second zone. Past its reveals, a map beat
+    marks its parts in turn, which still changes the screen but repeats what was shown.
     """
     for beat in LINE_BEATS:
         lines = cycle[beat]["lines"]
         for line in lines:
             if not line.strip() or len(line.split()) > MAX_LINE_WORDS:
                 raise ScriptRejected(f"Cycle {number} {beat} line {line!r} is blank or too long")
-        needed = math.ceil(len(zones(beat_text(cycle, beat))) / 2)
+        zone_count = len(zones(beat_text(cycle, beat)))
+        needed = zone_count - math.ceil(zone_count / ZONES_PER_IMAGE)
         if len(lines) < needed:
             raise ScriptRejected(
                 f"Cycle {number} {beat} needs {needed} on-screen lines for its narration, "

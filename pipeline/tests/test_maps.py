@@ -10,18 +10,16 @@ import pytest
 from video_guide.maps import (
     CELL_BACKGROUND,
     HEIGHT,
-    HIGHLIGHT,
     TABLE_CHARACTERS_PER_LINE,
     TEXT_COLOR,
     WIDTH,
     MapError,
+    card_source,
     closing_source,
     dot_source,
-    lines_source,
+    render_card,
     render_closing,
     render_highlights,
-    render_line_recaps,
-    render_lines,
     render_stages,
     stages_of,
     visual_problem,
@@ -721,66 +719,68 @@ def ink(path) -> int:
     )
 
 
-def test_lines_appear_one_at_a_time_on_a_panel_of_fixed_size(tmp_path):
-    images = render_lines(LINES[:3], tmp_path)
-
-    assert len(images) == 3
-    assert len({png_size(image) for image in images}) == 1
-    assert ink(images[0]) < ink(images[1]) < ink(images[2])
-
-
-def test_lines_start_a_new_page_after_three(tmp_path):
-    images = render_lines(LINES, tmp_path)
-
-    assert ink(images[3]) < ink(images[2])
-    assert drawn_line_texts(LINES, 3) == ["Pregunta al equipo"]
-
-
-def test_lines_panel_leaves_the_frame_around_it_transparent(tmp_path):
-    image = render_lines(LINES[:1], tmp_path)[0]
-
-    assert rgba(image)[3] == 0
-
-
-def drawn_line_texts(lines, shown) -> list[str]:
-    """The text of the lines drawn in a visible color. SVG drops the alpha of hidden ones."""
-    root = ElementTree.fromstring(graphviz(lines_source(lines, shown), "svg"))
+def render_cards(lines, directory) -> list:
+    """One card per stage of a page holding every line, like a scene's card as it is read."""
     return [
-        text.text
-        for text in root.iter(f"{SVG}text")
-        if text.attrib.get("fill", "").lower() in (TEXT_COLOR, HIGHLIGHT)
+        render_card(lines, directory / f"card-{shown}.png", first=0, last=len(lines), shown=shown)
+        for shown in range(len(lines))
     ]
 
 
-def test_lines_are_large_enough_to_read_over_a_1080p_frame():
-    root = ElementTree.fromstring(graphviz(lines_source(LINES, 0), "svg"))
+def test_cards_reveal_their_lines_in_stages_on_a_full_frame(tmp_path):
+    images = render_cards(LINES[:3], tmp_path)
+
+    assert {png_size(image) for image in images} == {(WIDTH, HEIGHT)}
+    assert ink(images[0]) < ink(images[1]) < ink(images[2])
+    # The card is its own screen: an opaque background, never drawn over an illustration.
+    assert rgba(images[0])[3] == 255
+
+
+def drawn_line_texts(lines, shown, first=0, last=None) -> list[str]:
+    """The text of the lines drawn in a visible color. SVG drops the alpha of hidden ones."""
+    last = len(lines) if last is None else last
+    source = card_source(lines, first=first, last=last, shown=shown)
+    root = ElementTree.fromstring(graphviz(source, "svg"))
+    texts = root.iter(f"{SVG}text")
+    return [text.text for text in texts if text.attrib.get("fill", "").lower() == TEXT_COLOR]
+
+
+def line_positions(lines, shown) -> dict:
+    source = card_source(lines, first=0, last=len(lines), shown=shown)
+    root = ElementTree.fromstring(graphviz(source, "svg"))
+    return {text.text: (text.attrib["x"], text.attrib["y"]) for text in root.iter(f"{SVG}text")}
+
+
+def test_cards_show_the_lines_of_their_page_up_to_the_newest():
+    assert drawn_line_texts(LINES, 1) == LINES[:2]
+    assert drawn_line_texts(LINES, 3, first=2, last=4) == LINES[2:4]
+
+
+def test_cards_keep_each_line_in_place_as_more_appear():
+    assert line_positions(LINES, 0) == line_positions(LINES, 3)
+
+
+def test_cards_text_is_large_enough_to_read_on_its_own():
+    source = card_source(LINES, first=0, last=4, shown=3)
+    root = ElementTree.fromstring(graphviz(source, "svg"))
     sizes = [float(text.attrib["font-size"]) for text in root.iter(f"{SVG}text")]
 
     assert sizes
-    assert min(sizes) >= 28
-
-
-def test_lines_panel_fits_beside_the_illustration(tmp_path):
-    long_lines = ["una palabra bastante larga " * 2] * 3
-
-    width, height = png_size(render_lines(long_lines, tmp_path)[-1])
-
-    assert width <= WIDTH * 0.6
-    assert height <= HEIGHT * 0.6
+    assert min(sizes) >= 48
 
 
 @pytest.mark.parametrize(
     "line", ['<b>x</b> & "y"', "</td></tr></table>", "a \\N b", "termina en \\"]
 )
-def test_lines_with_markup_are_drawn_as_text(line, tmp_path):
-    assert render_lines([line], tmp_path)
+def test_cards_draw_markup_as_text(line, tmp_path):
+    assert render_cards([line], tmp_path)
     assert " ".join(drawn_line_texts([line], 0)).split() == line.split()
 
 
 @pytest.mark.parametrize("line", ["", "   ", "nul\x00"])
-def test_lines_that_cannot_be_drawn_raise(line, tmp_path):
+def test_cards_with_lines_that_cannot_be_drawn_raise(line, tmp_path):
     with pytest.raises(MapError, match="label"):
-        render_lines([line], tmp_path)
+        render_cards([line], tmp_path)
 
 
 @pytest.mark.parametrize("visual", [TABLE, STEPS, PRODUCT_MAP])
@@ -805,24 +805,3 @@ def test_highlight_keeps_every_node_in_place():
     marked = json.loads(graphviz(dot_source(STEPS, stage, highlight=1), "json0"))["objects"]
 
     assert {node["name"]: node["pos"] for node in marked} == plain
-
-
-def test_lines_recap_marks_one_line_on_its_full_page(tmp_path):
-    (tmp_path / "plain").mkdir()
-    (tmp_path / "recap").mkdir()
-    plain = render_lines(LINES, tmp_path / "plain")
-    recaps = render_line_recaps(LINES, tmp_path / "recap")
-
-    assert len(recaps) == len(LINES)
-    assert png_size(recaps[0]) == png_size(plain[2])
-    assert rgba(recaps[0]) != rgba(plain[2])
-    assert drawn_line_texts(LINES, 0) == ["Ana abre el documento"]
-    root = ElementTree.fromstring(graphviz(lines_source(LINES, 0, highlight=1), "svg"))
-    assert [text.text for text in root.iter(f"{SVG}text")] == LINES[:3]
-
-
-def test_lines_panel_can_show_a_group_of_lines_across_pages():
-    root = ElementTree.fromstring(graphviz(lines_source(LINES, 3, first=1, last=4), "svg"))
-
-    assert [text.text for text in root.iter(f"{SVG}text")] == LINES[1:4]
-    assert {text.attrib["fill"] for text in root.iter(f"{SVG}text")} == {TEXT_COLOR}

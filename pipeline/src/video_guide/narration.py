@@ -39,8 +39,8 @@ def sentences(text: str) -> list[str]:
     return re.split(r"(?<=[.!?…])\s+", text.strip())
 
 
-# At the slowest rate measured on Polly, 0.373 seconds a word, a zone reads in about 9 seconds.
-MAX_ZONE_WORDS = 24
+# Pedro read a zone full of acronyms at 0.486 seconds a word, so 20 words stay under 10 seconds.
+MAX_ZONE_WORDS = 20
 CLAUSE_END = re.compile(r"(?<=[,;:])\s+")
 
 

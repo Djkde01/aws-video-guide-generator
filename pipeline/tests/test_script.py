@@ -666,6 +666,7 @@ def test_pacing_the_prompt_asks_for_lines_and_enough_reveals(fake_bedrock, scrip
     # A 5-minute video of 2 cycles: up to 127 words a beat, about 18 words a sentence.
     assert "lines holds short Spanish on-screen lines" in system
     assert "Write at least 8 lines in each of those beats" in system
+    assert "on their own card, after\n  each illustration" in system
     assert "Write at least 3 image_prompts in each of those beats" in system
     assert f"Keep every sentence under {MAX_ZONE_WORDS} words" in system
     assert "its own stage" in system
@@ -687,7 +688,11 @@ def test_pacing_lines_belong_to_the_illustrated_beats_in_the_schema(beat):
 
 @pytest.mark.parametrize("beat", LINE_BEATS)
 def test_pacing_a_beat_with_too_few_lines_is_rejected(fake_bedrock, script, beat):
-    script["cycles"][0][beat]["lines"] = script["cycles"][0][beat]["lines"][:1]
+    # Every card zone, 2 of each 3, needs a new line, or a scene stays on for a second zone.
+    zone_count = len(zones(script["cycles"][0][beat]["narration"]))
+    card_zones = zone_count - math.ceil(zone_count / 3)
+    assert card_zones > 1
+    script["cycles"][0][beat]["lines"] = script["cycles"][0][beat]["lines"][: card_zones - 1]
 
     with pytest.raises(ScriptRejected, match=f"Cycle 1 {beat} needs .* on-screen lines"):
         write(fake_bedrock, script)
@@ -756,3 +761,5 @@ def test_style_the_prompt_asks_for_an_illustration_with_no_text(fake_bedrock, sc
     system = prompt_sent(fake_bedrock, script, position=2, total=3)["system"][0]["text"]
 
     assert "Each image prompt describes one scene with no text, signs or screens" in system
+    # Asked for a checklist notebook and a screen, the image model drew made-up letters.
+    assert "never a notebook, document, screen, whiteboard, sign or paper" in system

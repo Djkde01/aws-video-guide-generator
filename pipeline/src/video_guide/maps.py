@@ -26,11 +26,10 @@ CELL_BACKGROUND = "#fff9ee"
 TEXT_COLOR = "#4a3a28"
 HIGHLIGHT = "#b5562f"
 HIGHLIGHT_CELL = "#f2c48d"
-# Fully transparent, so a hidden line keeps its place on the panel.
+# Fully transparent, so a hidden line keeps its place on the card.
 HIDDEN = "#00000000"
-PANEL_BACKGROUND = "#fff9eee6"
-LINES_PER_PAGE = 3
-LINE_CHARACTERS_PER_LINE = 30
+# A card line wraps before it crowds the frame, so a long one reads as two.
+CARD_CHARACTERS_PER_LINE = 40
 # The beats that carry a visual.
 MAP_BEATS = ("concept", "expansion")
 # Long labels and cells break into lines, and the counts stay small, so that the largest
@@ -238,68 +237,34 @@ def render_closing(text: str, image: Path) -> Path:
     return _render(closing_source(text), image, "the closing")
 
 
-def lines_source(
-    lines: list[str],
-    shown: int,
-    highlight: int | None = None,
-    first: int | None = None,
-    last: int | None = None,
-) -> str:
-    """A panel with lines[first:last], drawn up to line shown, with line highlight marked.
+def card_source(lines: list[str], first: int, last: int, shown: int) -> str:
+    """A full-frame card with lines[first:last], drawn up to line shown.
 
-    By default the panel is the page of LINES_PER_PAGE lines that holds line shown, or the whole
-    page of the highlighted line, so a long beat never fills the illustration with text.
+    Later lines are drawn in a hidden color, so the lines shown never move as more appear.
     """
-    if first is None:
-        if highlight is not None:
-            shown = min(len(lines), (highlight // LINES_PER_PAGE + 1) * LINES_PER_PAGE) - 1
-        first = shown // LINES_PER_PAGE * LINES_PER_PAGE
-    if last is None:
-        last = first + LINES_PER_PAGE
 
     def row(index: int, line: str) -> str:
-        text = _html_escaped(line, LINE_CHARACTERS_PER_LINE)
-        if index == highlight:
-            return f'<tr><td align="left"><font color="{HIGHLIGHT}">{text}</font></td></tr>'
         color = TEXT_COLOR if index <= shown else HIDDEN
+        text = _html_escaped(line, CARD_CHARACTERS_PER_LINE)
         return f'<tr><td align="left"><font color="{color}">{text}</font></td></tr>'
 
     rows = "".join(row(index, line) for index, line in enumerate(lines[first:last], start=first))
-    table = (
-        f'<table border="0" cellborder="0" cellspacing="0" cellpadding="14" style="rounded" '
-        f'bgcolor="{PANEL_BACKGROUND}">{rows}</table>'
-    )
+    table = f'<table border="0" cellborder="0" cellspacing="0" cellpadding="18">{rows}</table>'
     return "\n".join(
         [
             "digraph {",
-            f'graph [bgcolor="transparent", pad="0", dpi={POINTS_PER_INCH}];',
-            f'panel [shape=plain, fontname="DejaVu Sans", fontsize=44, label=<{table}>];',
+            f'graph [size="{WIDTH / POINTS_PER_INCH:.4f},{HEIGHT / POINTS_PER_INCH:.4f}!", '
+            f'pad="0.5", dpi={POINTS_PER_INCH}, viewport="{WIDTH},{HEIGHT}", '
+            f'bgcolor="{BACKGROUND}"];',
+            f'card [shape=plain, fontname="DejaVu Sans", fontsize=56, label=<{table}>];',
             "}",
         ]
     )
 
 
-def render_line_panel(lines: list[str], image: Path, **panel: int) -> Path:
-    """One transparent panel of on-screen lines, as lines_source describes it."""
-    return _render(lines_source(lines, **panel), image, "the lines")
-
-
-def render_lines(lines: list[str], directory: Path) -> list[Path]:
-    """One transparent panel per line, showing the lines of its page up to that one."""
-    return [
-        _render(lines_source(lines, shown), directory / f"lines-{shown}.png", "the lines")
-        for shown in range(len(lines))
-    ]
-
-
-def render_line_recaps(lines: list[str], directory: Path) -> list[Path]:
-    """One panel per line, with its whole page shown and that line marked."""
-    return [
-        _render(
-            lines_source(lines, 0, highlight=index), directory / f"recap-{index}.png", "the lines"
-        )
-        for index in range(len(lines))
-    ]
+def render_card(lines: list[str], image: Path, **card: int) -> Path:
+    """One card of on-screen lines, as card_source describes it."""
+    return _render(card_source(lines, **card), image, "the lines")
 
 
 def _checked_visual(visual: dict) -> None:
