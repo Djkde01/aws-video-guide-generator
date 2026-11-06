@@ -1,4 +1,5 @@
 import copy
+import itertools
 import json
 import re
 from decimal import Decimal
@@ -66,10 +67,18 @@ def card(template, **fields):
     return {"template": template, **empty, "bullets": [], "sections": [], "numbers": [], **fields}
 
 
+FILLER_IDS = itertools.count()
+
+
 def filler(count):
-    """Cards that alternate two templates, as the model is asked to vary them."""
+    """Cards that alternate two templates, as the model is asked to vary them.
+
+    Each says something new, as the model is asked, so none restates a card shown earlier.
+    """
     return [
-        card("statement", text=f"Una idea {n}") if n % 2 else card("hierarchy", title=f"Idea {n}")
+        card("statement", text=f"Una idea {next(FILLER_IDS)}")
+        if n % 2
+        else card("hierarchy", title=f"Idea {next(FILLER_IDS)}")
         for n in range(count)
     ]
 
@@ -830,7 +839,11 @@ def with_cards(script, cards, beat="anecdote"):
     while len(placed) < len(positions):
         n = len(placed)
         statement = placed[-1]["template"] == "statement"
-        placed.append(card("hierarchy", title=f"Idea {n}") if statement else filler(2)[1])
+        placed.append(
+            card("hierarchy", title=f"Idea {n}")
+            if statement
+            else card("statement", text=f"Una idea {n}")
+        )
     for position, placed_card in zip(positions, placed, strict=True):
         moments[position]["card"] = placed_card
     return script
@@ -1016,7 +1029,7 @@ def test_templates_the_prompt_describes_each_template_and_when_to_use_it(fake_be
         "quote: text is a passage copied literally from the document",
         "source names its author or the document's title",
         "Use number, comparison and quote only with values or passages copied exactly",
-        "never use the same template twice in a row",
+        "never the same template",
     ):
         assert described in system
 
@@ -1124,3 +1137,68 @@ def test_a_rejected_narration_names_the_text_that_is_not_spoken(fake_bedrock, sc
 
     with pytest.raises(ScriptRejected, match="La imagen muestra"):
         write(fake_bedrock, script)
+
+
+def test_templates_the_prompt_asks_for_varied_templates_and_cards_that_never_repeat(
+    fake_bedrock, script
+):
+    client = fake_bedrock(json.dumps(script))
+    write_script(
+        client,
+        CostLedger(limit_usd=Decimal("50")),
+        "video",
+        DOCUMENT,
+        video(5),
+        position=2,
+        total=3,
+    )
+
+    system = client.requests[0]["system"][0]["text"]
+    # demo-run-11 used only hierarchy and statement, and repeated a card's bullets.
+    assert "at least 3 different templates" in system
+    assert "a sections card" in system
+    assert "never repeat a title, subtitle, text or bullet" in system
+
+
+def test_templates_a_card_repeating_an_earlier_card_shows_its_scene(fake_bedrock, script):
+    first = card(
+        "hierarchy",
+        title="Control absoluto",
+        subtitle="El dueño decide",
+        bullets=["Revisor final de IA", "Evidencia validada"],
+    )
+    again = card(
+        "hierarchy",
+        title="Control en sus manos",
+        subtitle="El dueño decide",
+        bullets=["Revisor final de IA", "Entrega en sus manos"],
+    )
+    with_cards(script, [first], "anecdote")
+    with_cards(script, [again], "connection")
+
+    written = write(fake_bedrock, script)
+
+    assert shown(written, "anecdote")[0]["title"] == "Control absoluto"
+    assert all(c["title"] != "Control en sus manos" for c in shown(written, "connection"))
+
+
+def test_templates_a_statement_repeating_an_earlier_one_shows_its_scene(fake_bedrock, script):
+    with_cards(script, [card("statement", text="Primero la prueba, luego el código.")], "anecdote")
+    with_cards(script, [card("statement", text="Primero la prueba, luego el código")], "connection")
+
+    written = write(fake_bedrock, script)
+
+    assert [c["text"] for c in shown(written, "connection")].count(
+        "Primero la prueba, luego el código"
+    ) == 0
+
+
+def test_templates_cards_that_only_share_a_word_are_both_shown(fake_bedrock, script):
+    with_cards(script, [card("hierarchy", title="Evidencia visual", subtitle="Prueba")])
+    with_cards(
+        script, [card("hierarchy", title="Evidencia humana", subtitle="Firma")], "connection"
+    )
+
+    written = write(fake_bedrock, script)
+
+    assert shown(written, "connection")[0]["title"] == "Evidencia humana"

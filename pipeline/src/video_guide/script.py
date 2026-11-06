@@ -114,8 +114,10 @@ Rules:
   source names its author or the document's title.
   Use number, comparison and quote only with values or passages copied exactly from the
   document. Use statement for one strong idea, hierarchy for an idea and its details, sections
-  for the parts of one idea, and number or comparison for figures. Vary the templates, and
-  never use the same template twice in a row. Card text is in Spanish, except a quote.
+  for the parts of one idea, and number or comparison for figures. Across each beat's cards
+  use at least 3 different templates, including a sections card, and never the same template
+  twice in a row. Each card says something new: never repeat a title, subtitle, text or bullet
+  of another card in the video. Card text is in Spanish, except a quote.
 - Write at least {beat_sentences} full sentences in each beat, between {beat_words} and {beat_max}
   words. The video's duration depends on it.
 - A quote is one continuous passage from the document, of at most {quote_words} words,
@@ -247,9 +249,10 @@ def write_script(
     script["cycles"][-1]["expansion"]["next_link"] = ""
     _clean_spoken_text(script)
     _check_rules(script, cycles, total, video.minutes * WORDS_PER_MINUTE)
+    seen: set[str] = set()
     for cycle in script["cycles"]:
         for beat in LINE_BEATS:
-            _keep_shown_cards(cycle[beat]["moments"], document_text)
+            _keep_shown_cards(cycle[beat]["moments"], document_text, seen)
     return script
 
 
@@ -311,17 +314,40 @@ def shown_card(card: dict, document_text: str) -> dict | None:
     return statement(" ".join(words)) if words else None
 
 
-def _keep_shown_cards(moments: list[dict], document_text: str) -> None:
+def _phrases(card: dict) -> list[str]:
+    """A card's lines, compared without case, punctuation or spacing. Its headline comes first."""
+    figures = " ".join(f"{entry['value']} {entry['label']}" for entry in card["numbers"])
+    lines = [card["title"] or card["text"] or figures, card["subtitle"], card["text"]]
+    lines += card["bullets"]
+    lines += [
+        part for section in card["sections"] for part in (section["heading"], section["text"])
+    ]
+    return [" ".join(re.findall(r"\w+", line.lower())) for line in lines if line.strip()]
+
+
+def _repeats(card: dict, seen: set[str]) -> bool:
+    """Whether a card restates one shown earlier: its headline, or two of its lines, again."""
+    phrases = _phrases(card)
+    return bool(phrases) and (phrases[0] in seen or len(set(phrases) & seen) >= 2)
+
+
+def _keep_shown_cards(moments: list[dict], document_text: str, seen: set[str]) -> None:
     """Keep only the card each moment shows, so the stored script says which moments show scenes.
 
-    A scene moment keeps no card. A dropped card, or one that would repeat the template of the
-    card just before it, leaves its moment showing its own scene.
+    A scene moment keeps no card. A dropped card, one that would repeat the template of the card
+    just before it, or one that restates a card shown earlier in the video leaves its moment
+    showing its own scene. seen holds the lines of the cards shown so far, across beats.
     """
     previous = None
     for index, moment in enumerate(moments):
         card = None if index % SCENE_EVERY == 0 else shown_card(moment["card"], document_text)
         if card and previous and previous["template"] == card["template"]:
             card = None
+        # demo-run-11 showed a connection card with the subtitle and bullets of an anecdote card.
+        if card and _repeats(card, seen):
+            card = None
+        if card:
+            seen.update(_phrases(card))
         moment["card"] = previous = card
 
 

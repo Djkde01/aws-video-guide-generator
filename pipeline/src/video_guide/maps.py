@@ -129,17 +129,45 @@ def _node_style(node: dict, index: int, stage: int, highlight: int | None) -> st
     return f', fillcolor="{HIGHLIGHT}", fontcolor="white"' if index == highlight else ""
 
 
+def _is_deep(visual: dict) -> bool:
+    """A map of 3 or more levels, more than its widest level holds: top to bottom, it is thin."""
+    targets = {edge["target"] for edge in visual["edges"]}
+    level = [node["id"] for node in visual["nodes"] if node["id"] not in targets]
+    seen = set(level)
+    depth, breadth = 0, 0
+    while level:
+        depth += 1
+        breadth = max(breadth, len(level))
+        level = [
+            edge["target"]
+            for edge in visual["edges"]
+            if edge["source"] in level and edge["target"] not in seen
+        ]
+        level = list(dict.fromkeys(level))
+        seen.update(level)
+    return depth >= 3 and depth > breadth
+
+
+# Running left to right, a deep map is as wide as its labels. Two short lines make each node
+# narrower, so the whole map scales up further.
+DEEP_LABEL_CHARACTERS_PER_LINE = 16
+
+
 def _graph_lines(visual: dict, stage: int, highlight: int | None) -> list[str]:
     names: dict[str, str] = {}
     stages: dict[str, int] = {}
-    lines = []
+    deep = _is_deep(visual)
+    lines = ["rankdir=LR;"] if deep else []
     for index, node in enumerate(visual["nodes"]):
         if node["id"] in names:
             raise MapError(f"The map has a duplicate node id {node['id']!r}")
         names[node["id"]] = f"n{index}"
         stages[node["id"]] = node["stage"]
         style = _node_style(node, index, stage, highlight)
-        lines.append(f'n{index} [label="{_escaped(node["label"])}"{style}];')
+        # Wrapped before escaping, so a line break never splits an escape sequence.
+        pieces = textwrap.wrap(_checked(node["label"]), DEEP_LABEL_CHARACTERS_PER_LINE)
+        label = "\\n".join(map(_escaped, pieces)) if deep else _escaped(node["label"])
+        lines.append(f'n{index} [label="{label}"{style}];')
     for edge in visual["edges"]:
         for end in (edge["source"], edge["target"]):
             if end not in names:
@@ -193,9 +221,11 @@ def dot_source(visual: dict, stage: int, caption: str = "", highlight: int | Non
     highlight is the index of the node or row to mark, in list order.
     """
     # size fits the drawing to the frame, and viewport makes the image exactly the frame.
-    # ratio=fill spreads a map's nodes over the frame. Steps and tables scale up whole instead,
-    # so their text grows with the room they leave, inside a margin.
-    layout = "ratio=fill, " if visual["kind"] == "graph" else 'pad="0.5", '
+    # ratio=fill spreads a wide map's nodes over the frame. A deep map runs left to right and,
+    # like steps and tables, scales up whole, so its text grows with the room it leaves: spread,
+    # a 5-node chain stood in a thin column with labels too small to read (demo-run-11).
+    spread = visual["kind"] == "graph" and not _is_deep(visual)
+    layout = "ratio=fill, " if spread else 'pad="0.5", '
     lines = [
         "digraph {",
         f"graph [{_caption_attributes(caption) if caption.strip() else ''}"

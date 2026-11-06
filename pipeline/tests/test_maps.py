@@ -908,3 +908,68 @@ def test_highlight_keeps_every_node_in_place():
     marked = json.loads(graphviz(dot_source(STEPS, stage, highlight=1), "json0"))["objects"]
 
     assert {node["name"]: node["pos"] for node in marked} == plain
+
+
+CHAIN_MAP = graph(
+    {
+        "nodes": [
+            {"id": f"n{index}", "label": label, "stage": index + 1}
+            for index, label in enumerate(
+                [
+                    "Competencia de planes",
+                    "Costo de revisiones",
+                    "Herramientas cambiantes",
+                    "Validación de videos",
+                    "Evidencia humana",
+                ]
+            )
+        ],
+        "edges": [{"source": f"n{index}", "target": f"n{index + 1}"} for index in range(4)],
+    }
+)
+
+
+def ink_box(path) -> tuple[int, int]:
+    """The width and height of the box around every dark pixel."""
+    pixels = rgba(path)
+    dark = [
+        index // 4
+        for index in range(0, len(pixels), 4)
+        if sum(pixels[index : index + 3]) < 450 and pixels[index + 3] > 200
+    ]
+    xs = [pixel % WIDTH for pixel in dark]
+    ys = [pixel // WIDTH for pixel in dark]
+    return max(xs) - min(xs), max(ys) - min(ys)
+
+
+def test_a_long_chain_map_runs_across_the_frame_and_grows_to_fill_it(tmp_path):
+    # In demo-run-11 a 5-node chain stood in a thin column, its labels too small to read.
+    last = render_stages(CHAIN_MAP, tmp_path)[-1]
+
+    width, height = ink_box(last)
+
+    assert width > WIDTH * 0.75
+    assert height < HEIGHT * 0.5
+
+
+WIDE_MAP = graph(
+    {
+        "nodes": [{"id": "root", "label": "Plan", "stage": 1}]
+        + [{"id": f"leaf{index}", "label": f"Parte {index}", "stage": 2} for index in range(4)],
+        "edges": [{"source": "root", "target": f"leaf{index}"} for index in range(4)],
+    }
+)
+
+
+def test_a_wide_map_keeps_its_ranks_top_to_bottom_spread_over_the_frame():
+    source = dot_source(WIDE_MAP, 2)
+
+    assert "rankdir=LR" not in source
+    assert "ratio=fill" in source
+
+
+def test_a_long_chain_map_wraps_its_labels_so_its_nodes_grow():
+    source = dot_source(CHAIN_MAP, 5)
+
+    assert 'label="Herramientas\\ncambiantes"' in source
+    assert 'label="Evidencia humana"' in source
