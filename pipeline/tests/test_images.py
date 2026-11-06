@@ -9,6 +9,7 @@ from video_guide import config
 from video_guide.cost import CostLedger, SpendLimitExceeded
 from video_guide.images import ImageFailed, ImageFiltered, drawable_script, illustrate_script
 from video_guide.model_call import ModelResponseInvalid
+from video_guide.narration import zones
 
 PNG = b"png bytes"
 
@@ -44,21 +45,40 @@ def script(connection="N", anecdote_prompts=("Scene 0",), connection_prompts=("S
         "opener": "",
         "cycles": [
             {
-                "anecdote": {"narration": "N", "image_prompts": list(anecdote_prompts)},
-                "connection": {"narration": connection, "image_prompts": list(connection_prompts)},
+                "anecdote": {
+                    "narration": "N",
+                    "cards": [],
+                    "image_prompts": list(anecdote_prompts),
+                },
+                "connection": {
+                    "narration": connection,
+                    "cards": [],
+                    "image_prompts": list(connection_prompts),
+                },
             }
         ],
     }
 
 
+def timing(written, seconds=9.0):
+    """Every zone of the illustrated beats read in this many seconds, a full change each."""
+    return {
+        f"c1-{beat}-zone{index}": seconds
+        for beat in ("anecdote", "connection")
+        for index in range(1, len(zones(written["cycles"][0][beat]["narration"])) + 1)
+    }
+
+
 def illustrate(client, s3=None, costs=None, written=None):
+    written = written or script()
     return illustrate_script(
         client,
         s3 or FakeS3(),
         costs or CostLedger(limit_usd=Decimal("50")),
         "video",
         "bucket",
-        written or script(),
+        written,
+        timing(written),
     )
 
 
@@ -86,7 +106,7 @@ def test_each_scene_stores_its_own_image_under_its_visual():
     assert s3.objects[ANECDOTE] == PNG
 
 
-def test_scenes_a_long_beat_draws_a_new_scene_every_3_zones_in_order():
+def test_scenes_a_beat_without_cards_draws_a_new_scene_for_each_change_in_order():
     client = FakeImageClient(None, None, None)
 
     keys = illustrate(client, written=script(FOUR_ZONES, connection_prompts=("Scene 1", "Scene 2")))
@@ -216,7 +236,7 @@ def scenes_sent(client):
     return json.loads(user.split("<scenes>")[1].split("</scenes>")[0])
 
 
-def test_rewrite_replaces_each_scene_the_narration_shows_in_order(fake_bedrock):
+def test_rewrite_replaces_each_scene_in_order(fake_bedrock):
     client = fake_bedrock(json.dumps({"scenes": ["Clara walks", "Clara smiles"]}))
     written = script()
 
@@ -227,14 +247,15 @@ def test_rewrite_replaces_each_scene_the_narration_shows_in_order(fake_bedrock):
     assert written["cycles"][0]["anecdote"]["image_prompts"] == ["Scene 0"]
 
 
-def test_rewrite_sends_only_the_scenes_the_narration_needs_in_one_call(fake_bedrock):
-    client = fake_bedrock(json.dumps({"scenes": ["A", "B"]}))
+def test_rewrite_sends_every_scene_in_one_call_because_the_timing_comes_later(fake_bedrock):
+    client = fake_bedrock(json.dumps({"scenes": ["A", "B", "C"]}))
 
     drawable = rewrite(client, script(anecdote_prompts=("Scene 0", "Extra")))
 
     assert len(client.requests) == 1
-    assert scenes_sent(client) == ["Scene 0", "Scene 1"]
-    assert drawable["cycles"][0]["anecdote"]["image_prompts"] == ["A"]
+    assert scenes_sent(client) == ["Scene 0", "Extra", "Scene 1"]
+    assert drawable["cycles"][0]["anecdote"]["image_prompts"] == ["A", "B"]
+    assert drawable["cycles"][0]["connection"]["image_prompts"] == ["C"]
 
 
 def test_rewrite_asks_for_scenes_with_no_screen_page_or_board(fake_bedrock):

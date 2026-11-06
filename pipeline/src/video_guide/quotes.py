@@ -30,12 +30,17 @@ def _collapse_whitespace(text: str) -> str:
     return " ".join(text.split())
 
 
-def quote_in_document(quote: str, document_text: str) -> bool:
-    collapsed = _collapse_whitespace(quote)
-    if len(collapsed.split()) < MIN_QUOTE_WORDS:
-        return False
+def text_in_document(text: str, document_text: str) -> bool:
+    """Whether the text appears in the document as written, whole words and all."""
+    collapsed = _collapse_whitespace(text)
     whole_words = rf"(?<!\w){re.escape(collapsed)}(?!\w)"
-    return re.search(whole_words, _collapse_whitespace(document_text)) is not None
+    return (
+        bool(collapsed) and re.search(whole_words, _collapse_whitespace(document_text)) is not None
+    )
+
+
+def quote_in_document(quote: str, document_text: str) -> bool:
+    return len(quote.split()) >= MIN_QUOTE_WORDS and text_in_document(quote, document_text)
 
 
 def verify_quotes(

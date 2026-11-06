@@ -1,8 +1,11 @@
 FROM public.ecr.aws/docker/library/python:3.12-slim-bookworm
 
+# Atkinson Hyperlegible draws every text on screen. DejaVu stays for the symbols it lacks.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ffmpeg graphviz fonts-dejavu-core \
+    && apt-get install -y --no-install-recommends ffmpeg graphviz fontconfig fonts-dejavu-core \
     && rm -rf /var/lib/apt/lists/*
+COPY fonts/ /usr/share/fonts/truetype/atkinson-hyperlegible/
+RUN fc-cache -f
 
 WORKDIR /app
 COPY pyproject.toml uv.lock ./

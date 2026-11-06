@@ -8,8 +8,8 @@ from typing import Any
 from video_guide import config
 from video_guide.cost import CostLedger
 from video_guide.model_call import call_structured, data_block
-from video_guide.render import scene_visual
-from video_guide.script import LINE_BEATS, beat_text, scenes_needed
+from video_guide.render import scene_visual, scenes_shown
+from video_guide.script import LINE_BEATS
 
 REWORDED_PREFIX = "A calm, harmless, everyday scene, suitable for all audiences:"
 # The script model built 9 of 9 scenes in demo-run-8 around what a screen shows, despite its rule,
@@ -68,25 +68,23 @@ def _generate(client: Any, ledger: CostLedger, video_id: str, subject: str) -> b
     raise ImageFailed(finish_reason)
 
 
-def _needed(script: dict) -> list[tuple[int, str, int, str]]:
-    """Each scene the narration shows, as cycle number, beat, index and prompt, in order."""
+def _prompts(script: dict) -> list[tuple[int, str, int, str]]:
+    """Each scene prompt of the illustrated beats, as cycle number, beat, index and prompt."""
     return [
         (number, beat, index, subject)
         for number, cycle in enumerate(script["cycles"], start=1)
         for beat in LINE_BEATS
-        for index, subject in enumerate(
-            cycle[beat]["image_prompts"][: scenes_needed(beat_text(cycle, beat))]
-        )
+        for index, subject in enumerate(cycle[beat]["image_prompts"])
     ]
 
 
 def drawable_script(client: Any, ledger: CostLedger, video_id: str, script: dict) -> dict:
-    """Return the script with each scene it shows rewritten without anything written, in one call.
+    """Return the script with every scene rewritten without anything written, in one call.
 
-    It runs in the script step, the only one allowed to call the script model. Prompts past what
-    the narration needs are dropped, so they never cost.
+    It runs in the script step, the only one allowed to call the script model. Which scenes show
+    depends on the narration's real timing, recorded later, so every prompt is rewritten.
     """
-    scenes = _needed(script)
+    scenes = _prompts(script)
     count = len(scenes)
     result = call_structured(
         client,
@@ -110,25 +108,32 @@ def drawable_script(client: Any, ledger: CostLedger, video_id: str, script: dict
         max_tokens=REWRITE_TOKENS_PER_SCENE * count + 200,
     )
     drawable = copy.deepcopy(script)
-    for cycle in drawable["cycles"]:
-        for beat in LINE_BEATS:
-            cycle[beat]["image_prompts"] = []
-    for (number, beat, _, _), subject in zip(scenes, result["scenes"], strict=True):
-        drawable["cycles"][number - 1][beat]["image_prompts"].append(subject)
+    for (number, beat, index, _), subject in zip(scenes, result["scenes"], strict=True):
+        drawable["cycles"][number - 1][beat]["image_prompts"][index] = subject
     return drawable
 
 
 def illustrate_script(
-    client: Any, s3: Any, ledger: CostLedger, video_id: str, bucket: str, script: dict
+    client: Any,
+    s3: Any,
+    ledger: CostLedger,
+    video_id: str,
+    bucket: str,
+    script: dict,
+    durations: dict[str, float],
 ) -> dict[str, str]:
     """Return the image key of each scene the render shows, by visual, in order.
 
-    Only the scenes the narration needs are drawn, so extra prompts never cost. A filtered scene
-    may hold the previous scene's key.
+    durations holds the narration's real seconds by zone, which decide the scenes shown. Only
+    those are drawn, so extra prompts never cost. A filtered scene may hold the previous scene's
+    key.
     """
+    shown = scenes_shown(script, durations)
     keys: dict[str, str] = {}
-    for number, beat, index, subject in _needed(script):
+    for number, beat, index, subject in _prompts(script):
         visual = scene_visual(number, beat, index)
+        if visual not in shown:
+            continue
         image = _generate(client, ledger, video_id, subject)
         if image is None:
             image = _generate(client, ledger, video_id, f"{REWORDED_PREFIX} {subject}")

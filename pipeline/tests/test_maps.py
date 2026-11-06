@@ -8,6 +8,7 @@ import jsonschema
 import pytest
 
 from video_guide.maps import (
+    CARD_ACCENT,
     CELL_BACKGROUND,
     HEIGHT,
     TABLE_CHARACTERS_PER_LINE,
@@ -15,10 +16,8 @@ from video_guide.maps import (
     WIDTH,
     MapError,
     card_source,
-    closing_source,
     dot_source,
     render_card,
-    render_closing,
     render_highlights,
     render_stages,
     stages_of,
@@ -657,38 +656,6 @@ def test_steps_beyond_six_are_rejected():
     assert "6" in visual_problem(steps)
 
 
-def drawn_closing(text: str) -> list[str]:
-    root = ElementTree.fromstring(graphviz(closing_source(text), "svg"))
-    return [element.text for element in root.iter(f"{SVG}text")]
-
-
-def test_closing_card_shows_the_whole_text_on_a_full_frame(tmp_path):
-    text = "Antes de la próxima sesión, escribí los criterios de tu próxima tarea y traelos."
-
-    image = render_closing(text, tmp_path / "closing.png")
-
-    assert png_size(image) == (WIDTH, HEIGHT)
-    assert " ".join(drawn_closing(text)) == text
-    assert len(drawn_closing(text)) > 1
-
-
-@pytest.mark.parametrize("text", ['¿Y "esto"? \\N <b>no</b> &amp;', 'x"]; n9 [label="owned'])
-def test_closing_card_draws_markup_as_text(text):
-    assert " ".join(drawn_closing(text)) == text
-
-
-def test_closing_card_text_is_large_enough_to_read():
-    root = ElementTree.fromstring(graphviz(closing_source("¿Qué vas a probar primero?"), "svg"))
-    sizes = [
-        float(text.attrib["font-size"]) * drawn_scale(root) for text in root.iter(f"{SVG}text")
-    ]
-
-    assert min(sizes) >= 48
-
-
-LINES = ["Ana abre el documento", "Lo lee dos veces", "Anota sus dudas", "Pregunta al equipo"]
-
-
 def rgba(path) -> bytes:
     return subprocess.run(
         [
@@ -709,78 +676,197 @@ def rgba(path) -> bytes:
     ).stdout
 
 
-def ink(path) -> int:
-    """How many pixels hold dark, opaque text."""
-    pixels = rgba(path)
-    return sum(
-        1
-        for index in range(0, len(pixels), 4)
-        if pixels[index + 3] > 200 and sum(pixels[index : index + 3]) < 300
-    )
+def card(template, **fields):
+    """A card with every field the schema requires, and only these filled."""
+    empty = {"title": "", "subtitle": "", "text": "", "source": ""}
+    return {"template": template, **empty, "bullets": [], "sections": [], "numbers": [], **fields}
 
 
-def render_cards(lines, directory) -> list:
-    """One card per stage of a page holding every line, like a scene's card as it is read."""
-    return [
-        render_card(lines, directory / f"card-{shown}.png", first=0, last=len(lines), shown=shown)
-        for shown in range(len(lines))
+HIERARCHY = card(
+    "hierarchy",
+    title="Tres dudas antes de empezar",
+    subtitle="Lo que Ana pregunta",
+    text="Cada duda se resuelve antes de escribir una sola línea de código.",
+    bullets=["Quién decide", "Cuándo termina", "Cómo se prueba"],
+)
+SECTIONS = card(
+    "sections",
+    title="Las partes del plan",
+    sections=[
+        {"heading": "Contrato", "text": "Dice qué se entrega y cómo se prueba."},
+        {"heading": "Tareas", "text": "Cada una cierra con su evidencia."},
+        {"heading": "Cierre", "text": "El dueño firma."},
+    ],
+)
+NUMBER = card("number", numbers=[{"value": "50", "label": "páginas por documento"}])
+COMPARISON = card(
+    "comparison",
+    numbers=[{"value": "50", "label": "páginas"}, {"value": "5", "label": "videos"}],
+)
+QUOTE = card("quote", text="Tests come first in this guide", source="La guía del equipo")
+STATEMENT = card("statement", text="Una sola idea fuerte que cabe en la pantalla")
+CARDS = [STATEMENT, HIERARCHY, SECTIONS, NUMBER, COMPARISON, QUOTE]
+LAST_STEP = {"hierarchy": 3, "sections": 2, "comparison": 1}
+
+
+def last_step(shown: dict) -> int:
+    return LAST_STEP.get(shown["template"], 0)
+
+
+def card_texts(shown: dict, step: int) -> list[ElementTree.Element]:
+    root = ElementTree.fromstring(graphviz(card_source(shown, step), "svg"))
+    return list(root.iter(f"{SVG}text"))
+
+
+def visible(shown: dict, step: int) -> str:
+    """The text drawn in a visible color, joined. SVG drops the alpha of hidden parts."""
+    colors = {TEXT_COLOR, CARD_ACCENT}
+    texts = card_texts(shown, step)
+    return " ".join(t.text for t in texts if t.attrib.get("fill", "").lower() in colors)
+
+
+def sizes_by_text(shown: dict) -> dict[str, float]:
+    return {t.text: float(t.attrib["font-size"]) for t in card_texts(shown, last_step(shown))}
+
+
+@pytest.mark.parametrize("shown", CARDS, ids=lambda c: c["template"])
+def test_templates_each_card_fills_a_full_frame_on_an_opaque_background(shown, tmp_path):
+    image = render_card(shown, last_step(shown), tmp_path / "card.png")
+
+    assert png_size(image) == (WIDTH, HEIGHT)
+    # The card is its own screen, never drawn over an illustration, and has no border.
+    pixels = rgba(image)
+    assert pixels[:4] == bytes([0xFB, 0xF3, 0xE4, 0xFF])
+    assert pixels[-4:] == bytes([0xFB, 0xF3, 0xE4, 0xFF])
+
+
+@pytest.mark.parametrize("shown", CARDS, ids=lambda c: c["template"])
+def test_templates_every_card_is_drawn_in_the_projection_font_at_44_points_or_more(shown):
+    texts = card_texts(shown, last_step(shown))
+
+    assert texts
+    assert {t.attrib["font-family"] for t in texts} == {"Atkinson Hyperlegible"}
+    assert min(float(t.attrib["font-size"]) for t in texts) >= 44
+
+
+def test_templates_concept_maps_use_the_same_font():
+    root = ElementTree.fromstring(graphviz(dot_source(PRODUCT_MAP, 3, "Una cita"), "svg"))
+
+    assert {t.attrib["font-family"] for t in root.iter(f"{SVG}text")} == {"Atkinson Hyperlegible"}
+
+
+def test_templates_a_hierarchy_runs_from_a_large_title_to_smaller_text():
+    sizes = sizes_by_text(HIERARCHY)
+
+    title = sizes["Tres dudas antes de empezar"]
+    subtitle = sizes["Lo que Ana pregunta"]
+    assert title > subtitle > sizes["• Quién decide"] >= 44
+    assert subtitle > max(size for text, size in sizes.items() if text.startswith("Cada duda"))
+
+
+def test_templates_a_hierarchy_shows_its_title_first_then_one_bullet_at_a_time():
+    assert [visible(HIERARCHY, step) for step in range(4)] == [
+        "Tres dudas antes de empezar Lo que Ana pregunta Cada duda se resuelve antes de "
+        "escribir una sola línea de código.",
+        *[
+            "Tres dudas antes de empezar Lo que Ana pregunta Cada duda se resuelve antes de "
+            "escribir una sola línea de código. "
+            + " ".join(f"• {bullet}" for bullet in HIERARCHY["bullets"][:count])
+            for count in range(1, 4)
+        ],
     ]
 
 
-def test_cards_reveal_their_lines_in_stages_on_a_full_frame(tmp_path):
-    images = render_cards(LINES[:3], tmp_path)
+def test_templates_sections_show_one_more_section_at_each_step():
+    shown = [visible(SECTIONS, step) for step in range(3)]
 
-    assert {png_size(image) for image in images} == {(WIDTH, HEIGHT)}
-    assert ink(images[0]) < ink(images[1]) < ink(images[2])
-    # The card is its own screen: an opaque background, never drawn over an illustration.
-    assert rgba(images[0])[3] == 255
-
-
-def drawn_line_texts(lines, shown, first=0, last=None) -> list[str]:
-    """The text of the lines drawn in a visible color. SVG drops the alpha of hidden ones."""
-    last = len(lines) if last is None else last
-    source = card_source(lines, first=first, last=last, shown=shown)
-    root = ElementTree.fromstring(graphviz(source, "svg"))
-    texts = root.iter(f"{SVG}text")
-    return [text.text for text in texts if text.attrib.get("fill", "").lower() == TEXT_COLOR]
+    assert shown[0] == "Las partes del plan Contrato Dice qué se entrega y cómo se prueba."
+    assert shown[1] == shown[0] + " Tareas Cada una cierra con su evidencia."
+    assert shown[2] == shown[1] + " Cierre El dueño firma."
 
 
-def line_positions(lines, shown) -> dict:
-    source = card_source(lines, first=0, last=len(lines), shown=shown)
-    root = ElementTree.fromstring(graphviz(source, "svg"))
-    return {text.text: (text.attrib["x"], text.attrib["y"]) for text in root.iter(f"{SVG}text")}
+def test_templates_a_comparison_shows_its_first_number_then_the_second():
+    assert visible(COMPARISON, 0) == "50 páginas"
+    # Values share a row, and labels the row below, so both numbers line up.
+    assert visible(COMPARISON, 1) == "50 5 páginas videos"
 
 
-def test_cards_show_the_lines_of_their_page_up_to_the_newest():
-    assert drawn_line_texts(LINES, 1) == LINES[:2]
-    assert drawn_line_texts(LINES, 3, first=2, last=4) == LINES[2:4]
+def positions(shown: dict, step: int) -> dict:
+    return {t.text: (t.attrib["x"], t.attrib["y"]) for t in card_texts(shown, step)}
 
 
-def test_cards_keep_each_line_in_place_as_more_appear():
-    assert line_positions(LINES, 0) == line_positions(LINES, 3)
+@pytest.mark.parametrize("shown", [HIERARCHY, SECTIONS, COMPARISON], ids=lambda c: c["template"])
+def test_templates_parts_keep_their_place_as_more_appear(shown):
+    assert positions(shown, 0) == positions(shown, last_step(shown))
 
 
-def test_cards_text_is_large_enough_to_read_on_its_own():
-    source = card_source(LINES, first=0, last=4, shown=3)
-    root = ElementTree.fromstring(graphviz(source, "svg"))
-    sizes = [float(text.attrib["font-size"]) for text in root.iter(f"{SVG}text")]
+def test_templates_a_number_is_the_largest_text_on_its_card():
+    sizes = sizes_by_text(NUMBER)
 
-    assert sizes
-    assert min(sizes) >= 48
+    assert sizes["50"] == max(sizes.values())
+    assert sizes["50"] >= 2 * sizes["páginas por documento"]
+
+
+def ink_center(path) -> tuple[float, float]:
+    """The middle of the box around every dark pixel."""
+    pixels = rgba(path)
+    dark = [
+        index // 4
+        for index in range(0, len(pixels), 4)
+        if sum(pixels[index : index + 3]) < 450 and pixels[index + 3] > 200
+    ]
+    xs = [pixel % WIDTH for pixel in dark]
+    ys = [pixel // WIDTH for pixel in dark]
+    return (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
+
+
+@pytest.mark.parametrize("shown", [STATEMENT, NUMBER, QUOTE], ids=lambda c: c["template"])
+def test_templates_statements_numbers_and_quotes_are_centered_on_the_frame(shown, tmp_path):
+    x, y = ink_center(render_card(shown, 0, tmp_path / "card.png"))
+
+    assert x == pytest.approx(WIDTH / 2, abs=WIDTH * 0.03)
+    assert y == pytest.approx(HEIGHT / 2, abs=HEIGHT * 0.05)
+
+
+def test_templates_a_quote_has_its_source_smaller_below_it():
+    texts = card_texts(QUOTE, 0)
+    quote = next(t for t in texts if "Tests come first" in t.text)
+    source = next(t for t in texts if "La guía del equipo" in t.text)
+
+    assert float(source.attrib["y"]) > float(quote.attrib["y"])
+    assert float(source.attrib["font-size"]) < float(quote.attrib["font-size"])
+    assert visible(QUOTE, 0) == "“Tests come first in this guide” — La guía del equipo"
+
+
+def test_templates_a_hierarchy_reads_from_the_top_left():
+    title = next(t for t in card_texts(HIERARCHY, 0) if t.text == HIERARCHY["title"])
+
+    # SVG puts the origin at the bottom, so the top of the frame is at -HEIGHT.
+    assert float(title.attrib["x"]) < WIDTH * 0.15
+    assert float(title.attrib["y"]) < -HEIGHT * 0.75
+
+
+def test_templates_a_long_statement_wraps_into_several_lines():
+    long = card("statement", text="Antes de la próxima sesión, escribí los criterios de tu tarea.")
+
+    assert len(card_texts(long, 0)) > 1
+    assert visible(long, 0) == long["text"]
 
 
 @pytest.mark.parametrize(
-    "line", ['<b>x</b> & "y"', "</td></tr></table>", "a \\N b", "termina en \\"]
+    "text", ['<b>x</b> & "y"', "</td></tr></table>", "a \\N b", "termina en \\"]
 )
-def test_cards_draw_markup_as_text(line, tmp_path):
-    assert render_cards([line], tmp_path)
-    assert " ".join(drawn_line_texts([line], 0)).split() == line.split()
+def test_templates_card_text_is_drawn_as_text_never_as_markup(text, tmp_path):
+    shown = card("hierarchy", title=text, bullets=[text])
+
+    assert render_card(shown, 1, tmp_path / "card.png")
+    assert visible(shown, 1).split() == f"{text} • {text}".split()
 
 
-@pytest.mark.parametrize("line", ["", "   ", "nul\x00"])
-def test_cards_with_lines_that_cannot_be_drawn_raise(line, tmp_path):
+@pytest.mark.parametrize("text", ["", "   ", "nul\x00"])
+def test_templates_a_card_with_text_that_cannot_be_drawn_raises(text, tmp_path):
     with pytest.raises(MapError, match="label"):
-        render_cards([line], tmp_path)
+        render_card(card("statement", text=text), 0, tmp_path / "card.png")
 
 
 @pytest.mark.parametrize("visual", [TABLE, STEPS, PRODUCT_MAP])

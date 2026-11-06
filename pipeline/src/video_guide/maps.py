@@ -1,10 +1,11 @@
-"""Render a beat's visual stage by stage with Graphviz, and the on-screen lines of a beat.
+"""Render a beat's visual stage by stage with Graphviz, and the on-screen cards of a beat.
 
 A visual is a concept map (graph), numbered steps, or a table. Hidden parts stay in the layout,
 so what is already shown never moves: nodes through style=invis, table rows through text in the
 cell's own color. Once every stage is shown, a highlight marks one node or row at a time.
-Ids, labels, cells and lines are model output: ids never reach the DOT source, and the rest is
-escaped.
+A card fills the frame with one of six templates, and reveals its parts the same way.
+Ids, labels, cells and card text are model output: ids never reach the DOT source, and the rest
+is escaped.
 """
 
 import html
@@ -26,10 +27,19 @@ CELL_BACKGROUND = "#fff9ee"
 TEXT_COLOR = "#4a3a28"
 HIGHLIGHT = "#b5562f"
 HIGHLIGHT_CELL = "#f2c48d"
-# Fully transparent, so a hidden line keeps its place on the card.
+# Fully transparent, so a hidden part keeps its place on the card.
 HIDDEN = "#00000000"
-# A card line wraps before it crowds the frame, so a long one reads as two.
-CARD_CHARACTERS_PER_LINE = 40
+# The one font of every text on screen, made for low vision and read well from far away.
+FONT = "Atkinson Hyperlegible"
+# Subtitles, headings and numbers. Darker than ACCENT, so it reads at 4.6:1 on the background.
+CARD_ACCENT = "#a8591f"
+# Space around a card's text, in points, and the point sizes of its parts at 1920 wide.
+CARD_MARGIN = 150
+TITLE_SIZE, SUBTITLE_SIZE, BODY_SIZE, SOURCE_SIZE = 96, 64, 52, 44
+STATEMENT_SIZE, QUOTE_SIZE, NUMBER_SIZE = 84, 68, 220
+# An average character of the font is about half its size wide, so text wraps within the room.
+CHARACTER_WIDTH = 0.55
+TEXT_WIDTH = WIDTH - 2 * CARD_MARGIN
 # The beats that carry a visual.
 MAP_BEATS = ("concept", "expansion")
 # Long labels and cells break into lines, and the counts stay small, so that the largest
@@ -108,7 +118,7 @@ def visual_problem(visual: dict) -> str | None:
 def _caption_attributes(caption: str) -> str:
     wrapped = textwrap.fill(f"“{caption.strip()}”", CAPTION_CHARACTERS_PER_LINE)
     return (
-        f'label="{_escaped(wrapped)}", labelloc=b, fontname="DejaVu Sans", fontsize=30, '
+        f'label="{_escaped(wrapped)}", labelloc=b, fontname="{FONT}", fontsize=30, '
         'fontcolor="#4a3a28", '
     )
 
@@ -191,16 +201,13 @@ def dot_source(visual: dict, stage: int, caption: str = "", highlight: int | Non
         f"graph [{_caption_attributes(caption) if caption.strip() else ''}"
         f'size="{WIDTH / POINTS_PER_INCH:.4f},{HEIGHT / POINTS_PER_INCH:.4f}!", '
         f'{layout}dpi={POINTS_PER_INCH}, viewport="{WIDTH},{HEIGHT}", bgcolor="{BACKGROUND}"];',
-        f'node [shape=box, style="rounded,filled", fillcolor="{ACCENT}", fontname="DejaVu Sans", '
+        f'node [shape=box, style="rounded,filled", fillcolor="{ACCENT}", fontname="{FONT}", '
         "fontsize=32, margin=0.2];",
     ]
     kind_lines = {"graph": _graph_lines, "steps": _steps_lines, "table": _table_lines}
     lines += kind_lines[visual["kind"]](visual, stage, highlight)
     lines.append("}")
     return "\n".join(lines)
-
-
-CLOSING_CHARACTERS_PER_LINE = 36
 
 
 def _render(source: str, image: Path, what: str) -> Path:
@@ -217,54 +224,128 @@ def _render(source: str, image: Path, what: str) -> Path:
     return image
 
 
-def closing_source(text: str) -> str:
-    """A card with the closing question or action, centered on the frame."""
-    wrapped = textwrap.fill(text.strip(), CLOSING_CHARACTERS_PER_LINE)
-    return "\n".join(
-        [
-            "digraph {",
-            f'graph [size="{WIDTH / POINTS_PER_INCH:.4f},{HEIGHT / POINTS_PER_INCH:.4f}!", '
-            f'pad="0.5", dpi={POINTS_PER_INCH}, viewport="{WIDTH},{HEIGHT}", '
-            f'bgcolor="{BACKGROUND}"];',
-            f'card [shape=plain, fontname="DejaVu Sans", fontsize=40, fontcolor="{TEXT_COLOR}", '
-            f'label="{_escaped(wrapped)}"];',
-            "}",
-        ]
+def _text(
+    text: str,
+    size: int,
+    shown: bool,
+    color: str = TEXT_COLOR,
+    bold: bool = False,
+    room: int = TEXT_WIDTH,
+) -> str:
+    """Text wrapped to its room, in a hidden color until it is shown."""
+    content = _html_escaped(text, round(room / (CHARACTER_WIDTH * size)))
+    content = f"<b>{content}</b>" if bold else content
+    return f'<font point-size="{size}" color="{color if shown else HIDDEN}">{content}</font>'
+
+
+def _table(rows: list[list[str]], align: str = "left", width: int = 0) -> str:
+    """Rows of cells, each aligned the same way, sharing the width when one is given."""
+    size = f' width="{width // len(rows[0])}"' if width else ""
+    cells = "".join(
+        "<tr>"
+        + "".join(f'<td align="{align}" balign="{align}"{size}>{cell}</td>' for cell in row)
+        + "</tr>"
+        for row in rows
     )
+    return f'<table border="0" cellborder="0" cellspacing="0" cellpadding="12">{cells}</table>'
 
 
-def render_closing(text: str, image: Path) -> Path:
-    return _render(closing_source(text), image, "the closing")
+def _hierarchy(card: dict, step: int) -> tuple[str, str]:
+    cells = [_text(card["title"], TITLE_SIZE, True, bold=True)]
+    if card["subtitle"].strip():
+        cells.append(_text(card["subtitle"], SUBTITLE_SIZE, True, CARD_ACCENT))
+    if card["text"].strip():
+        cells.append(_text(card["text"], BODY_SIZE, True))
+    cells += [
+        _text(f"• {bullet}", BODY_SIZE, index < step)
+        for index, bullet in enumerate(card["bullets"])
+    ]
+    return _table([[cell] for cell in cells], width=TEXT_WIDTH), "t"
 
 
-def card_source(lines: list[str], first: int, last: int, shown: int) -> str:
-    """A full-frame card with lines[first:last], drawn up to line shown.
+def _sections(card: dict, step: int) -> tuple[str, str]:
+    cells = [_text(card["title"], TITLE_SIZE, True, bold=True)]
+    for index, section in enumerate(card["sections"]):
+        cells.append(_text(section["heading"], SUBTITLE_SIZE, index <= step, CARD_ACCENT))
+        if section["text"].strip():
+            cells.append(_text(section["text"], BODY_SIZE, index <= step))
+    return _table([[cell] for cell in cells], width=TEXT_WIDTH), "t"
 
-    Later lines are drawn in a hidden color, so the lines shown never move as more appear.
+
+def _numbers(card: dict, step: int) -> tuple[str, str]:
+    """One or two numbers side by side, each over its label, so they line up across."""
+    numbers = list(enumerate(card["numbers"]))
+    room = TEXT_WIDTH // len(numbers)
+    values = [
+        _text(number["value"], NUMBER_SIZE, index <= step, CARD_ACCENT, bold=True, room=room)
+        for index, number in numbers
+    ]
+    labels = [
+        _text(number["label"], BODY_SIZE, index <= step, room=room) for index, number in numbers
+    ]
+    return _table([values, labels], align="center", width=TEXT_WIDTH), "c"
+
+
+def _quote(card: dict, _step: int) -> tuple[str, str]:
+    quote = _text(f"“{card['text'].strip()}”", QUOTE_SIZE, True)
+    source = _text(f"— {card['source'].strip()}", SOURCE_SIZE, True)
+    rows = f'<tr><td align="center">{quote}</td></tr><tr><td align="right">{source}</td></tr>'
+    return f'<table border="0" cellborder="0" cellspacing="0" cellpadding="12">{rows}</table>', "c"
+
+
+def _statement(card: dict, _step: int) -> tuple[str, str]:
+    return _table([[_text(card["text"], STATEMENT_SIZE, True)]], align="center"), "c"
+
+
+CARD_LAYOUTS = {
+    "statement": _statement,
+    "hierarchy": _hierarchy,
+    "sections": _sections,
+    "number": _numbers,
+    "comparison": _numbers,
+    "quote": _quote,
+}
+
+
+def card_source(card: dict, step: int) -> str:
+    """A full-frame card drawn at step, its parts past that step in a hidden color.
+
+    A hierarchy shows its title, subtitle and text first, then one more bullet at each step.
+    Sections show one more section at each step, and a comparison its second number. Hidden parts
+    keep their place, so nothing shown moves as more appear. Statements, numbers and quotes are
+    centered; hierarchies and sections read from the top left.
     """
-
-    def row(index: int, line: str) -> str:
-        color = TEXT_COLOR if index <= shown else HIDDEN
-        text = _html_escaped(line, CARD_CHARACTERS_PER_LINE)
-        return f'<tr><td align="left"><font color="{color}">{text}</font></td></tr>'
-
-    rows = "".join(row(index, line) for index, line in enumerate(lines[first:last], start=first))
-    table = f'<table border="0" cellborder="0" cellspacing="0" cellpadding="18">{rows}</table>'
+    inner, place = CARD_LAYOUTS[card["template"]](card, step)
+    # The node is the frame. A table would stretch what it holds to fill a fixed size.
+    label = (
+        f'<table border="0" cellborder="0" cellpadding="{CARD_MARGIN}">'
+        f"<tr><td>{inner}</td></tr></table>"
+    )
+    width, height = f"{WIDTH / POINTS_PER_INCH:.4f}", f"{HEIGHT / POINTS_PER_INCH:.4f}"
     return "\n".join(
         [
             "digraph {",
-            f'graph [size="{WIDTH / POINTS_PER_INCH:.4f},{HEIGHT / POINTS_PER_INCH:.4f}!", '
-            f'pad="0.5", dpi={POINTS_PER_INCH}, viewport="{WIDTH},{HEIGHT}", '
-            f'bgcolor="{BACKGROUND}"];',
-            f'card [shape=plain, fontname="DejaVu Sans", fontsize=56, label=<{table}>];',
+            f'graph [size="{width},{height}!", pad="0", dpi={POINTS_PER_INCH}, '
+            f'viewport="{WIDTH},{HEIGHT}", bgcolor="{BACKGROUND}"];',
+            f"card [shape=plaintext, margin=0, fixedsize=true, width={width}, height={height}, "
+            f'labelloc={place}, fontname="{FONT}", fontcolor="{TEXT_COLOR}", label=<{label}>];',
             "}",
         ]
     )
 
 
-def render_card(lines: list[str], image: Path, **card: int) -> Path:
-    """One card of on-screen lines, as card_source describes it."""
-    return _render(card_source(lines, **card), image, "the lines")
+def render_card(card: dict, step: int, image: Path) -> Path:
+    """One card at one step, as card_source describes it."""
+    return _render(card_source(card, step), image, "a card")
+
+
+def card_steps(card: dict) -> int:
+    """How many states a card reveals: a section, a bullet or a second number at a time."""
+    if card["template"] == "sections":
+        return len(card["sections"])
+    if card["template"] == "hierarchy":
+        return 1 + len(card["bullets"])
+    return 2 if card["template"] == "comparison" else 1
 
 
 def _checked_visual(visual: dict) -> None:

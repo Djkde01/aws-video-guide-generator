@@ -4,8 +4,17 @@
     {
       "anecdote": {
         "narration": "Marta llega el lunes y encuentra un cambio sin dueño.",
-        "lines": [
-          "Marta llega el lunes y encuentra"
+        "cards": [
+          {
+            "template": "statement",
+            "title": "",
+            "subtitle": "",
+            "text": "Marta llega el lunes y encuentra",
+            "bullets": [],
+            "sections": [],
+            "numbers": [],
+            "source": ""
+          }
         ],
         "image_prompts": [
           "A developer looking at a board full of unassigned sticky notes"
@@ -40,8 +49,17 @@
       },
       "connection": {
         "narration": "Con un dueño claro, Marta habría sabido a quién preguntarle.",
-        "lines": [
-          "Con un dueño claro, Marta habría"
+        "cards": [
+          {
+            "template": "statement",
+            "title": "",
+            "subtitle": "",
+            "text": "Con un dueño claro, Marta habría",
+            "bullets": [],
+            "sections": [],
+            "numbers": [],
+            "source": ""
+          }
         ],
         "image_prompts": [
           "A developer looking at a board full of unassigned sticky notes The same person, after the lesson."
@@ -69,8 +87,17 @@
     {
       "anecdote": {
         "narration": "Marta recibe un reporte que dice que todo funciona.",
-        "lines": [
-          "Marta recibe un reporte que dice"
+        "cards": [
+          {
+            "template": "statement",
+            "title": "",
+            "subtitle": "",
+            "text": "Marta recibe un reporte que dice",
+            "bullets": [],
+            "sections": [],
+            "numbers": [],
+            "source": ""
+          }
         ],
         "image_prompts": [
           "A developer reading a report that shows only green checks"
@@ -95,8 +122,17 @@
       },
       "connection": {
         "narration": "Marta corre el gate y descubre que una prueba falla.",
-        "lines": [
-          "Marta corre el gate y descubre"
+        "cards": [
+          {
+            "template": "statement",
+            "title": "",
+            "subtitle": "",
+            "text": "Marta corre el gate y descubre",
+            "bullets": [],
+            "sections": [],
+            "numbers": [],
+            "source": ""
+          }
         ],
         "image_prompts": [
           "A developer reading a report that shows only green checks The same person, after the lesson."

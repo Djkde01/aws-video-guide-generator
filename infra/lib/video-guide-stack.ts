@@ -194,7 +194,7 @@ export class VideoGuideStack extends Stack {
         video: JsonPath.stringAt("$$.Map.Item.Value"),
       },
     }).itemProcessor(
-      Chain.start(script).next(illustrate).next(maps).next(narrate).next(render).next(storeMetadata),
+      Chain.start(script).next(narrate).next(illustrate).next(maps).next(render).next(storeMetadata),
     );
 
     const workflow = new StateMachine(this, "Workflow", {

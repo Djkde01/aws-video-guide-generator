@@ -21,18 +21,11 @@ from video_guide.cost import CostLedger
 from video_guide.extract import extract_text
 from video_guide.images import drawable_script, illustrate_script
 from video_guide.limits import Limits
-from video_guide.maps import (
-    MAP_BEATS,
-    render_card,
-    render_closing,
-    render_highlights,
-    render_stages,
-    stages_of,
-)
+from video_guide.maps import MAP_BEATS, render_card, render_highlights, render_stages, stages_of
 from video_guide.narration import media_seconds, narrate_segment
 from video_guide.quotes import verify_quotes
-from video_guide.render import build_timeline, card_stages, plan_segments, render_video
-from video_guide.script import LINE_BEATS, beat_text, transcript, write_script
+from video_guide.render import build_timeline, narrated_zones, plan_segments, render_video
+from video_guide.script import transcript, write_script
 from video_guide.series import PlannedVideo, plan_series
 
 # A slow call fails here, well before Lambda's timeout, because a killed function records no spend.
@@ -171,9 +164,10 @@ def illustrate(event: dict, _context: object) -> dict:
     s3 = boto3.client("s3")
     video_id = event["video"]["video_id"]
     written = _read_json(s3, event["script_key"])
+    timing = _read_json(s3, event["timing_key"])
     client = boto3.client("bedrock-runtime", config=BEDROCK_CONFIG)
     with _ledger(s3, video_id, "illustrate") as ledger:
-        visuals = illustrate_script(client, s3, ledger, video_id, _bucket(), written)
+        visuals = illustrate_script(client, s3, ledger, video_id, _bucket(), written, timing)
     return {**event, "visuals": visuals}
 
 
@@ -182,6 +176,7 @@ def maps(event: dict, _context: object) -> dict:
     video_id = event["video"]["video_id"]
     visuals = dict(event["visuals"])
     written = _read_json(s3, event["script_key"])
+    timing = _read_json(s3, event["timing_key"])
 
     def upload(visual: str, image: Path) -> None:
         key = f"videos/{video_id}/maps/{visual}.png"
@@ -201,18 +196,11 @@ def maps(event: dict, _context: object) -> dict:
                     render_highlights(concept_map, Path(directory), caption)
                 ):
                     upload(f"map-{number}-{beat}-h{index}", image)
-        for beat in LINE_BEATS:
-            lines = cycle[beat]["lines"]
-            cards = dict(filter(None, card_stages(number, beat, beat_text(cycle, beat), lines)))
-            with tempfile.TemporaryDirectory() as directory:
-                for visual, card in cards.items():
-                    upload(visual, render_card(lines, Path(directory) / "card.png", **card))
-    # The opener and the closing are read over a card of their own text.
-    texts = {"opener": written["opener"], "closing": written["closing"]}
+    # The cards depend on the narration's timing, the opener and the closing included.
     with tempfile.TemporaryDirectory() as directory:
-        for visual, text in texts.items():
-            if text.strip():
-                upload(visual, render_closing(text, Path(directory) / f"{visual}.png"))
+        for segment in plan_segments(written, timing):
+            if segment.card and segment.visual not in visuals:
+                upload(segment.visual, render_card(*segment.card, Path(directory) / "card.png"))
     return {**event, "visuals": visuals}
 
 
@@ -226,17 +214,11 @@ def narrate(event: dict, _context: object) -> dict:
     video_id = event["video"]["video_id"]
     timing = {}
     with _ledger(s3, video_id, "narrate") as ledger:
-        for segment in plan_segments(_read_json(s3, event["script_key"])):
+        for key, text in narrated_zones(_read_json(s3, event["script_key"])):
             narrated = narrate_segment(
-                polly,
-                s3,
-                ledger,
-                video_id,
-                _bucket(),
-                _audio_key(video_id, segment.key),
-                segment.text,
+                polly, s3, ledger, video_id, _bucket(), _audio_key(video_id, key), text
             )
-            timing[segment.key] = narrated.duration_seconds
+            timing[key] = narrated.duration_seconds
     timing_key = f"videos/{video_id}/timing.json"
     _write_json(s3, timing_key, timing)
     return {**event, "timing_key": timing_key}
@@ -245,8 +227,9 @@ def narrate(event: dict, _context: object) -> dict:
 def render(event: dict, _context: object) -> dict:
     s3 = boto3.client("s3")
     video_id = event["video"]["video_id"]
-    segments = plan_segments(_read_json(s3, event["script_key"]))
-    timeline = build_timeline(segments, _read_json(s3, event["timing_key"]))
+    timing = _read_json(s3, event["timing_key"])
+    segments = plan_segments(_read_json(s3, event["script_key"]), timing)
+    timeline = build_timeline(segments, timing)
     video_key = f"videos/{video_id}/video.mp4"
     with tempfile.TemporaryDirectory() as directory:
         work = Path(directory)

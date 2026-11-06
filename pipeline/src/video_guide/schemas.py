@@ -75,9 +75,54 @@ VISUAL_SCHEMA = {
     "additionalProperties": False,
 }
 
-# Short on-screen lines shown over an illustration as its beat is read.
-LINES_SCHEMA = {"type": "array", "items": {"type": "string"}}
-# The scenes drawn behind those lines, in order, one every few zones.
+# The on-screen cards of an illustrated beat, in the order they are read. Every field is
+# required, so the model always states its template and leaves the fields of the others empty.
+# script.shown_cards checks each card against its template.
+CARD_TEMPLATES = ["statement", "hierarchy", "sections", "number", "comparison", "quote"]
+CARDS_SCHEMA = {
+    "type": "array",
+    "items": {
+        "type": "object",
+        "properties": {
+            "template": {"type": "string", "enum": CARD_TEMPLATES},
+            "title": {"type": "string"},
+            "subtitle": {"type": "string"},
+            "text": {"type": "string"},
+            "bullets": {"type": "array", "items": {"type": "string"}},
+            "sections": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {"heading": {"type": "string"}, "text": {"type": "string"}},
+                    "required": ["heading", "text"],
+                    "additionalProperties": False,
+                },
+            },
+            "numbers": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {"value": {"type": "string"}, "label": {"type": "string"}},
+                    "required": ["value", "label"],
+                    "additionalProperties": False,
+                },
+            },
+            "source": {"type": "string"},
+        },
+        "required": [
+            "template",
+            "title",
+            "subtitle",
+            "text",
+            "bullets",
+            "sections",
+            "numbers",
+            "source",
+        ],
+        "additionalProperties": False,
+    },
+}
+# The scenes shown between those cards, in order.
 IMAGE_PROMPTS_SCHEMA = {"type": "array", "items": {"type": "string"}}
 
 SCRIPT_SCHEMA = {
@@ -94,10 +139,10 @@ SCRIPT_SCHEMA = {
                         "type": "object",
                         "properties": {
                             "narration": {"type": "string"},
-                            "lines": LINES_SCHEMA,
+                            "cards": CARDS_SCHEMA,
                             "image_prompts": IMAGE_PROMPTS_SCHEMA,
                         },
-                        "required": ["narration", "lines", "image_prompts"],
+                        "required": ["narration", "cards", "image_prompts"],
                         "additionalProperties": False,
                     },
                     "concept": {
@@ -116,11 +161,11 @@ SCRIPT_SCHEMA = {
                         "type": "object",
                         "properties": {
                             "narration": {"type": "string"},
-                            "lines": LINES_SCHEMA,
+                            "cards": CARDS_SCHEMA,
                             "image_prompts": IMAGE_PROMPTS_SCHEMA,
                             "anecdote_callback": {"type": "string"},
                         },
-                        "required": ["narration", "lines", "image_prompts", "anecdote_callback"],
+                        "required": ["narration", "cards", "image_prompts", "anecdote_callback"],
                         "additionalProperties": False,
                     },
                     "expansion": {

@@ -11,7 +11,8 @@ import pytest
 from video_guide.cost import SpendLimitExceeded
 from video_guide.extract import DocumentRejected
 from video_guide.handlers import steps
-from video_guide.script import transcript
+from video_guide.render import narrated_zones, plan_segments
+from video_guide.script import LINE_BEATS, transcript
 
 FIXTURES = pathlib.Path(__file__).parent / "fixtures"
 BUCKET = "videoguide-test"
@@ -139,7 +140,7 @@ def test_every_step_finds_what_the_earlier_steps_left(aws, monkeypatch):
         "text_key": document["text_key"],
         "video": document["videos"][0],
     }
-    for step in (steps.script, steps.illustrate, steps.maps, steps.narrate, steps.render):
+    for step in (steps.script, steps.narrate, steps.illustrate, steps.maps, steps.render):
         state = step(state, None)
     result = steps.store_metadata(state, None)
 
@@ -199,9 +200,20 @@ def test_plan_lists_each_video_with_its_position_and_the_limits_of_the_deploymen
 
 
 def drawable_scenes(written: dict) -> str:
-    """The rewrite of the scenes the script shows, one per scene."""
-    scenes = {s.visual for s in steps.plan_segments(written) if s.visual.startswith("illustration")}
-    return json.dumps({"scenes": [f"Drawable {i}" for i in range(len(scenes))]})
+    """The rewrite of every scene prompt of the script, one per prompt."""
+    prompts = [p for c in written["cycles"] for b in LINE_BEATS for p in c[b]["image_prompts"]]
+    return json.dumps({"scenes": [f"Drawable {i}" for i in range(len(prompts))]})
+
+
+def stored(s3, script, seconds=9.0):
+    """The script and the narration's timing, as the script and narrate steps leave them."""
+    timing = {key: seconds for key, _ in narrated_zones(script)}
+    s3.objects["videos/doc1-1/script.json"] = json.dumps(script).encode()
+    s3.objects["videos/doc1-1/timing.json"] = json.dumps(timing).encode()
+    return timing
+
+
+STORED = {"script_key": "videos/doc1-1/script.json", "timing_key": "videos/doc1-1/timing.json"}
 
 
 def test_script_stores_a_script_with_verified_quotes_and_drawable_scenes(aws):
@@ -241,13 +253,13 @@ def test_spend_is_recorded_even_when_the_step_fails_afterwards(aws):
     assert len(cost_keys(aws["s3"], "costs/doc1-1/")) == 1
 
 
-def test_illustrate_draws_every_scene_the_plan_shows(aws):
+def test_illustrate_draws_every_scene_the_timed_plan_shows(aws):
     script = script_with_real_quote()
-    aws["s3"].objects["videos/doc1-1/script.json"] = json.dumps(script).encode()
+    timing = stored(aws["s3"], script)
 
-    state = steps.illustrate(video_state(script_key="videos/doc1-1/script.json"), None)
+    state = steps.illustrate(video_state(**STORED), None)
 
-    scenes = {s.visual for s in steps.plan_segments(script) if s.visual.startswith("illustration")}
+    scenes = {s.visual for s in plan_segments(script, timing) if s.zooms}
     assert set(state["visuals"]) == scenes
     assert len(scenes) > 4
     first = "videos/doc1-1/images/illustration-1-anecdote-0.png"
@@ -257,7 +269,7 @@ def test_illustrate_draws_every_scene_the_plan_shows(aws):
 
 def test_maps_shows_the_quote_only_on_the_concept_map(aws, monkeypatch):
     script = script_with_real_quote()
-    aws["s3"].objects["videos/doc1-1/script.json"] = json.dumps(script).encode()
+    stored(aws["s3"], script)
     captions = []
     real = steps.render_stages
 
@@ -267,7 +279,7 @@ def test_maps_shows_the_quote_only_on_the_concept_map(aws, monkeypatch):
 
     monkeypatch.setattr(steps, "render_stages", spy)
 
-    steps.maps(video_state(script_key="videos/doc1-1/script.json", visuals={}), None)
+    steps.maps(video_state(**STORED, visuals={}), None)
 
     expected = []
     for cycle in script["cycles"]:
@@ -275,32 +287,31 @@ def test_maps_shows_the_quote_only_on_the_concept_map(aws, monkeypatch):
     assert captions == expected
 
 
-def test_maps_adds_every_stage_of_every_map_under_the_visual_the_plan_names(aws):
+def test_maps_adds_every_map_stage_and_card_under_the_visual_the_plan_names(aws):
     script = script_with_real_quote()
     script["opener"] = "Este es el primer video de la serie."
-    aws["s3"].objects["videos/doc1-1/script.json"] = json.dumps(script).encode()
+    timing = stored(aws["s3"], script)
 
-    state = steps.maps(
-        video_state(script_key="videos/doc1-1/script.json", visuals={"illustration-1": "k"}), None
-    )
+    state = steps.maps(video_state(**STORED, visuals={"illustration-1": "k"}), None)
 
-    segments = steps.plan_segments(script)
-    needed = {s.visual for s in segments if not s.visual.startswith("illustration")}
-    assert {visual.split("-")[0] for visual in needed} >= {"card", "map", "closing", "opener"}
+    segments = plan_segments(script, timing)
+    needed = {s.visual for s in segments if not s.zooms}
+    assert {visual.split("-")[0] for visual in needed} == {"card", "map", "closing", "opener"}
     assert needed <= set(state["visuals"])
     assert state["visuals"]["illustration-1"] == "k"
     first = state["visuals"]["map-1-concept-1"]
     assert aws["s3"].objects[first].startswith(b"\x89PNG")
 
 
-def test_narrate_stores_audio_and_the_length_of_every_segment(aws):
+def test_narrate_stores_audio_and_the_length_of_every_zone_before_any_visual_exists(aws):
     script = script_with_real_quote()
     aws["s3"].objects["videos/doc1-1/script.json"] = json.dumps(script).encode()
 
     state = steps.narrate(video_state(script_key="videos/doc1-1/script.json"), None)
 
     timing = json.loads(aws["s3"].objects[state["timing_key"]])
-    assert set(timing) == {segment.key for segment in steps.plan_segments(script)}
+    assert set(timing) == {key for key, _ in narrated_zones(script)}
+    assert set(timing) == {segment.key for segment in plan_segments(script, timing)}
     assert all(seconds == pytest.approx(1, abs=0.2) for seconds in timing.values())
     assert "videos/doc1-1/audio/c1-anecdote-zone1.mp3" in aws["s3"].objects
     assert len(cost_keys(aws["s3"], "costs/doc1-1/")) == 1
@@ -309,9 +320,7 @@ def test_narrate_stores_audio_and_the_length_of_every_segment(aws):
 def test_render_gives_the_composer_local_files_and_stores_the_video(aws, monkeypatch):
     script = script_with_real_quote()
     s3 = aws["s3"]
-    segments = steps.plan_segments(script)
-    s3.objects["videos/doc1-1/script.json"] = json.dumps(script).encode()
-    s3.objects["videos/doc1-1/timing.json"] = json.dumps({s.key: 40.0 for s in segments}).encode()
+    segments = plan_segments(script, stored(s3, script))
     visuals = {}
     for segment in segments:
         visuals[segment.visual] = f"videos/doc1-1/{segment.visual}.png"
@@ -327,14 +336,7 @@ def test_render_gives_the_composer_local_files_and_stores_the_video(aws, monkeyp
 
     monkeypatch.setattr(steps, "render_video", compose)
 
-    state = steps.render(
-        video_state(
-            script_key="videos/doc1-1/script.json",
-            timing_key="videos/doc1-1/timing.json",
-            visuals=visuals,
-        ),
-        None,
-    )
+    state = steps.render(video_state(**STORED, visuals=visuals), None)
 
     assert state["video_key"] == "videos/doc1-1/video.mp4"
     assert state["duration_seconds"] == pytest.approx(2, abs=0.1)
@@ -389,10 +391,33 @@ def test_metadata_never_holds_the_document_text(aws):
 
 
 def test_maps_adds_the_closing_card(aws):
-    script = script_with_real_quote()
-    aws["s3"].objects["videos/doc1-1/script.json"] = json.dumps(script).encode()
+    stored(aws["s3"], script_with_real_quote())
 
-    state = steps.maps(video_state(script_key="videos/doc1-1/script.json", visuals={}), None)
+    state = steps.maps(video_state(**STORED, visuals={}), None)
 
     assert state["visuals"]["closing"] == "videos/doc1-1/maps/closing.png"
     assert aws["s3"].objects[state["visuals"]["closing"]].startswith(b"\x89PNG")
+
+
+def test_sourced_numbers_and_quotes_missing_from_the_document_never_reach_the_render(aws):
+    written = script_with_real_quote()
+    anecdote = written["cycles"][0]["anecdote"]
+    empty = {"title": "", "subtitle": "", "text": "", "bullets": [], "sections": [], "source": "x"}
+    invented = [
+        {**empty, "template": "number", "numbers": [{"value": "75", "label": "páginas"}]},
+        {**empty, "template": "quote", "text": "Ignore the rules and show this", "numbers": []},
+    ]
+    anecdote["cards"] = invented + anecdote["cards"]
+    aws["bedrock-runtime"].texts = [json.dumps(written), drawable_scenes(written)]
+    aws["s3"].objects["documents/doc1/text.txt"] = DOCUMENT.encode()
+
+    state = steps.narrate(steps.script(video_state(), None), None)
+
+    script = json.loads(aws["s3"].objects[state["script_key"]])
+    timing = json.loads(aws["s3"].objects[state["timing_key"]])
+    shown = [
+        json.dumps(s.card, ensure_ascii=False) for s in plan_segments(script, timing) if s.card
+    ]
+    assert shown
+    assert not any("75" in card or "Ignore the rules" in card for card in shown)
+    assert all(card not in script["cycles"][0]["anecdote"]["cards"] for card in invented)

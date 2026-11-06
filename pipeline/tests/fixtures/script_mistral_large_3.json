@@ -4,12 +4,57 @@
     {
       "anecdote": {
         "narration": "Imagina a Clara, una desarrolladora en una startup de Medellín. Tiene un documento técnico de cuarenta páginas sobre un nuevo algoritmo de recomendación. El equipo de producto le pide que explique el algoritmo en un video corto para los inversores. Clara no tiene tiempo para grabarse, editar imágenes o contratar actores. Abre su navegador, sube el PDF y en menos de cinco minutos recibe un video narrado, con ilustraciones y mapas conceptuales, listo para compartir. La pregunta es: ¿qué exactamente construyó ese sistema para Clara?",
-        "lines": [
-          "Imagina a Clara, una desarrolladora en",
-          "El equipo de producto le pide",
-          "Clara no tiene tiempo para grabarse,",
-          "Abre su navegador, sube el PDF",
-          "La pregunta es: ¿qué exactamente construyó"
+        "cards": [
+          {
+            "template": "statement",
+            "title": "",
+            "subtitle": "",
+            "text": "Imagina a Clara, una desarrolladora en",
+            "bullets": [],
+            "sections": [],
+            "numbers": [],
+            "source": ""
+          },
+          {
+            "template": "hierarchy",
+            "title": "El equipo de producto le pide",
+            "subtitle": "",
+            "text": "",
+            "bullets": [],
+            "sections": [],
+            "numbers": [],
+            "source": ""
+          },
+          {
+            "template": "statement",
+            "title": "",
+            "subtitle": "",
+            "text": "Clara no tiene tiempo para grabarse,",
+            "bullets": [],
+            "sections": [],
+            "numbers": [],
+            "source": ""
+          },
+          {
+            "template": "hierarchy",
+            "title": "Abre su navegador, sube el PDF",
+            "subtitle": "",
+            "text": "",
+            "bullets": [],
+            "sections": [],
+            "numbers": [],
+            "source": ""
+          },
+          {
+            "template": "statement",
+            "title": "",
+            "subtitle": "",
+            "text": "La pregunta es: ¿qué exactamente construyó",
+            "bullets": [],
+            "sections": [],
+            "numbers": [],
+            "source": ""
+          }
         ],
         "image_prompts": [
           "Clara, a young Latina developer, sitting at a modern desk in a cozy home office, uploading a PDF document to a laptop. The screen shows a progress bar labeled 'Generando video...'. Soft light, warm colors, realistic style.",
@@ -72,12 +117,57 @@
       },
       "connection": {
         "narration": "Volvamos al momento en que Clara sube su documento. El sistema no solo extrae texto, sino que decide cuántos videos generar y de qué duración. Cada video sigue ese ciclo narrativo: la anécdota de Clara sería la ilustración inicial, luego el concepto del algoritmo explicado con un mapa, luego la conexión que vuelve a su historia, y finalmente una expansión que profundiza. Todo esto, con un costo medido y real, como promete el documento.",
-        "lines": [
-          "Volvamos al momento en que Clara",
-          "El sistema no solo extrae texto,",
-          "la anécdota de Clara sería la",
-          "luego la conexión que vuelve a",
-          "Todo esto, con un costo medido"
+        "cards": [
+          {
+            "template": "statement",
+            "title": "",
+            "subtitle": "",
+            "text": "Volvamos al momento en que Clara",
+            "bullets": [],
+            "sections": [],
+            "numbers": [],
+            "source": ""
+          },
+          {
+            "template": "hierarchy",
+            "title": "El sistema no solo extrae texto,",
+            "subtitle": "",
+            "text": "",
+            "bullets": [],
+            "sections": [],
+            "numbers": [],
+            "source": ""
+          },
+          {
+            "template": "statement",
+            "title": "",
+            "subtitle": "",
+            "text": "la anécdota de Clara sería la",
+            "bullets": [],
+            "sections": [],
+            "numbers": [],
+            "source": ""
+          },
+          {
+            "template": "hierarchy",
+            "title": "luego la conexión que vuelve a",
+            "subtitle": "",
+            "text": "",
+            "bullets": [],
+            "sections": [],
+            "numbers": [],
+            "source": ""
+          },
+          {
+            "template": "statement",
+            "title": "",
+            "subtitle": "",
+            "text": "Todo esto, con un costo medido",
+            "bullets": [],
+            "sections": [],
+            "numbers": [],
+            "source": ""
+          }
         ],
         "image_prompts": [
           "Clara, a young Latina developer, sitting at a modern desk in a cozy home office, uploading a PDF document to a laptop. The screen shows a progress bar labeled 'Generando video...'. Soft light, warm colors, realistic style. The same person, after the lesson.",
@@ -134,13 +224,67 @@
     {
       "anecdote": {
         "narration": "Ahora imagina a Mateo, un organizador del AWS User Group Pereira. Faltan dos semanas para la demostración en vivo y necesita un video de respaldo. El sistema debe estar listo para el 16 de noviembre de 2026, pero la charla podría adelantarse al 18. Mateo sube el documento, configura el límite de un solo video de hasta cuatro minutos y activa la generación. Mientras explica la arquitectura al público, el sistema trabaja en segundo plano. Si el video no termina a tiempo, el respaldo ya está listo, con su costo real medido.",
-        "lines": [
-          "Ahora imagina a Mateo, un organizador",
-          "Faltan dos semanas para la demostración",
-          "El sistema debe estar listo para",
-          "Mateo sube el documento, configura el",
-          "Mientras explica la arquitectura al público,",
-          "Si el video no termina a"
+        "cards": [
+          {
+            "template": "statement",
+            "title": "",
+            "subtitle": "",
+            "text": "Ahora imagina a Mateo, un organizador",
+            "bullets": [],
+            "sections": [],
+            "numbers": [],
+            "source": ""
+          },
+          {
+            "template": "hierarchy",
+            "title": "Faltan dos semanas para la demostración",
+            "subtitle": "",
+            "text": "",
+            "bullets": [],
+            "sections": [],
+            "numbers": [],
+            "source": ""
+          },
+          {
+            "template": "statement",
+            "title": "",
+            "subtitle": "",
+            "text": "El sistema debe estar listo para",
+            "bullets": [],
+            "sections": [],
+            "numbers": [],
+            "source": ""
+          },
+          {
+            "template": "hierarchy",
+            "title": "Mateo sube el documento, configura el",
+            "subtitle": "",
+            "text": "",
+            "bullets": [],
+            "sections": [],
+            "numbers": [],
+            "source": ""
+          },
+          {
+            "template": "statement",
+            "title": "",
+            "subtitle": "",
+            "text": "Mientras explica la arquitectura al público,",
+            "bullets": [],
+            "sections": [],
+            "numbers": [],
+            "source": ""
+          },
+          {
+            "template": "hierarchy",
+            "title": "Si el video no termina a",
+            "subtitle": "",
+            "text": "",
+            "bullets": [],
+            "sections": [],
+            "numbers": [],
+            "source": ""
+          }
         ],
         "image_prompts": [
           "Mateo, a Latino man in his 30s, presenting at a tech meetup. A large screen behind him shows a diagram of AWS services. The audience watches attentively. On a side table, a laptop displays a progress bar for video generation.",
@@ -194,11 +338,47 @@
       },
       "connection": {
         "narration": "Volvamos al momento en que Mateo configura el sistema. Al establecer esos límites, no solo acelera la generación, sino que asegura que el video esté listo para el minuto treinta de su charla. Si el sistema falla, el respaldo ya está generado, con su costo real registrado. Así, la demostración no depende de la suerte, sino de un flujo de trabajo probado y medido.",
-        "lines": [
-          "Volvamos al momento en que Mateo",
-          "Al establecer esos límites, no solo",
-          "Si el sistema falla, el respaldo",
-          "Así, la demostración no depende de"
+        "cards": [
+          {
+            "template": "statement",
+            "title": "",
+            "subtitle": "",
+            "text": "Volvamos al momento en que Mateo",
+            "bullets": [],
+            "sections": [],
+            "numbers": [],
+            "source": ""
+          },
+          {
+            "template": "hierarchy",
+            "title": "Al establecer esos límites, no solo",
+            "subtitle": "",
+            "text": "",
+            "bullets": [],
+            "sections": [],
+            "numbers": [],
+            "source": ""
+          },
+          {
+            "template": "statement",
+            "title": "",
+            "subtitle": "",
+            "text": "Si el sistema falla, el respaldo",
+            "bullets": [],
+            "sections": [],
+            "numbers": [],
+            "source": ""
+          },
+          {
+            "template": "hierarchy",
+            "title": "Así, la demostración no depende de",
+            "subtitle": "",
+            "text": "",
+            "bullets": [],
+            "sections": [],
+            "numbers": [],
+            "source": ""
+          }
         ],
         "image_prompts": [
           "Mateo, a Latino man in his 30s, presenting at a tech meetup. A large screen behind him shows a diagram of AWS services. The audience watches attentively. On a side table, a laptop displays a progress bar for video generation. The same person, after the lesson.",

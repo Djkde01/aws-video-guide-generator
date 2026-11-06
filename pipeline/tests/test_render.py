@@ -1,12 +1,11 @@
 import json
 import re
 import subprocess
-from itertools import pairwise
+from itertools import pairwise, product
 from pathlib import Path
 
 import pytest
 
-from video_guide.narration import MAX_ZONE_WORDS
 from video_guide.render import (
     AudioSlot,
     RenderError,
@@ -14,7 +13,7 @@ from video_guide.render import (
     Shot,
     Timeline,
     build_timeline,
-    card_stages,
+    narrated_zones,
     plan_segments,
     render_video,
 )
@@ -97,7 +96,7 @@ def spoken_script():
     cycle = {
         "anecdote": {
             "narration": "Una historia corta.",
-            "lines": ["Ana y su escritorio"],
+            "cards": [card("statement", text="Ana y su escritorio")],
             "image_prompts": ["A desk"],
         },
         "concept": {
@@ -123,7 +122,7 @@ def spoken_script():
         },
         "connection": {
             "narration": "Volvamos a la historia.",
-            "lines": ["De vuelta con Ana"],
+            "cards": [card("statement", text="De vuelta con Ana")],
             "image_prompts": ["Ana at her desk, smiling"],
             "anecdote_callback": "the desk",
         },
@@ -150,6 +149,20 @@ def spoken_script():
         "cycles": [cycle],
         "closing": "¿Qué vas a probar primero mañana?",
     }
+
+
+def card(template, **fields):
+    """A card with every field the schema requires, and only these filled."""
+    empty = {"title": "", "subtitle": "", "text": "", "source": ""}
+    return {"template": template, **empty, "bullets": [], "sections": [], "numbers": [], **fields}
+
+
+def timing(script, seconds=10.0):
+    return {key: seconds for key, _ in narrated_zones(script)}
+
+
+def plan(script, seconds=10.0):
+    return plan_segments(script, timing(script, seconds))
 
 
 def timed(segments, seconds=10.0):
@@ -180,7 +193,7 @@ def test_sync_a_padded_segment_keeps_the_following_audio_in_place(media, tmp_pat
 
 
 def test_sync_the_timeline_lasts_as_long_as_its_audio():
-    segments = plan_segments(spoken_script())
+    segments = plan(spoken_script())
 
     timeline = build_timeline(segments, timed(segments))
 
@@ -201,7 +214,7 @@ def test_sync_a_failed_render_reports_the_reason(media, tmp_path):
 def test_a_quote_is_never_read_aloud_but_stays_in_the_transcript():
     script = spoken_script()
 
-    segments = plan_segments(script)
+    segments = plan(script)
 
     assert "tests come first" not in [segment.text for segment in segments]
     assert not [segment.key for segment in segments if "quote" in segment.key]
@@ -219,7 +232,7 @@ def test_sync_the_arguments_never_hold_model_text(monkeypatch, tmp_path):
     script["cycles"][0]["connection"]["narration"] = hostile
     script["cycles"][0]["expansion"]["narration"] = hostile
     script["cycles"][0]["expansion"]["next_link"] = hostile
-    segments = plan_segments(script)
+    segments = plan(script)
     timeline = build_timeline(segments, timed(segments))
     shown = {shot.visual for shot in timeline.shots}
     visuals = {visual: tmp_path / f"v{i}.png" for i, visual in enumerate(shown)}
@@ -235,7 +248,7 @@ def test_sync_the_arguments_never_hold_model_text(monkeypatch, tmp_path):
 
 @pytest.mark.parametrize("seconds", [1.0, 30.0, 300.0])
 def test_cards_every_cut_changes_the_picture_for_any_narration_length(seconds):
-    segments = plan_segments(spoken_script())
+    segments = plan(spoken_script())
 
     shots = build_timeline(segments, timed(segments, seconds)).shots
 
@@ -253,7 +266,7 @@ def test_hold_a_short_image_ends_with_its_narration():
 
 
 def test_cards_the_opener_shows_on_its_own_card_before_the_first_scene():
-    segments = plan_segments(spoken_script())
+    segments = plan(spoken_script())
 
     shots = build_timeline(segments, timed(segments, 20.0)).shots
 
@@ -271,7 +284,7 @@ def test_a_table_reveals_its_row_stages_as_the_narration_goes():
         "rows": [{"cells": ["a", "b"], "stage": 1}, {"cells": ["c", "d"], "stage": 2}],
     }
 
-    assert beat_visuals(plan_segments(script), "concept") == [
+    assert beat_visuals(plan(script), "concept") == [
         "map-1-concept-1",
         "map-1-concept-2",
         "map-1-concept-h0",
@@ -318,7 +331,7 @@ def test_zoom_moves_on_every_frame_instead_of_in_steps(tmp_path, direction):
 
 
 def test_zoom_never_runs_on_a_map_stage():
-    segments = plan_segments(spoken_script())
+    segments = plan(spoken_script())
 
     shots = build_timeline(segments, timed(segments)).shots
 
@@ -346,7 +359,7 @@ def audio_starts(timeline):
 
 
 def test_reveal_each_stage_starts_when_the_audio_of_its_zone_starts():
-    segments = plan_segments(spoken_script())
+    segments = plan(spoken_script())
     durations = {segment.key: 3.0 + index for index, segment in enumerate(segments)}
 
     timeline = build_timeline(segments, durations)
@@ -363,7 +376,7 @@ def test_reveal_each_stage_starts_when_the_audio_of_its_zone_starts():
 
 
 def test_reveal_stages_appear_in_order_and_end_on_the_full_map():
-    visuals = beat_visuals(plan_segments(spoken_script()), "concept")
+    visuals = beat_visuals(plan(spoken_script()), "concept")
 
     assert visuals == [
         "map-1-concept-1",
@@ -376,7 +389,7 @@ def test_reveal_more_stages_than_sentences_still_ends_on_the_full_map():
     script = spoken_script()
     script["cycles"][0]["concept"]["narration"] = "Una sola frase."
 
-    visuals = beat_visuals(plan_segments(script), "concept")
+    visuals = beat_visuals(plan(script), "concept")
 
     assert visuals == ["map-1-concept-3"]
 
@@ -385,7 +398,7 @@ def test_reveal_short_sentences_share_a_zone_that_shows_the_full_map():
     script = spoken_script()
     script["cycles"][0]["concept"]["narration"] = "Uno. Dos. Tres. Cuatro. Cinco. Seis. Siete."
 
-    zones = [s for s in plan_segments(script) if "-concept-zone" in s.key]
+    zones = [s for s in plan(script) if "-concept-zone" in s.key]
 
     assert [zone.visual for zone in zones] == ["map-1-concept-3"]
     assert " ".join(zone.text for zone in zones) == "Uno. Dos. Tres. Cuatro. Cinco. Seis. Siete."
@@ -396,13 +409,13 @@ def test_reveal_uses_the_stage_numbers_the_map_declares():
     for node, stage in zip(script["cycles"][0]["concept"]["map"]["nodes"], [2, 5, 9], strict=True):
         node["stage"] = stage
 
-    visuals = beat_visuals(plan_segments(script), "concept")
+    visuals = beat_visuals(plan(script), "concept")
 
     assert visuals[:3] == ["map-1-concept-2", "map-1-concept-5", "map-1-concept-9"]
 
 
 def test_beats_show_the_visual_the_scope_names():
-    segments = plan_segments(spoken_script())
+    segments = plan(spoken_script())
 
     assert set(beat_visuals(segments, "anecdote")) == {"illustration-1-anecdote-0"}
     assert set(beat_visuals(segments, "connection")) == {"illustration-1-connection-0"}
@@ -415,7 +428,7 @@ def test_beats_show_the_visual_the_scope_names():
 def test_beats_of_a_real_script_read_every_word_of_the_transcript_but_the_quotes(recorded):
     script = json.loads(recorded("script_mistral_large_3"))
 
-    spoken = " ".join(segment.text for segment in plan_segments(script))
+    spoken = " ".join(segment.text for segment in plan(script))
 
     assert spoken.split() == " ".join(narrated_segments(script)).split()
     for cycle in script["cycles"]:
@@ -425,7 +438,7 @@ def test_beats_of_a_real_script_read_every_word_of_the_transcript_but_the_quotes
 def test_beats_of_each_cycle_use_their_own_illustration(recorded):
     script = json.loads(recorded("script_mistral_large_3"))
 
-    segments = plan_segments(script)
+    segments = plan(script)
 
     for beat in ("anecdote", "connection"):
         visuals = beat_visuals(segments, beat)
@@ -433,33 +446,12 @@ def test_beats_of_each_cycle_use_their_own_illustration(recorded):
         assert scenes == {f"illustration-1-{beat}", f"illustration-2-{beat}"}
 
 
-def test_scenes_a_beat_shows_a_new_illustration_every_3_zones():
-    script = spoken_script()
-    script["cycles"][0]["connection"]["narration"] = " ".join(
-        "Esta es una oración larga que ocupa una zona entera de la narración, sin compartirla."
-        for _ in range(7)
-    )
-    script["cycles"][0]["connection"]["lines"] = ["Uno", "Dos", "Tres", "Cuatro", "Cinco"]
-
-    visuals = beat_visuals(plan_segments(script), "connection")
-
-    assert visuals == [
-        "illustration-1-connection-0",
-        "card-1-connection-0",
-        "card-1-connection-1",
-        "illustration-1-connection-1",
-        "card-1-connection-2",
-        "card-1-connection-3",
-        "illustration-1-connection-2",
-    ]
-
-
 def test_beats_skip_an_empty_opener_and_an_empty_link():
     script = spoken_script()
     script["opener"] = ""
     script["cycles"][0]["expansion"]["next_link"] = ""
 
-    texts = [segment.text for segment in plan_segments(script)]
+    texts = [segment.text for segment in plan(script)]
 
     assert all(text.strip() for text in texts)
     assert not any("Sigamos." in text for text in texts)
@@ -479,11 +471,13 @@ def test_sync_paths_are_only_used_as_given(media, tmp_path):
 def test_the_closing_is_the_last_segment_and_shows_its_card():
     script = spoken_script()
 
-    assert plan_segments(script)[-1] == Segment("closing", script["closing"], "closing")
+    closing = plan(script)[-1]
+
+    assert (closing.key, closing.text, closing.visual) == ("closing", script["closing"], "closing")
 
 
 def test_the_closing_card_holds_still_without_zoom():
-    segments = plan_segments(spoken_script())
+    segments = plan(spoken_script())
 
     shots = build_timeline(segments, timed(segments)).shots
 
@@ -495,38 +489,8 @@ def test_the_closing_card_holds_still_without_zoom():
 SECONDS_PER_WORD = 0.375
 
 
-def real_timing(segments):
-    return {segment.key: len(segment.text.split()) * SECONDS_PER_WORD for segment in segments}
-
-
-def test_pacing_no_visual_holds_longer_than_10_seconds_in_a_real_script(recorded):
-    script = json.loads(recorded("script_paced"))
-    segments = plan_segments(script)
-
-    shots = build_timeline(segments, real_timing(segments)).shots
-
-    assert max(shot.seconds for shot in shots) <= 10
-    assert sum(shot.seconds for shot in shots) > 200
-    assert all(before.visual != after.visual for before, after in pairwise(shots))
-    # A scene shows alone, and a card of lines follows it: never two scenes in a row.
-    kinds = [shot.visual.split("-")[0] for shot in shots]
-    assert ("illustration", "illustration") not in set(pairwise(kinds))
-    assert "card" in kinds
-
-
-def test_pacing_a_long_beat_reads_in_zones_of_one_reveal_each():
-    script = spoken_script()
-    script["cycles"][0]["anecdote"]["narration"] = " ".join(["Una frase de cinco palabras."] * 12)
-    script["cycles"][0]["anecdote"]["lines"] = [f"Línea {index}" for index in range(1, 4)]
-
-    zones = [s for s in plan_segments(script) if s.key.startswith("c1-anecdote-")]
-
-    assert [zone.visual for zone in zones] == [
-        "illustration-1-anecdote-0",
-        "card-1-anecdote-0",
-        "card-1-anecdote-1",
-    ]
-    assert all(len(zone.text.split()) <= MAX_ZONE_WORDS for zone in zones)
+def real_timing(script):
+    return {key: len(text.split()) * SECONDS_PER_WORD for key, text in narrated_zones(script)}
 
 
 def test_pacing_a_map_beat_highlights_its_parts_once_its_stages_run_out():
@@ -535,7 +499,7 @@ def test_pacing_a_map_beat_highlights_its_parts_once_its_stages_run_out():
         ["Una frase de quince palabras " * 3 + "."] * 5
     )
 
-    visuals = beat_visuals(plan_segments(script), "concept")
+    visuals = beat_visuals(plan(script), "concept")
 
     assert visuals == [
         "map-1-concept-1",
@@ -547,7 +511,7 @@ def test_pacing_a_map_beat_highlights_its_parts_once_its_stages_run_out():
 
 
 def test_pacing_the_link_is_read_in_the_zones_of_its_expansion():
-    segments = plan_segments(spoken_script())
+    segments = plan(spoken_script())
 
     expansion = [s for s in segments if s.key.startswith("c1-expansion")]
 
@@ -558,52 +522,221 @@ def test_pacing_the_link_is_read_in_the_zones_of_its_expansion():
 LONG_SENTENCE = "Una frase de unas quince palabras que no comparte zona con ninguna otra frase."
 
 
-def test_cards_a_beat_with_fewer_lines_than_card_zones_keeps_its_scene_on_screen():
+def parts(zones, cuts):
+    """The zones split after each position whose cut is True."""
+    result = [[zones[0]]]
+    for zone, cut in zip(zones[1:], cuts, strict=True):
+        if cut:
+            result.append([])
+        result[-1].append(zone)
+    return result
+
+
+def line_beat(zone_count, cards, prompts=3):
+    """A script whose anecdote reads in zone_count zones, with these cards and prompts."""
     script = spoken_script()
-    script["cycles"][0]["anecdote"]["narration"] = " ".join([LONG_SENTENCE] * 5)
-    script["cycles"][0]["anecdote"]["lines"] = ["Uno", "Dos"]
+    anecdote = script["cycles"][0]["anecdote"]
+    anecdote["narration"] = " ".join([LONG_SENTENCE] * zone_count)
+    anecdote["cards"] = cards
+    anecdote["image_prompts"] = [f"Scene {index}" for index in range(prompts)]
+    return script
 
-    visuals = beat_visuals(plan_segments(script), "anecdote")
 
-    assert visuals == [
+def zone_seconds(script, seconds, beat="anecdote"):
+    """Recorded-like timing, with these seconds for the zones of one beat in order."""
+    durations = real_timing(script)
+    keys = [key for key, _ in narrated_zones(script) if key.startswith(f"c1-{beat}-")]
+    assert len(keys) == len(seconds)
+    durations.update(zip(keys, seconds, strict=True))
+    return durations
+
+
+def changes(segments, durations, beat="anecdote"):
+    """Each full-frame change of a beat, as what it shows and how long it holds.
+
+    A change is a new scene, a new card, or a new section on a sections card. The other parts
+    of a card reveal inside its change.
+    """
+    result: list[list] = []
+    last = None
+    for segment in segments:
+        if not segment.key.startswith(f"c1-{beat}-"):
+            continue
+        if segment.zooms:
+            kind, frame = "scene", segment.visual
+        else:
+            kind = segment.card[0]["template"]
+            frame = segment.visual if kind == "sections" else segment.visual.rsplit("-", 1)[0]
+        if frame != last:
+            result.append([kind, 0.0])
+            last = frame
+        result[-1][1] += durations[segment.key]
+    return [(kind, round(seconds, 3)) for kind, seconds in result]
+
+
+VARIED = [
+    card("statement", text="Ana abre el documento"),
+    card("hierarchy", title="Tres dudas", bullets=["Una", "Dos"]),
+    card("number", numbers=[{"value": "50", "label": "páginas"}]),
+    card("quote", text="Tests come first", source="La guía"),
+    card("comparison", numbers=[{"value": "1", "label": "a"}, {"value": "5", "label": "b"}]),
+    card("statement", text="Ana cierra el día"),
+]
+
+
+def test_rhythm_every_change_holds_7_to_10_seconds_when_the_zones_allow_it():
+    # Cutting each frame as soon as it reaches 7 seconds would leave a last frame of 4.
+    seconds = [6.0, 2.0, 2.0, 6.0, 2.0, 2.0]
+    script = line_beat(len(seconds), VARIED)
+    durations = zone_seconds(script, seconds)
+
+    shown = changes(plan_segments(script, durations), durations)
+
+    assert [held for _, held in shown] == [10.0, 10.0]
+
+
+def test_rhythm_uneven_recorded_zones_still_change_every_7_to_10_seconds():
+    seconds = [2.5, 4.1, 3.3, 5.2, 1.8, 6.0, 3.0, 3.9, 2.2, 1.5, 5.5, 3.1, 4.6, 2.9, 2.4]
+    script = line_beat(len(seconds), VARIED)
+    durations = zone_seconds(script, seconds)
+
+    shown = changes(plan_segments(script, durations), durations)
+
+    assert sum(held for _, held in shown) == pytest.approx(sum(seconds))
+    assert all(7 <= held <= 10 for _, held in shown)
+
+
+def test_rhythm_a_scene_opens_each_beat_and_then_comes_every_3_changes():
+    script = line_beat(18, VARIED)
+    durations = zone_seconds(script, [3.0] * 18)
+
+    shown = changes(plan_segments(script, durations), durations)
+
+    assert [kind for kind, _ in shown] == [
+        "scene",
+        "statement",
+        "hierarchy",
+        "scene",
+        "number",
+        "quote",
+    ]
+    assert {held for _, held in shown} == {9.0}
+
+
+def test_rhythm_scenes_follow_the_image_prompts_in_order_and_zoom():
+    script = line_beat(18, VARIED)
+    durations = zone_seconds(script, [3.0] * 18)
+
+    beat = [s for s in plan_segments(script, durations) if s.key.startswith("c1-anecdote-")]
+
+    zoomed = [s.visual for s in beat if s.zooms]
+    assert list(dict.fromkeys(zoomed)) == [
         "illustration-1-anecdote-0",
-        "card-1-anecdote-0",
-        "card-1-anecdote-1",
-        "illustration-1-anecdote-1",
         "illustration-1-anecdote-1",
     ]
+    assert all(s.card is None for s in beat if s.zooms)
+    assert all(s.card is not None for s in beat if not s.zooms)
 
 
-@pytest.mark.parametrize("zone_count", range(1, 9))
-@pytest.mark.parametrize("line_count", range(1, 15))
-def test_cards_every_line_appears_in_order_for_any_count(zone_count, line_count):
-    lines = [f"Línea {index}" for index in range(line_count)]
-    text = " ".join([LONG_SENTENCE] * zone_count)
-
-    stages = card_stages(1, "anecdote", text, lines)
-
-    assert len(stages) == zone_count
-    assert all(stage is None for index, stage in enumerate(stages) if index % 3 == 0)
-    cards = [stage[1] for stage in stages if stage]
-    card_zones = zone_count - -(-zone_count // 3)
-    assert len(cards) == min(card_zones, line_count)
-    assert all(card["first"] <= card["shown"] < card["last"] <= line_count for card in cards)
-    shown = [set(range(card["first"], card["shown"] + 1)) for card in cards]
-    assert set().union(*shown) == (set(range(line_count)) if cards else set())
-    newest = [card["shown"] for card in cards]
-    assert newest == sorted(set(newest))
-
-
-def test_cards_each_scene_s_card_reveals_its_lines_in_stages_on_one_page():
-    text = " ".join([LONG_SENTENCE] * 6)
-
-    stages = card_stages(1, "anecdote", text, [f"l{index}" for index in range(8)])
-
-    assert [stage and stage[1] for stage in stages] == [
-        None,
-        {"first": 0, "last": 4, "shown": 1},
-        {"first": 0, "last": 4, "shown": 3},
-        None,
-        {"first": 4, "last": 8, "shown": 5},
-        {"first": 4, "last": 8, "shown": 7},
+def test_rhythm_a_sections_card_finishes_its_sections_before_the_next_scene():
+    sections = [{"heading": f"Parte {index}", "text": "Una idea"} for index in range(3)]
+    cards = [
+        card("statement", text="Ana abre el documento"),
+        card("sections", title="Tres partes", sections=sections),
+        card("hierarchy", title="Después", bullets=["Una"]),
     ]
+    script = line_beat(21, cards)
+    durations = zone_seconds(script, [3.0] * 21)
+
+    segments = plan_segments(script, durations)
+
+    assert [kind for kind, _ in changes(segments, durations)] == [
+        "scene",
+        "statement",
+        "sections",
+        "sections",
+        "sections",
+        "scene",
+        "hierarchy",
+    ]
+    shown = [s.card[1] for s in segments if s.card and s.card[0]["template"] == "sections"]
+    assert list(dict.fromkeys(shown)) == [0, 1, 2]
+
+
+def test_rhythm_parts_of_a_card_reveal_inside_its_change():
+    cards = [
+        card("hierarchy", title="Tres dudas", bullets=["Una", "Dos"]),
+        card("comparison", numbers=[{"value": "1", "label": "a"}, {"value": "5", "label": "b"}]),
+    ]
+    script = line_beat(8, cards)
+    durations = zone_seconds(script, [3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 4.0, 4.0])
+
+    segments = plan_segments(script, durations)
+
+    shown = changes(segments, durations)
+    assert [kind for kind, _ in shown] == ["scene", "hierarchy", "comparison"]
+    steps = [s.card[1] for s in segments if s.card and s.key.startswith("c1-anecdote-")]
+    assert steps == [0, 1, 2, 0, 1]
+
+
+def test_rhythm_when_cards_run_out_a_scene_shows_and_then_the_frame_merges():
+    script = line_beat(15, [card("statement", text="Ana abre el documento")], prompts=2)
+    durations = zone_seconds(script, [3.0] * 15)
+
+    shown = changes(plan_segments(script, durations), durations)
+
+    assert shown == [("scene", 9.0), ("statement", 9.0), ("scene", 27.0)]
+
+
+def test_rhythm_cards_past_the_changes_of_a_beat_are_dropped():
+    script = line_beat(6, VARIED)
+    durations = zone_seconds(script, [3.0] * 6)
+
+    segments = plan_segments(script, durations)
+
+    assert [kind for kind, _ in changes(segments, durations)] == ["scene", "statement"]
+
+
+def test_rhythm_a_beat_shorter_than_a_change_is_one_scene():
+    script = line_beat(1, VARIED)
+    durations = zone_seconds(script, [4.0])
+
+    assert changes(plan_segments(script, durations), durations) == [("scene", 4.0)]
+
+
+def test_rhythm_the_opener_and_the_closing_are_statement_cards():
+    segments = plan(spoken_script())
+
+    for segment, text in [(segments[0], "Este es el primer video."), (segments[-1], "¿Qué")]:
+        shown, step = segment.card
+        assert shown["template"] == "statement"
+        assert shown["text"].startswith(text)
+        assert step == 0
+        assert not segment.zooms
+
+
+def seconds_off(held):
+    """How far changes of these lengths fall outside 7 to 10 seconds, in total."""
+    return sum(max(0, 7 - seconds) + max(0, seconds - 10) for seconds in held)
+
+
+def test_rhythm_a_real_script_comes_as_close_to_7_to_10_seconds_as_its_zones_allow(recorded):
+    # Real zones last up to 7.5 seconds, so a change cannot always land inside the window.
+    script = json.loads(recorded("script_paced"))
+    durations = real_timing(script)
+
+    segments = plan_segments(script, durations)
+
+    for beat in ("anecdote", "connection"):
+        shown = changes(segments, durations, beat)
+        zones = [durations[key] for key, _ in narrated_zones(script) if f"-{beat}-" in key]
+        splits = [
+            [sum(part) for part in parts(zones, cuts)]
+            for cuts in product([False, True], repeat=len(zones) - 1)
+        ]
+        assert shown[0][0] == "scene"
+        assert seconds_off(held for _, held in shown) == pytest.approx(
+            min(seconds_off(split) for split in splits)
+        )
+    shots = build_timeline(segments, durations).shots
+    assert all(before.visual != after.visual for before, after in pairwise(shots))

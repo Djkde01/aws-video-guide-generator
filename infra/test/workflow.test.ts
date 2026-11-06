@@ -84,6 +84,6 @@ describe("AC-infra-workflow", () => {
       order.push(current);
       current = map.ItemProcessor.States[current].Next;
     }
-    expect(order).toEqual(["Script", "Illustrate", "Maps", "Narrate", "Render", "StoreMetadata"]);
+    expect(order).toEqual(["Script", "Narrate", "Illustrate", "Maps", "Render", "StoreMetadata"]);
   });
 });
