@@ -404,11 +404,22 @@ def _check_pacing(number: int, cycle: dict) -> None:
             )
 
 
+def _unspoken(text: str) -> str:
+    """The passage that is not meant to be read, quoted for the error, or "" when there is none.
+
+    A rejected script is not stored, so the error is the only record of what failed.
+    """
+    found = NOT_SPOKEN.search(text)
+    if not found:
+        return ""
+    return f': "{text[max(0, found.start() - 40) : found.end() + 40].strip()}"'
+
+
 def _check_rules(script: dict, cycles: int, total: int, target_words: int) -> None:
     if total > 1 and not script["opener"].strip():
         raise ScriptRejected("A series video needs its opener")
-    if NOT_SPOKEN.search(script["opener"]):
-        raise ScriptRejected("The opener holds text not meant to be read")
+    if unspoken := _unspoken(script["opener"]):
+        raise ScriptRejected(f"The opener holds text not meant to be read{unspoken}")
     if len(zones(script["opener"])) > 1:
         raise ScriptRejected("The opener is too long to read over one visual")
     for number, cycle in enumerate(script["cycles"], start=1):
@@ -417,9 +428,9 @@ def _check_rules(script: dict, cycles: int, total: int, target_words: int) -> No
         if number < cycles and not cycle["expansion"]["next_link"].strip():
             raise ScriptRejected(f"Cycle {number} has no link to the next cycle")
         for beat in cycle:
-            if NOT_SPOKEN.search(narration_of(cycle[beat])):
+            if unspoken := _unspoken(narration_of(cycle[beat])):
                 raise ScriptRejected(
-                    f"Cycle {number} {beat} narration holds text not meant to be read"
+                    f"Cycle {number} {beat} narration holds text not meant to be read{unspoken}"
                 )
         for beat in MAP_BEATS:
             problem = visual_problem(cycle[beat]["map"])
@@ -427,12 +438,15 @@ def _check_rules(script: dict, cycles: int, total: int, target_words: int) -> No
                 raise ScriptRejected(f"Cycle {number} {beat} visual: {problem}")
         if len(cycle["concept"]["quote"].split()) > MAX_QUOTE_WORDS:
             raise ScriptRejected(f"Cycle {number} quote is too long to read on screen")
-        if NOT_SPOKEN.search(cycle["expansion"]["next_link"]):
-            raise ScriptRejected(f"Cycle {number} next_link holds text not meant to be read")
+        if unspoken := _unspoken(cycle["expansion"]["next_link"]):
+            raise ScriptRejected(
+                f"Cycle {number} next_link holds text not meant to be read{unspoken}"
+            )
         _check_pacing(number, cycle)
     closing = script["closing"]
-    if not closing.strip() or NOT_SPOKEN.search(closing):
-        raise ScriptRejected("The closing is blank or holds text not meant to be read")
+    unspoken = _unspoken(closing)
+    if not closing.strip() or unspoken:
+        raise ScriptRejected(f"The closing is blank or holds text not meant to be read{unspoken}")
     if len(zones(closing)) > 1:
         raise ScriptRejected("The closing is too long to read on screen")
     words = sum(len(segment.split()) for segment in narrated_segments(script))

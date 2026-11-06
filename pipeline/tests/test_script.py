@@ -1115,3 +1115,12 @@ def test_follow_the_beat_reads_its_moments_in_order(fake_bedrock, script):
     read = transcript(written).split("\n\n")
     assert " ".join(moment["narration"] for moment in moments) in read
     assert narrated_segments(written)[1] == " ".join(moment["narration"] for moment in moments)
+
+
+def test_a_rejected_narration_names_the_text_that_is_not_spoken(fake_bedrock, script):
+    script["cycles"][1]["connection"]["moments"][0]["narration"] = (
+        "Clara suspira. La imagen muestra a Clara frente a una pizarra."
+    )
+
+    with pytest.raises(ScriptRejected, match="La imagen muestra"):
+        write(fake_bedrock, script)
