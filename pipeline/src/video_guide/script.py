@@ -3,6 +3,7 @@
 The script stays a plain validated dict, because it travels as JSON between pipeline steps.
 """
 
+import copy
 import math
 import re
 from itertools import pairwise
@@ -228,18 +229,7 @@ def write_script(
             + "\n"
             + document_block(document_text)
         ),
-        # Without the exact count, the model often writes an extra cycle for a longer target.
-        schema={
-            **SCRIPT_SCHEMA,
-            "properties": {
-                **SCRIPT_SCHEMA["properties"],
-                "cycles": {
-                    **SCRIPT_SCHEMA["properties"]["cycles"],
-                    "minItems": cycles,
-                    "maxItems": cycles,
-                },
-            },
-        },
+        schema=_script_schema(cycles, moments_for(beat_words)),
         schema_name="video_script",
         max_tokens=MAX_OUTPUT_TOKENS,
     )
@@ -254,6 +244,21 @@ def write_script(
         for beat in LINE_BEATS:
             _keep_shown_cards(cycle[beat]["moments"], document_text, seen)
     return script
+
+
+def _script_schema(cycles: int, moments: int) -> dict:
+    """The script schema with the exact count of cycles, and a cap on each beat's moments.
+
+    Without the exact count, the model often writes an extra cycle for a longer target. Asked to
+    vary the card templates, it split a beat into 8 short moments where 5 were asked; the rules
+    accept one more than asked.
+    """
+    schema = copy.deepcopy(SCRIPT_SCHEMA)
+    schema["properties"]["cycles"].update(minItems=cycles, maxItems=cycles)
+    for beat in LINE_BEATS:
+        beat_schema = schema["properties"]["cycles"]["items"]["properties"][beat]
+        beat_schema["properties"]["moments"]["maxItems"] = moments + 1
+    return schema
 
 
 def _short(text: str, limit: int, required: bool = True) -> bool:
@@ -442,6 +447,12 @@ def _unspoken(text: str) -> str:
 
 
 def _check_rules(script: dict, cycles: int, total: int, target_words: int) -> None:
+    # The length first: a script far from it also breaks the pacing of every beat it fills.
+    words = sum(len(segment.split()) for segment in narrated_segments(script))
+    if abs(words - target_words) > target_words * WORD_TOLERANCE:
+        raise ScriptRejected(
+            f"The narration has {words} words, far from the target of {target_words}"
+        )
     if total > 1 and not script["opener"].strip():
         raise ScriptRejected("A series video needs its opener")
     if unspoken := _unspoken(script["opener"]):
@@ -475,11 +486,6 @@ def _check_rules(script: dict, cycles: int, total: int, target_words: int) -> No
         raise ScriptRejected(f"The closing is blank or holds text not meant to be read{unspoken}")
     if len(zones(closing)) > 1:
         raise ScriptRejected("The closing is too long to read on screen")
-    words = sum(len(segment.split()) for segment in narrated_segments(script))
-    if abs(words - target_words) > target_words * WORD_TOLERANCE:
-        raise ScriptRejected(
-            f"The narration has {words} words, far from the target of {target_words}"
-        )
 
 
 def narrated_segments(script: dict) -> list[str]:

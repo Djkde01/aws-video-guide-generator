@@ -83,11 +83,18 @@ def filler(count):
     ]
 
 
+# The schema sent for a 5-minute video, the one these tests write, caps a beat at 6 moments.
+MOMENT_CAP = 6
+
+
 def moments_of(text):
-    """The text as moments of about 21 words, sentence by sentence, as the model is asked."""
+    """The text as moments of about 21 words, sentence by sentence, as the model is asked.
+
+    A long text gets longer moments rather than more than the schema allows.
+    """
     read = sentences(text)
     total = len(text.split())
-    count = min(len(read), max(1, round(total / 21)))
+    count = min(len(read), max(1, round(total / 21)), MOMENT_CAP)
     # Cut after the sentence that ends nearest each n-th share of the words.
     ends = list(accumulate(len(sentence.split()) for sentence in read))
     bounds = (
@@ -369,12 +376,18 @@ def with_spoken_words(response, words):
     padded["opener"] = ""
     padded["cycles"][-1]["expansion"]["next_link"] = ""
     missing = words - sum(len(segment.split()) for segment in narrated_segments(padded))
-    # Sentences of 21 words, so the padding reads as moments of the length the model is asked for.
-    padding = [
-        "palabra." if n % 21 == 20 or n == missing - 1 else "palabra" for n in range(missing)
-    ]
-    anecdote = padded["cycles"][0]["anecdote"]
-    anecdote["moments"] = moments_of(f"{spoken(anecdote)} {' '.join(padding)}")
+    # Spread over every beat, as a model writing long writes each beat longer, in sentences of
+    # 21 words, so the padding reads as moments of the length the model is asked for.
+    beats = [(cycle, beat) for cycle in padded["cycles"] for beat in cycle]
+    for n, (cycle, beat) in enumerate(beats):
+        count = (n + 1) * missing // len(beats) - n * missing // len(beats)
+        extra = " ".join(
+            "palabra." if i % 21 == 20 or i == count - 1 else "palabra" for i in range(count)
+        )
+        if beat in LINE_BEATS:
+            cycle[beat]["moments"] = moments_of(f"{spoken(cycle[beat])} {extra}")
+        else:
+            cycle[beat]["narration"] = f"{cycle[beat]['narration']} {extra}".strip()
     return paced(padded)
 
 
@@ -522,6 +535,18 @@ def test_the_schema_sent_asks_for_exactly_the_cycles_of_the_duration(fake_bedroc
     assert sent["properties"]["cycles"]["maxItems"] == 2
 
 
+def test_rhythm_the_schema_sent_caps_the_moments_of_each_beat(fake_bedrock, script):
+    request = prompt_sent(fake_bedrock, script, position=2, total=3)
+
+    sent = json.loads(request["outputConfig"]["textFormat"]["structure"]["jsonSchema"]["schema"])
+    asked = int(re.search(r"Write (\d+) moments in each", request["system"][0]["text"]).group(1))
+    beats = sent["properties"]["cycles"]["items"]["properties"]
+    for beat in ("anecdote", "connection"):
+        moments = beats[beat]["properties"]["moments"]
+        # The rules accept one moment more than asked, as the narration's words call for.
+        assert moments["maxItems"] == asked + 1
+
+
 def test_rules_use_the_script_schema_with_a_token_limit(fake_bedrock, script):
     request = prompt_sent(fake_bedrock, script, position=2, total=3)
 
@@ -531,6 +556,9 @@ def test_rules_use_the_script_schema_with_a_token_limit(fake_bedrock, script):
         sent["properties"]["cycles"].pop("minItems"),
         sent["properties"]["cycles"].pop("maxItems"),
     ) == (2, 2)
+    for beat in ("anecdote", "connection"):
+        moments = sent["properties"]["cycles"]["items"]["properties"][beat]["properties"]["moments"]
+        del moments["maxItems"]
     expected = copy.deepcopy(SCRIPT_SCHEMA)
     del expected["properties"]["cycles"]["minItems"]
     assert sent == expected
@@ -733,9 +761,12 @@ def test_pacing_a_beat_with_a_moment_count_far_from_its_narration_is_rejected(
     fake_bedrock, script, beat, change
 ):
     moments = script["cycles"][0][beat]["moments"]
-    expected = round(len(spoken(script["cycles"][0][beat]).split()) / 21)
     narrations = [moment["narration"] for moment in moments]
     sentences_read = [part for narration in narrations for part in sentences(narration)]
+    if change > 0:
+        # A short beat, so too many moments still fit under the schema's cap.
+        sentences_read = sentences_read[: len(sentences_read) // 2]
+    expected = round(len(" ".join(sentences_read).split()) / 21)
     count = expected + change
     assert 0 < count <= len(sentences_read)
     # The same words, over too few or too many moments.
