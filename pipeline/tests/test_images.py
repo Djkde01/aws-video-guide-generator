@@ -37,36 +37,80 @@ class FakeS3:
         self.objects[Key] = Body
 
 
-def script(cycles=2):
+def script(connection="N", anecdote_prompts=("Scene 0",), connection_prompts=("Scene 1",)):
+    """One cycle whose two illustrated beats need one scene each, unless told otherwise."""
     return {
         "opener": "",
         "cycles": [
-            {"anecdote": {"narration": "N", "image_prompt": f"Scene {n}"}} for n in range(cycles)
+            {
+                "anecdote": {"narration": "N", "image_prompts": list(anecdote_prompts)},
+                "connection": {"narration": connection, "image_prompts": list(connection_prompts)},
+            }
         ],
     }
 
 
-def illustrate(client, s3=None, cycles=2, costs=None):
+def illustrate(client, s3=None, costs=None, written=None):
     return illustrate_script(
         client,
         s3 or FakeS3(),
         costs or CostLedger(limit_usd=Decimal("50")),
         "video",
         "bucket",
-        script(cycles),
+        written or script(),
     )
+
+
+ANECDOTE = "videos/video/images/illustration-1-anecdote-0.png"
+CONNECTION = "videos/video/images/illustration-1-connection-0.png"
+# Each sentence fills its own zone, so these are 4 zones.
+FOUR_ZONES = " ".join(
+    "Esta es una oración larga que ocupa una zona entera de la narración, sin compartirla."
+    for _ in range(4)
+)
 
 
 FILTERED = "Filter reason: output image"
 
 
-def test_each_cycle_stores_its_own_image_by_key():
+def test_each_scene_stores_its_own_image_under_its_visual():
     s3 = FakeS3()
 
     keys = illustrate(FakeImageClient(None, None), s3)
 
-    assert keys == ["videos/video/images/cycle-1.png", "videos/video/images/cycle-2.png"]
-    assert s3.objects[keys[0]] == PNG
+    assert keys == {
+        "illustration-1-anecdote-0": ANECDOTE,
+        "illustration-1-connection-0": CONNECTION,
+    }
+    assert s3.objects[ANECDOTE] == PNG
+
+
+def test_scenes_a_long_beat_draws_a_new_scene_every_3_zones_in_order():
+    client = FakeImageClient(None, None, None)
+
+    keys = illustrate(client, written=script(FOUR_ZONES, connection_prompts=("Scene 1", "Scene 2")))
+
+    assert list(keys) == [
+        "illustration-1-anecdote-0",
+        "illustration-1-connection-0",
+        "illustration-1-connection-1",
+    ]
+    assert [body["prompt"].split("showing: ")[1][:7] for body in client.bodies] == [
+        "Scene 0",
+        "Scene 1",
+        "Scene 2",
+    ]
+
+
+def test_scenes_prompts_past_what_the_narration_needs_are_never_drawn():
+    client = FakeImageClient(None, None)
+    costs = CostLedger(limit_usd=Decimal("50"))
+
+    keys = illustrate(client, costs=costs, written=script(anecdote_prompts=("Scene 0", "Extra")))
+
+    assert len(keys) == 2
+    assert not any("Extra" in body["prompt"] for body in client.bodies)
+    assert costs.video_total("video") == Decimal("0.08")
 
 
 def test_a_filtered_image_retries_once_with_a_reworded_prompt():
@@ -78,8 +122,8 @@ def test_a_filtered_image_retries_once_with_a_reworded_prompt():
     assert len(client.bodies) == 3
     assert client.bodies[2]["prompt"] != client.bodies[1]["prompt"]
     assert "Scene 1" in client.bodies[2]["prompt"]
-    assert keys[1] == "videos/video/images/cycle-2.png"
-    assert keys[1] in s3.objects
+    assert keys["illustration-1-connection-0"] == CONNECTION
+    assert CONNECTION in s3.objects
 
 
 def test_a_filtered_retry_reuses_the_previous_image_with_no_more_calls():
@@ -89,8 +133,8 @@ def test_a_filtered_retry_reuses_the_previous_image_with_no_more_calls():
     keys = illustrate(client, s3)
 
     assert len(client.bodies) == 3
-    assert keys == ["videos/video/images/cycle-1.png", "videos/video/images/cycle-1.png"]
-    assert list(s3.objects) == ["videos/video/images/cycle-1.png"]
+    assert keys == {"illustration-1-anecdote-0": ANECDOTE, "illustration-1-connection-0": ANECDOTE}
+    assert list(s3.objects) == [ANECDOTE]
 
 
 def test_a_filtered_first_image_has_nothing_to_reuse_and_fails_clearly():

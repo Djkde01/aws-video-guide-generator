@@ -52,6 +52,9 @@ QUOTE_WORDS_ASKED = 30
 MAX_QUOTE_WORDS = 45
 # The beats read over an illustration, which carry on-screen lines.
 LINE_BEATS = ("anecdote", "connection")
+# A new illustration every 3 zones, about 20 seconds, so a scene never runs long. Each one costs
+# an image, so this is the knob between variety and cost.
+ZONES_PER_IMAGE = 3
 # The prompt asks for 8. A longer line wraps on the panel, and a much longer one is a paragraph.
 MAX_LINE_WORDS = 12
 EMPHASIS = re.compile(r"\*+([^*\n]+)\*+")
@@ -61,28 +64,31 @@ The video block holds its title and summary. This is video {position} of {total}
 
 Write exactly {cycles} cycle(s), about {words} words of narration in total.
 Each cycle has four beats, in this order:
-- anecdote: a short story that sets up the concept, with a prompt in English for its illustration.
+- anecdote: a short story that sets up the concept, with prompts in English for its illustrations.
 - concept: explains the concept, with a concept map and a quote.
-- connection: ties the concept back to the anecdote, and anecdote_callback names in a few
-  English words the moment of the anecdote it returns to.
+- connection: ties the concept back to the anecdote, with prompts for its illustrations, and
+  anecdote_callback names in a few English words the moment of the anecdote it returns to.
 - expansion: deepens the concept or connects it to a new one, with a concept map.
 
 Rules:
 - narration holds only the words read aloud: plain text, with no Markdown, lists,
-  stage directions or descriptions of images. Images belong only in image_prompt and map.
+  stage directions or descriptions of images. Images belong only in image_prompts and map.
 - Narration tells the story and explains: never tell anyone to illustrate or show something,
-  never describe a picture or a map, and never name a field such as image_prompt or
+  never describe a picture or a map, and never name a field such as image_prompts or
   anecdote_callback.
 - opener and next_link follow the same rule: only the words read aloud.
-- image_prompt is always in English, even though the narration is in Spanish.
-- image_prompt describes one scene with no text, signs or screens with writing in it.
+- image_prompts are always in English, even though the narration is in Spanish.
+- Each image prompt describes one scene with no text, signs or screens with writing in it.
+- image_prompts holds the illustrations of an anecdote or connection beat, one scene each,
+  following the story in order, each one clearly different from the one before.
+  Write at least {beat_images} image_prompts in each of those beats.
 - Write at least {beat_sentences} full sentences in each beat, between {beat_words} and {beat_max}
   words. The video's duration depends on it.
 - A quote is one continuous passage from the document, of at most {quote_words} words,
   with no quotation marks around it and nothing joined or changed.
 - Narration is entirely in Spanish, in your own words: never read a passage of the document
   aloud. The quote field is separate, and appears on screen.
-- An anecdote's protagonist has one gender throughout, and is the same person in image_prompt.
+- An anecdote's protagonist has one gender throughout, and is the same person in every image prompt.
 - Anecdotes are fictional, and never attributed to real people or companies.
 - Take technical facts only from the document.
 - Write the narration in Spanish, even when the document is in another language.
@@ -152,6 +158,7 @@ def write_script(
             beat_words=beat_words,
             beat_max=beat_max,
             beat_lines=beat_lines,
+            beat_images=math.ceil(beat_lines / ZONES_PER_IMAGE),
             # A part shows twice, when its stage appears and when it is marked. Asked for half the
             # lines, the model wrote tables past their 6 rows in 3 of 4 real scripts.
             beat_parts=math.ceil(beat_lines / 3),
@@ -219,6 +226,11 @@ def beat_text(cycle: dict, beat: str) -> str:
     return f"{cycle[beat]['narration']} {link}".strip()
 
 
+def scenes_needed(text: str) -> int:
+    """How many illustrations a beat read over them needs, one every few zones."""
+    return math.ceil(len(zones(text)) / ZONES_PER_IMAGE)
+
+
 def _check_pacing(number: int, cycle: dict) -> None:
     """A beat needs its own lines or reveals for at least half its zones.
 
@@ -235,6 +247,15 @@ def _check_pacing(number: int, cycle: dict) -> None:
             raise ScriptRejected(
                 f"Cycle {number} {beat} needs {needed} on-screen lines for its narration, "
                 f"and has {len(lines)}"
+            )
+        prompts = cycle[beat]["image_prompts"]
+        if any(not prompt.strip() for prompt in prompts):
+            raise ScriptRejected(f"Cycle {number} {beat} has a blank image prompt")
+        scenes = scenes_needed(beat_text(cycle, beat))
+        if len(prompts) < scenes:
+            raise ScriptRejected(
+                f"Cycle {number} {beat} needs {scenes} illustrations for its narration, "
+                f"and has {len(prompts)}"
             )
     for beat in MAP_BEATS:
         visual = cycle[beat]["map"]
@@ -258,8 +279,6 @@ def _check_rules(script: dict, cycles: int, total: int, target_words: int) -> No
     if len(zones(script["opener"])) > 1:
         raise ScriptRejected("The opener is too long to read over one visual")
     for number, cycle in enumerate(script["cycles"], start=1):
-        if not cycle["anecdote"]["image_prompt"].strip():
-            raise ScriptRejected(f"Cycle {number} has a blank image prompt")
         if any(not cycle[beat]["narration"].strip() for beat in cycle):
             raise ScriptRejected(f"Cycle {number} has a blank narration")
         if number < cycles and not cycle["expansion"]["next_link"].strip():

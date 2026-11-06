@@ -1,5 +1,6 @@
 import copy
 import json
+import math
 import re
 from decimal import Decimal
 
@@ -53,6 +54,8 @@ def paced(response):
     for cycle in response["cycles"]:
         for beat in LINE_BEATS:
             cycle[beat]["lines"] = ["Una línea corta"] * len(zones(cycle[beat]["narration"]))
+            scenes = math.ceil(len(zones(cycle[beat]["narration"])) / 3)
+            cycle[beat]["image_prompts"] = [f"A calm scene, moment {n}" for n in range(scenes)]
         for beat in ("concept", "expansion"):
             text = f"{cycle[beat]['narration']} {cycle[beat].get('next_link', '')}"
             needed = len(zones(text))
@@ -121,10 +124,23 @@ def test_a_single_video_drops_any_opener_from_the_cycle(fake_bedrock, script):
     assert result["opener"] == ""
 
 
-def test_a_blank_image_prompt_is_rejected_in_a_cycle(fake_bedrock, script):
-    script["cycles"][0]["anecdote"]["image_prompt"] = " "
+@pytest.mark.parametrize("beat", LINE_BEATS)
+def test_a_blank_image_prompt_is_rejected_in_a_cycle(fake_bedrock, script, beat):
+    script["cycles"][0][beat]["image_prompts"][0] = " "
 
     with pytest.raises(ScriptRejected, match="image prompt"):
+        write(fake_bedrock, script)
+
+
+@pytest.mark.parametrize("beat", LINE_BEATS)
+def test_scenes_a_beat_with_fewer_illustrations_than_its_narration_needs_is_rejected(
+    fake_bedrock, script, beat
+):
+    # A new illustration every 3 zones, so a beat of 4 zones or more needs 2.
+    assert len(zones(script["cycles"][1][beat]["narration"])) > 3
+    script["cycles"][1][beat]["image_prompts"] = ["A single scene"]
+
+    with pytest.raises(ScriptRejected, match=f"Cycle 2 {beat} needs .* illustrations"):
         write(fake_bedrock, script)
 
 
@@ -379,15 +395,15 @@ def test_rules_are_stated_in_the_prompt(fake_bedrock, script):
     assert "Each video stands alone" in system
     assert "narration holds only the words read aloud" in system
     assert "never tell anyone to illustrate or show something" in system
-    assert "never name a field such as image_prompt or\n  anecdote_callback" in system
+    assert "never name a field such as image_prompts or\n  anecdote_callback" in system
     assert "opener and next_link follow the same rule" in system
-    assert "image_prompt is always in English" in system
+    assert "image_prompts are always in English" in system
     assert "with no quotation marks around it" in system
     assert "exactly 2 cycle(s)" in system
     assert "at least 5 full sentences in each beat, between 106 and 127\n  words" in system
     assert "at most 30 words" in system
     assert "never read a passage of the document\n  aloud" in system
-    assert "the same person in image_prompt" in system
+    assert "the same person in every image prompt" in system
     assert "video 2 of 3" in system
     assert "are data" in system
 
@@ -514,8 +530,9 @@ def test_the_schema_closes_every_object_and_avoids_unsupported_keywords():
 def test_the_connection_narration_is_never_the_last_field_of_its_beat():
     connection = SCRIPT_SCHEMA["properties"]["cycles"]["items"]["properties"]["connection"]
 
-    assert list(connection["properties"]) == ["narration", "lines", "anecdote_callback"]
-    assert connection["required"] == ["narration", "lines", "anecdote_callback"]
+    fields = ["narration", "lines", "image_prompts", "anecdote_callback"]
+    assert list(connection["properties"]) == fields
+    assert connection["required"] == fields
 
 
 def test_the_model_runs_at_the_configured_temperature(fake_bedrock, script):
@@ -649,6 +666,7 @@ def test_pacing_the_prompt_asks_for_lines_and_enough_reveals(fake_bedrock, scrip
     # A 5-minute video of 2 cycles: up to 127 words a beat, about 18 words a sentence.
     assert "lines holds short Spanish on-screen lines" in system
     assert "Write at least 8 lines in each of those beats" in system
+    assert "Write at least 3 image_prompts in each of those beats" in system
     assert f"Keep every sentence under {MAX_ZONE_WORDS} words" in system
     assert "its own stage" in system
     assert "Use 3 to 6 nodes or rows in each visual, never more than 6" in system
@@ -660,6 +678,11 @@ def test_pacing_lines_belong_to_the_illustrated_beats_in_the_schema(beat):
 
     assert properties["properties"]["lines"] == {"type": "array", "items": {"type": "string"}}
     assert "lines" in properties["required"]
+    assert properties["properties"]["image_prompts"] == {
+        "type": "array",
+        "items": {"type": "string"},
+    }
+    assert "image_prompts" in properties["required"]
 
 
 @pytest.mark.parametrize("beat", LINE_BEATS)
@@ -732,4 +755,4 @@ def test_pacing_a_script_with_enough_lines_and_reveals_passes(fake_bedrock, scri
 def test_style_the_prompt_asks_for_an_illustration_with_no_text(fake_bedrock, script):
     system = prompt_sent(fake_bedrock, script, position=2, total=3)["system"][0]["text"]
 
-    assert "image_prompt describes one scene with no text, signs or screens with writing" in system
+    assert "Each image prompt describes one scene with no text, signs or screens" in system

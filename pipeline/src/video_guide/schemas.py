@@ -77,6 +77,8 @@ VISUAL_SCHEMA = {
 
 # Short on-screen lines shown over an illustration as its beat is read.
 LINES_SCHEMA = {"type": "array", "items": {"type": "string"}}
+# The scenes drawn behind those lines, in order, one every few zones.
+IMAGE_PROMPTS_SCHEMA = {"type": "array", "items": {"type": "string"}}
 
 SCRIPT_SCHEMA = {
     "type": "object",
@@ -93,9 +95,9 @@ SCRIPT_SCHEMA = {
                         "properties": {
                             "narration": {"type": "string"},
                             "lines": LINES_SCHEMA,
-                            "image_prompt": {"type": "string"},
+                            "image_prompts": IMAGE_PROMPTS_SCHEMA,
                         },
-                        "required": ["narration", "lines", "image_prompt"],
+                        "required": ["narration", "lines", "image_prompts"],
                         "additionalProperties": False,
                     },
                     "concept": {
@@ -115,9 +117,10 @@ SCRIPT_SCHEMA = {
                         "properties": {
                             "narration": {"type": "string"},
                             "lines": LINES_SCHEMA,
+                            "image_prompts": IMAGE_PROMPTS_SCHEMA,
                             "anecdote_callback": {"type": "string"},
                         },
-                        "required": ["narration", "lines", "anecdote_callback"],
+                        "required": ["narration", "lines", "image_prompts", "anecdote_callback"],
                         "additionalProperties": False,
                     },
                     "expansion": {

@@ -1,26 +1,28 @@
 """Plan what is read over which image, and compose it all into an MP4 with ffmpeg.
 
 Each beat is read in zones of a few seconds, and each zone shows something new: the next stage
-or highlight of a visual, or the next on-screen line over an illustration.
+or highlight of a visual, or the next on-screen line over an illustration, framed anew at each
+cut. A beat read over illustrations moves to its next scene every few zones.
 Segment keys and visual ids are built here from counters, so model text never reaches ffmpeg.
 """
 
-import math
 import subprocess
 import tempfile
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from itertools import groupby, pairwise
 from pathlib import Path
 
 from video_guide.maps import LINES_PER_PAGE, parts_of, stages_of
 from video_guide.narration import zones
-from video_guide.script import LINE_BEATS, beat_text
+from video_guide.script import LINE_BEATS, ZONES_PER_IMAGE, beat_text
 
 WIDTH, HEIGHT, FPS = 1920, 1080, 24
-MAX_HOLD_SECONDS = 120.0
 # Where the panel of on-screen lines sits over an illustration: the bottom-left corner.
 PANEL_MARGIN = 60
 ZOOM_RANGE = 0.1
+# Where each cut on an illustration looks: the anchor across and down the frame, from 0 to 1,
+# and how far it starts zoomed in. A wide shot, then a close-up on each side, in turn.
+FRAMINGS = ((0.5, 0.5, 0.0), (0.15, 0.35, 0.3), (0.85, 0.35, 0.3))
 AUDIO_SAMPLE_RATE = 24_000
 ENCODE = ("-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p", "-r", str(FPS))
 
@@ -42,14 +44,14 @@ class Segment:
 
 @dataclass(frozen=True)
 class Shot:
-    """span is the part of the zoom this shot runs, so a zoom carries on across cuts."""
+    """framing indexes FRAMINGS, so consecutive cuts on one image look at it differently."""
 
     visual: str
     start: float
     seconds: float
     zoom: str | None
     overlay: str | None = None
-    span: tuple[float, float] = (0.0, 1.0)
+    framing: int = 0
 
 
 @dataclass(frozen=True)
@@ -124,12 +126,17 @@ def line_panels(
     return panels
 
 
+def scene_visual(number: int, beat: str, index: int) -> str:
+    """The id of a beat's illustration, the same for the step that draws it and for render."""
+    return f"illustration-{number}-{beat}-{index}"
+
+
 def _line_segments(number: int, beat: str, text: str, lines: list[str]) -> list[Segment]:
     return [
         Segment(
             f"c{number}-{beat}-zone{index + 1}",
             piece,
-            f"illustration-{number}",
+            scene_visual(number, beat, index // ZONES_PER_IMAGE),
             True,
             panel[0] if panel else None,
         )
@@ -143,7 +150,7 @@ def plan_segments(script: dict) -> list[Segment]:
     """Every narrated text in the transcript's order, with the visual of its beat."""
     segments = []
     if script["opener"].strip():
-        segments.append(Segment("opener", script["opener"], "illustration-1", True))
+        segments.append(Segment("opener", script["opener"], scene_visual(1, "anecdote", 0), True))
     for number, cycle in enumerate(script["cycles"], start=1):
         for beat in ("anecdote", "concept", "connection", "expansion"):
             text = beat_text(cycle, beat)
@@ -158,36 +165,18 @@ def plan_segments(script: dict) -> list[Segment]:
 def _zoom_shots(
     visual: str, start: float, segments: list[Segment], slots: list[AudioSlot]
 ) -> list[Shot]:
-    """Cut where the on-screen line changes, and keep the zoom moving across the cuts.
-
-    Past the maximum hold the only image left is this one, so the zoom turns back.
-    """
-    hold = sum(slot.seconds for slot in slots)
-    parts = max(1, math.ceil(hold / MAX_HOLD_SECONDS))
-    length = hold / parts
-    cuts = {0.0, hold, *(length * index for index in range(1, parts))}
-    changes: list[tuple[float, str | None]] = []
+    """Cut where the on-screen line changes, and frame the image anew at each cut."""
+    shots: list[Shot] = []
     elapsed = 0.0
     for segment, slot in zip(segments, slots, strict=True):
-        if not changes or changes[-1][1] != segment.overlay:
-            changes.append((elapsed, segment.overlay))
-            cuts.add(elapsed)
+        if shots and shots[-1].overlay == segment.overlay:
+            shots[-1] = replace(shots[-1], seconds=shots[-1].seconds + slot.seconds)
+        else:
+            count = len(shots)
+            zoom, framing = ("in", "out")[count % 2], count % len(FRAMINGS)
+            shot = Shot(visual, start + elapsed, slot.seconds, zoom, segment.overlay, framing)
+            shots.append(shot)
         elapsed += slot.seconds
-    shots = []
-    for begin, end in pairwise(sorted(cuts)):
-        part = min(parts - 1, int(begin / length + 1e-9))
-        overlay = [overlay for at, overlay in changes if at <= begin + 1e-9][-1]
-        offset = part * length
-        shots.append(
-            Shot(
-                visual,
-                start + begin,
-                end - begin,
-                ("in", "out")[part % 2],
-                overlay,
-                ((begin - offset) / length, (end - offset) / length),
-            )
-        )
     return shots
 
 
@@ -234,18 +223,19 @@ def _render_shot(shot: Shot, image: Path, overlay: Path | None, frames: int, out
 
 
 def _zoom_filter(shot: Shot, frames: int) -> str:
-    first, last = shot.span
-    progress = f"({first:.6f}+{last - first:.6f}*in/{frames})"
-    if shot.zoom == "out":
-        progress = f"(1-{progress})"
-    inset = f"(0.5-0.5/(1+{ZOOM_RANGE}*{progress}))"
+    across, down, zoomed = FRAMINGS[shot.framing]
+    progress = f"(in/{frames})" if shot.zoom == "in" else f"(1-in/{frames})"
+    # The part of the image on screen, as a share of it, placed by the framing's anchor.
+    size = f"(1/(1+{zoomed}+{ZOOM_RANGE}*{progress}))"
+    left, top = f"({across}*(1-{size}))", f"({down}*(1-{size}))"
+    right, bottom = f"({left}+{size})", f"({top}+{size})"
     return (
         # Core returns 7:4 for a 16:9 request, so crop first instead of stretching.
         "crop='min(iw,ih*16/9)':'min(ih,iw*9/16)',"
         f"scale={WIDTH}:{HEIGHT}:flags=lanczos,"
         # zoompan moves in whole pixels, which shows as steps on a slow zoom. This interpolates.
-        f"perspective=x0='W*{inset}':y0='H*{inset}':x1='W*(1-{inset})':y1='H*{inset}'"
-        f":x2='W*{inset}':y2='H*(1-{inset})':x3='W*(1-{inset})':y3='H*(1-{inset})'"
+        f"perspective=x0='W*{left}':y0='H*{top}':x1='W*{right}':y1='H*{top}'"
+        f":x2='W*{left}':y2='H*{bottom}':x3='W*{right}':y3='H*{bottom}'"
         ":interpolation=linear:eval=frame"
     )
 

@@ -172,8 +172,7 @@ def illustrate(event: dict, _context: object) -> dict:
     written = _read_json(s3, event["script_key"])
     client = boto3.client("bedrock-runtime", config=BEDROCK_CONFIG)
     with _ledger(s3, video_id, "illustrate") as ledger:
-        keys = illustrate_script(client, s3, ledger, video_id, _bucket(), written)
-    visuals = {f"illustration-{number}": key for number, key in enumerate(keys, start=1)}
+        visuals = illustrate_script(client, s3, ledger, video_id, _bucket(), written)
     return {**event, "visuals": visuals}
 
 

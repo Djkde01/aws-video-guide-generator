@@ -1,12 +1,12 @@
 import json
 import re
 import subprocess
+from itertools import groupby, pairwise
 from pathlib import Path
 
 import pytest
 
 from video_guide.render import (
-    MAX_HOLD_SECONDS,
     AudioSlot,
     RenderError,
     Segment,
@@ -97,7 +97,7 @@ def spoken_script():
         "anecdote": {
             "narration": "Una historia corta.",
             "lines": ["Ana y su escritorio"],
-            "image_prompt": "A desk",
+            "image_prompts": ["A desk"],
         },
         "concept": {
             # Sentences too long to share a zone, so each one reveals a stage.
@@ -123,6 +123,7 @@ def spoken_script():
         "connection": {
             "narration": "Volvamos a la historia.",
             "lines": ["De vuelta con Ana"],
+            "image_prompts": ["Ana at her desk, smiling"],
             "anecdote_callback": "the desk",
         },
         "expansion": {
@@ -231,15 +232,18 @@ def test_sync_the_arguments_never_hold_model_text(monkeypatch, tmp_path):
     assert not any("HOSTILE" in argument for call in calls for argument in call)
 
 
-@pytest.mark.parametrize("seconds", [1.0, 29.9, 30.0, 45.0, 120.0, 120.1, 300.0, 700.0])
-def test_hold_never_passes_the_maximum_for_any_narration_length(seconds):
+def changes_picture(before, after):
+    return (before.visual, before.framing) != (after.visual, after.framing)
+
+
+@pytest.mark.parametrize("seconds", [1.0, 30.0, 300.0])
+def test_framing_every_cut_changes_the_picture_for_any_narration_length(seconds):
     segments = plan_segments(spoken_script())
 
-    timeline = build_timeline(segments, timed(segments, seconds))
+    shots = build_timeline(segments, timed(segments, seconds)).shots
 
-    held = [shot.seconds for shot in timeline.shots if shot.zoom]
-    assert held
-    assert max(held) <= MAX_HOLD_SECONDS
+    assert len(shots) > 1
+    assert all(changes_picture(before, after) for before, after in pairwise(shots))
 
 
 def test_hold_a_short_image_ends_with_its_narration():
@@ -251,25 +255,13 @@ def test_hold_a_short_image_ends_with_its_narration():
     assert timeline.audio == [AudioSlot("c1-anecdote", 12.0)]
 
 
-def test_hold_a_long_image_splits_with_the_zoom_reversed():
-    segments = [Segment("c1-anecdote", "Larga.", "illustration-1", True)]
-
-    timeline = build_timeline(segments, {"c1-anecdote": 150.0})
-
-    assert timeline.shots == [
-        Shot("illustration-1", 0, 75.0, "in"),
-        Shot("illustration-1", 75.0, 75.0, "out"),
-    ]
-    assert timeline.audio == [AudioSlot("c1-anecdote", 150.0)]
-
-
-def test_hold_the_opener_starts_the_zoom_of_the_first_anecdote():
+def test_framing_the_opener_and_the_first_line_frame_the_first_scene_apart():
     segments = plan_segments(spoken_script())
 
     shots = build_timeline(segments, timed(segments, 20.0)).shots
 
-    assert shots[0] == Shot("illustration-1", 0, 20.0, "in", None, (0.0, 0.5))
-    assert shots[1] == Shot("illustration-1", 20.0, 20.0, "in", "lines-1-anecdote-0", (0.5, 1.0))
+    assert shots[0] == Shot("illustration-1-anecdote-0", 0, 20.0, "in")
+    assert shots[1] == Shot("illustration-1-anecdote-0", 20.0, 20.0, "out", "lines-1-anecdote-0", 1)
 
 
 def test_a_table_reveals_its_row_stages_as_the_narration_goes():
@@ -334,7 +326,8 @@ def test_zoom_never_runs_on_a_map_stage():
     shots = build_timeline(segments, timed(segments)).shots
 
     assert {shot.zoom for shot in shots if shot.visual.startswith("map")} == {None}
-    assert {shot.zoom for shot in shots if shot.visual.startswith("illustration")} == {"in"}
+    # Each cut on an illustration reverses the zoom of the one before.
+    assert {shot.zoom for shot in shots if shot.visual.startswith("illustration")} == {"in", "out"}
 
 
 def test_zoom_leaves_a_map_stage_frame_still(rendered):
@@ -414,8 +407,8 @@ def test_reveal_uses_the_stage_numbers_the_map_declares():
 def test_beats_show_the_visual_the_scope_names():
     segments = plan_segments(spoken_script())
 
-    assert set(beat_visuals(segments, "anecdote")) == {"illustration-1"}
-    assert set(beat_visuals(segments, "connection")) == {"illustration-1"}
+    assert set(beat_visuals(segments, "anecdote")) == {"illustration-1-anecdote-0"}
+    assert set(beat_visuals(segments, "connection")) == {"illustration-1-connection-0"}
     assert all(visual.startswith("map-1-concept-") for visual in beat_visuals(segments, "concept"))
     assert all(
         visual.startswith("map-1-expansion-") for visual in beat_visuals(segments, "expansion")
@@ -437,8 +430,21 @@ def test_beats_of_each_cycle_use_their_own_illustration(recorded):
 
     segments = plan_segments(script)
 
-    assert set(beat_visuals(segments, "anecdote")) == {"illustration-1", "illustration-2"}
-    assert set(beat_visuals(segments, "connection")) == {"illustration-1", "illustration-2"}
+    for beat in ("anecdote", "connection"):
+        scenes = {visual.rsplit("-", 1)[0] for visual in beat_visuals(segments, beat)}
+        assert scenes == {f"illustration-1-{beat}", f"illustration-2-{beat}"}
+
+
+def test_scenes_a_beat_shows_a_new_illustration_every_3_zones():
+    script = spoken_script()
+    script["cycles"][0]["connection"]["narration"] = " ".join(
+        "Esta es una oración larga que ocupa una zona entera de la narración, sin compartirla."
+        for _ in range(7)
+    )
+
+    visuals = beat_visuals(plan_segments(script), "connection")
+
+    assert visuals == [f"illustration-1-connection-{index // 3}" for index in range(7)]
 
 
 def test_beats_skip_an_empty_opener_and_an_empty_link():
@@ -494,6 +500,13 @@ def test_pacing_no_visual_holds_longer_than_10_seconds_in_a_real_script(recorded
 
     assert max(shot.seconds for shot in shots) <= 10
     assert sum(shot.seconds for shot in shots) > 200
+    assert all(changes_picture(before, after) for before, after in pairwise(shots))
+    scenes = [shot for shot in shots if shot.visual.startswith("illustration-")]
+    longest = max(
+        sum(shot.seconds for shot in group)
+        for _, group in groupby(scenes, key=lambda shot: shot.visual)
+    )
+    assert longest <= 30
 
 
 def test_pacing_a_long_beat_reads_in_zones_of_one_reveal_each():
@@ -543,32 +556,22 @@ def test_pacing_the_link_is_read_in_the_zones_of_its_expansion():
     assert all(segment.key.startswith("c1-expansion-zone") for segment in expansion)
 
 
-def test_pacing_the_zoom_runs_on_across_line_changes():
+def test_framing_each_line_change_on_one_illustration_cuts_to_a_new_framing():
     segments = [
         Segment("a1", "Uno.", "illustration-1", True, "lines-1-anecdote-0"),
         Segment("a2", "Dos.", "illustration-1", True, "lines-1-anecdote-1"),
         Segment("a3", "Tres.", "illustration-1", True, "lines-1-anecdote-1"),
+        Segment("a4", "Cuatro.", "illustration-1", True, "lines-1-anecdote-2"),
+        Segment("a5", "Cinco.", "illustration-1", True, "lines-1-anecdote-3"),
     ]
 
-    shots = build_timeline(segments, {"a1": 4.0, "a2": 3.0, "a3": 3.0}).shots
+    shots = build_timeline(segments, {"a1": 4.0, "a2": 3.0, "a3": 3.0, "a4": 2.0, "a5": 1.0}).shots
 
     assert shots == [
-        Shot("illustration-1", 0, 4.0, "in", "lines-1-anecdote-0", (0.0, 0.4)),
-        Shot("illustration-1", 4.0, 6.0, "in", "lines-1-anecdote-1", (0.4, 1.0)),
-    ]
-
-
-def test_pacing_a_long_hold_reverses_the_zoom_inside_a_line():
-    segments = [
-        Segment("a1", "Uno.", "illustration-1", True, "lines-1-anecdote-0"),
-        Segment("a2", "Dos.", "illustration-1", True, "lines-1-anecdote-1"),
-    ]
-
-    shots = build_timeline(segments, {"a1": 100.0, "a2": 100.0}).shots
-
-    assert shots == [
-        Shot("illustration-1", 0, 100.0, "in", "lines-1-anecdote-0", (0.0, 1.0)),
-        Shot("illustration-1", 100.0, 100.0, "out", "lines-1-anecdote-1", (0.0, 1.0)),
+        Shot("illustration-1", 0, 4.0, "in", "lines-1-anecdote-0", 0),
+        Shot("illustration-1", 4.0, 6.0, "out", "lines-1-anecdote-1", 1),
+        Shot("illustration-1", 10.0, 2.0, "in", "lines-1-anecdote-2", 2),
+        Shot("illustration-1", 12.0, 1.0, "out", "lines-1-anecdote-3", 0),
     ]
 
 
@@ -593,28 +596,21 @@ def test_lines_panel_is_drawn_over_the_zooming_illustration(media, tmp_path):
     assert probe(covered)["format"]["duration"] == probe(plain)["format"]["duration"]
 
 
-def test_pacing_a_zoom_split_in_two_shots_moves_smoothly_across_the_cut(media, tmp_path):
-    whole, split = tmp_path / "whole.mp4", tmp_path / "split.mp4"
+@pytest.mark.parametrize("framing", [1, 2])
+def test_framing_a_new_framing_shows_a_visibly_different_picture(media, tmp_path, framing):
+    wide, close = tmp_path / "wide.mp4", tmp_path / "close.mp4"
     audio = {"first": media["audio"]["first"]}
     visuals = {"picture": media["illustration"]}
 
-    render_video(
-        Timeline([Shot("picture", 0, 2, "in")], [AudioSlot("first", 2)]), visuals, audio, whole
-    )
-    render_video(
-        Timeline(
-            [
-                Shot("picture", 0, 1, "in", None, (0.0, 0.5)),
-                Shot("picture", 1, 1, "in", None, (0.5, 1.0)),
-            ],
-            [AudioSlot("first", 2)],
-        ),
-        visuals,
-        audio,
-        split,
-    )
+    for output, chosen in ((wide, 0), (close, framing)):
+        render_video(
+            Timeline([Shot("picture", 0, 2, "in", None, chosen)], [AudioSlot("first", 2)]),
+            visuals,
+            audio,
+            output,
+        )
 
-    assert difference(frame_at(whole, 1.5), frame_at(split, 1.5)) < 1
+    assert difference(frame_at(wide, 0), frame_at(close, 0)) > 5
 
 
 def test_lines_are_marked_in_turn_once_a_long_beat_runs_out_of_them():

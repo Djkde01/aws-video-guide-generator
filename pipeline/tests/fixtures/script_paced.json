@@ -18,7 +18,10 @@
           "¿Cómo garantizar calidad?",
           "Definir expectativas desde el plan"
         ],
-        "image_prompt": "A young female developer, Clara, sitting at her desk in a modern home office, looking frustrated at her laptop screen. Her screen shows a code editor with errors highlighted. A small robot assistant icon is visible on the screen, giving a thumbs-up, but Clara looks skeptical. The room has soft lighting and a few plants."
+        "image_prompts": [
+          "A young female developer, Clara, sitting at her desk in a modern home office, looking frustrated at her laptop screen. Her screen shows a code editor with errors highlighted. A small robot assistant icon is visible on the screen, giving a thumbs-up, but Clara looks skeptical. The room has soft lighting and a few plants.",
+          "A young female developer, Clara, sitting at her desk in a modern home office, looking frustrated at her laptop screen. Her screen shows a code editor with errors highlighted. A small robot assistant icon is visible on the screen, giving a thumbs-up, but Clara looks skeptical. The room has soft lighting and a few plants. A moment later, the same scene."
+        ]
       },
       "concept": {
         "narration": "El método Deep Work Plan, o DWP, es un enfoque estructurado para trabajar con agentes de IA que pone el control en manos del dueño del plan, no del agente. Su objetivo es evitar malentendidos y garantizar que cada tarea cumpla con criterios específicos antes de considerarse terminada. El proceso comienza con una entrevista de aclaración, llamada \"grilling\", donde se cierran brechas y se definen decisiones clave. Luego, se elabora un plan detallado con criterios de aceptación y tareas concretas. Durante el desarrollo, se sigue una regla de \"test-first\": primero se escribe una prueba que falle, luego se implementa el código para que pase. Cada prueba está vinculada a un criterio, y el sistema solo acepta evidencia observable, como videos o resultados de pruebas automatizadas, para cerrar un criterio. Esto asegura que el trabajo cumpla con lo acordado, sin depender de la interpretación del agente.",
@@ -98,6 +101,11 @@
           "Dueño del plan controla",
           "De la frustración a la claridad",
           "Validación basada en evidencia"
+        ],
+        "image_prompts": [
+          "A young female developer, Clara, sitting at her desk in a modern home office, looking frustrated at her laptop screen. Her screen shows a code editor with errors highlighted. A small robot assistant icon is visible on the screen, giving a thumbs-up, but Clara looks skeptical. The room has soft lighting and a few plants. The same person, after the lesson.",
+          "A young female developer, Clara, sitting at her desk in a modern home office, looking frustrated at her laptop screen. Her screen shows a code editor with errors highlighted. A small robot assistant icon is visible on the screen, giving a thumbs-up, but Clara looks skeptical. The room has soft lighting and a few plants. The same person, after the lesson. A moment later, the same scene.",
+          "A young female developer, Clara, sitting at her desk in a modern home office, looking frustrated at her laptop screen. Her screen shows a code editor with errors highlighted. A small robot assistant icon is visible on the screen, giving a thumbs-up, but Clara looks skeptical. The room has soft lighting and a few plants. The same person, after the lesson. Later still, the same person, in a new place."
         ],
         "anecdote_callback": "Clara revisa el código sin rumbo"
       },

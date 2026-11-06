@@ -1,4 +1,4 @@
-"""Generate the anecdote illustrations with the one fixed style, stored in S3 by key."""
+"""Generate the scenes of the illustrated beats with the one fixed style, stored in S3 by key."""
 
 import base64
 import json
@@ -6,6 +6,8 @@ from typing import Any
 
 from video_guide import config
 from video_guide.cost import CostLedger
+from video_guide.render import scene_visual
+from video_guide.script import LINE_BEATS, beat_text, scenes_needed
 
 REWORDED_PREFIX = "A calm, harmless, everyday scene, suitable for all audiences:"
 
@@ -49,19 +51,29 @@ def _generate(client: Any, ledger: CostLedger, video_id: str, subject: str) -> b
 def illustrate_script(
     client: Any, s3: Any, ledger: CostLedger, video_id: str, bucket: str, script: dict
 ) -> list[str]:
-    """Return one image key per cycle. A filtered cycle may hold the previous cycle's key."""
-    keys: list[str] = []
+    """Return the image key of each scene the render shows, by visual, in order.
+
+    Only the scenes the narration needs are drawn, so extra prompts never cost. A filtered scene
+    may hold the previous scene's key.
+    """
+    keys: dict[str, str] = {}
     for number, cycle in enumerate(script["cycles"], start=1):
-        subject = cycle["anecdote"]["image_prompt"]
-        image = _generate(client, ledger, video_id, subject)
-        if image is None:
-            image = _generate(client, ledger, video_id, f"{REWORDED_PREFIX} {subject}")
-        if image is None:
-            if not keys:
-                raise ImageFiltered(f"The image for cycle {number} was filtered twice")
-            keys.append(keys[-1])
-            continue
-        key = f"videos/{video_id}/images/cycle-{number}.png"
-        s3.put_object(Bucket=bucket, Key=key, Body=image, ContentType="image/png")
-        keys.append(key)
+        for beat in LINE_BEATS:
+            needed = scenes_needed(beat_text(cycle, beat))
+            for index, subject in enumerate(cycle[beat]["image_prompts"][:needed]):
+                visual = scene_visual(number, beat, index)
+                image = _generate(client, ledger, video_id, subject)
+                if image is None:
+                    image = _generate(client, ledger, video_id, f"{REWORDED_PREFIX} {subject}")
+                if image is None:
+                    if not keys:
+                        raise ImageFiltered(
+                            f"The image for cycle {number} {beat} scene {index + 1} was "
+                            "filtered twice"
+                        )
+                    keys[visual] = list(keys.values())[-1]
+                    continue
+                key = f"videos/{video_id}/images/{visual}.png"
+                s3.put_object(Bucket=bucket, Key=key, Body=image, ContentType="image/png")
+                keys[visual] = key
     return keys

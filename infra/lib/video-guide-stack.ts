@@ -142,7 +142,8 @@ export class VideoGuideStack extends Stack {
     const illustrate = task({
       name: "Illustrate",
       handler: "illustrate",
-      // Up to 3 cycles, with one reworded retry each, at the client's 2-minute read timeout.
+      // Up to about 12 scenes, drawn in turn. One took 5.4 seconds with its cold start, so this
+      // leaves room for a reworded retry or a slow call, but not for many stalled ones.
       timeout: Duration.minutes(13),
       reads: ["videos"],
       writes: ["videos"],

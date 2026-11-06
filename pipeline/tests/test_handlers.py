@@ -231,16 +231,18 @@ def test_spend_is_recorded_even_when_the_step_fails_afterwards(aws):
     assert len(cost_keys(aws["s3"], "costs/doc1-1/")) == 1
 
 
-def test_illustrate_names_one_visual_per_cycle(aws):
-    aws["s3"].objects["videos/doc1-1/script.json"] = json.dumps(script_with_real_quote()).encode()
+def test_illustrate_draws_every_scene_the_plan_shows(aws):
+    script = script_with_real_quote()
+    aws["s3"].objects["videos/doc1-1/script.json"] = json.dumps(script).encode()
 
     state = steps.illustrate(video_state(script_key="videos/doc1-1/script.json"), None)
 
-    assert state["visuals"] == {
-        "illustration-1": "videos/doc1-1/images/cycle-1.png",
-        "illustration-2": "videos/doc1-1/images/cycle-2.png",
-    }
-    assert aws["s3"].objects["videos/doc1-1/images/cycle-1.png"] == b"png-bytes"
+    scenes = {s.visual for s in steps.plan_segments(script) if s.visual.startswith("illustration")}
+    assert set(state["visuals"]) == scenes
+    assert len(scenes) > 4
+    first = "videos/doc1-1/images/illustration-1-anecdote-0.png"
+    assert state["visuals"]["illustration-1-anecdote-0"] == first
+    assert aws["s3"].objects[first] == b"png-bytes"
 
 
 def test_maps_shows_the_quote_only_on_the_concept_map(aws, monkeypatch):
@@ -272,7 +274,7 @@ def test_maps_adds_every_stage_of_every_map_under_the_visual_the_plan_names(aws)
     )
 
     segments = steps.plan_segments(script)
-    needed = {segment.visual for segment in segments} - {"illustration-1", "illustration-2"}
+    needed = {s.visual for s in segments if not s.visual.startswith("illustration")}
     overlays = {segment.overlay for segment in segments if segment.overlay}
     assert overlays
     assert needed | overlays <= set(state["visuals"])

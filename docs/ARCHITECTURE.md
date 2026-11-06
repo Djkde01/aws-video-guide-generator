@@ -25,7 +25,7 @@ flowchart TD
 | Plan series | Text | Topics, count, durations | Mistral Large 3 on Bedrock |
 | Write script | Topic | Structured script with narrative beats | Mistral Large 3, structured output |
 | Verify quotes | Script and text | Accepted script, or one retry | Code on Lambda |
-| Illustrations | Anecdote prompts | Images in S3 | Stable Image Core on Bedrock |
+| Illustrations | Scene prompts of the anecdote and connection beats | One image per scene the narration needs, in S3 | Stable Image Core on Bedrock |
 | Beat visuals | Map, steps or table JSON from the script | One image per reveal stage and per marked node or row | Graphviz on Lambda |
 | On-screen lines | Lines of the anecdote and connection beats | One transparent panel per line, and per marked line | Graphviz on Lambda |
 | Narration | Script segments | Audio in S3, duration per segment | Amazon Polly generative |
@@ -35,7 +35,7 @@ Audio duration sets the timing: narration is synthesized one segment at a time, 
 
 - **Map stages.** A map's narration is split by sentences into one segment per stage, so each stage appears when its audio starts. The script does not tie a stage to specific words.
 - **Zones.** Each beat is read in zones of at most 24 words, about 9 seconds, and each zone has its own audio and shows something new. Short sentences share a zone, and a long one breaks at its commas.
-- **Illustrations.** Each one zooms for as long as its beat is read, and turns the zoom back past 120 seconds. Its on-screen lines appear in pages of three over the bottom-left corner, cut in without stopping the zoom. A beat with more zones than lines marks its lines in turn.
+- **Illustrations.** The anecdote and connection beats move to a new scene every 3 zones, about 20 seconds, and only the scenes the narration needs are drawn. Each cut on a scene frames it anew, a wide shot or a close-up on either side, and reverses its slow zoom. Its on-screen lines appear in pages of three over the bottom-left corner, and each new line is a cut. A beat with more zones than lines marks its lines in turn.
 
 ## Orchestration
 

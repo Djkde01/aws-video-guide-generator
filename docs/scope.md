@@ -20,7 +20,7 @@ The thesis to prove: **a 5-minute explainer video costs under 1 USD on AWS.** Th
 | Output | 1 to 5 MP4 videos of 3 to 10 minutes. The system decides how many and how long. |
 | Language | Spanish with one narrator. English documents are narrated in Spanish. |
 | Visual format | Narrated slideshow with a slow zoom on each illustration. No generative video. |
-| Pacing | Something new appears at least every 10 seconds: the next stage or highlight of a beat visual, or the next short on-screen line over an illustration. No extra images. |
+| Pacing | Something new appears at least every 10 seconds: the next stage or highlight of a beat visual, or the next short on-screen line over an illustration, framed anew at each cut. Illustrated beats move to a new scene about every 20 seconds, which the owner chose on 2026-11-05 at about 0.04 USD a scene. |
 | Beat visuals | A concept map, numbered steps or a table, chosen by the model per beat: a table for comparisons, steps for sequences, a map otherwise. Generated from JSON, rendered with Graphviz and revealed zone by zone in sync with the narration. Once every stage is shown, its nodes or rows are marked in turn. |
 | Visual style | One fixed style, with no selector: a hand-drawn sketchnote, ink lines with a light watercolor wash, chosen by the owner from samples. Illustrations hold no text. |
 | Deployment | Open source reference architecture, deployed per account. Single-tenant. MIT license. |
@@ -31,9 +31,9 @@ Each video repeats one cycle, about one cycle at 3 minutes and up to three at 10
 
 | Beat | Purpose | Visual |
 |------|---------|--------|
-| Anecdote | Fictional, illustrative story derived from the document's context | Generated illustration |
+| Anecdote | Fictional, illustrative story derived from the document's context | Generated illustrations, a new scene about every 20 seconds |
 | Concept | Explanation based on the document | Concept map, numbered steps or table |
-| Connection | Ties the concept back to the anecdote | Reuses the anecdote image |
+| Connection | Ties the concept back to the anecdote | Its own scenes, with the anecdote's protagonist |
 | Expansion | Deepens the concept or connects it to a new one | Concept map, numbered steps or table |
 
 Rules:

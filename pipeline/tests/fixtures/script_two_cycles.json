@@ -7,7 +7,9 @@
         "lines": [
           "Marta llega el lunes y encuentra"
         ],
-        "image_prompt": "A developer looking at a board full of unassigned sticky notes"
+        "image_prompts": [
+          "A developer looking at a board full of unassigned sticky notes"
+        ]
       },
       "concept": {
         "narration": "El documento define un dueño único para cada capa.",
@@ -41,6 +43,9 @@
         "lines": [
           "Con un dueño claro, Marta habría"
         ],
+        "image_prompts": [
+          "A developer looking at a board full of unassigned sticky notes The same person, after the lesson."
+        ],
         "anecdote_callback": "Marta finding the unowned change"
       },
       "expansion": {
@@ -67,7 +72,9 @@
         "lines": [
           "Marta recibe un reporte que dice"
         ],
-        "image_prompt": "A developer reading a report that shows only green checks"
+        "image_prompts": [
+          "A developer reading a report that shows only green checks"
+        ]
       },
       "concept": {
         "narration": "Según el documento, un reporte no cierra un criterio.",
@@ -90,6 +97,9 @@
         "narration": "Marta corre el gate y descubre que una prueba falla.",
         "lines": [
           "Marta corre el gate y descubre"
+        ],
+        "image_prompts": [
+          "A developer reading a report that shows only green checks The same person, after the lesson."
         ],
         "anecdote_callback": "Marta finding the unowned change"
       },
