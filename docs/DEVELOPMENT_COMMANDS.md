@@ -60,8 +60,12 @@ Verified on 2026-11-04 with one test per package and one end-to-end test.
 | End to end | `bash scripts/e2e-gate.sh --all` | full |
 | One end-to-end criterion | `bash scripts/e2e-gate.sh AC-toolchain-runs` | scoped |
 | Test the evidence gate | `bash scripts/test-e2e-gate.sh` | full |
+| Every check, as CI runs it | `bash scripts/ci.sh` | full |
+| Test the CI workflow | `bash scripts/test-ci.sh` | scoped |
 
 `pnpm -r test` exits 0 even when a package has no test script, so gates call Vitest directly, which fails when it selects no tests. Only `esbuild` may run install scripts, through `allowBuilds` in `pnpm-workspace.yaml`.
+
+`.github/workflows/ci.yml` runs `scripts/ci.sh` on every push and pull request, with a read-only token and no AWS credentials. Deploys stay manual: each one needs the owner's AWS authorization.
 
 ## Commands that change AWS
 

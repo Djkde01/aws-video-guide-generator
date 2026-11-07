@@ -63,6 +63,7 @@ Run the full suite when any of these change:
 - `pipeline/pyproject.toml`, `uv.lock`, `package.json`, `pnpm-lock.yaml` or a TypeScript or lint configuration.
 - Output schemas, shared pipeline modules, or the API contract.
 - The Playwright configuration or the gate script.
+- `scripts/ci.sh` or `.github/workflows/ci.yml`. Run `bash scripts/test-ci.sh`, and `bash scripts/ci.sh` for the full run CI makes.
 
 ## Fallback
 

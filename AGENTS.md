@@ -123,6 +123,7 @@ Work with autonomy, ownership and sound judgment. Pursue correctness, clarity, s
 | Lint and type-check TypeScript | `pnpm -r lint && pnpm -r typecheck` | full | Verified |
 | Validate infrastructure | `pnpm --filter infra exec cdk synth` | full | Verified |
 | End-to-end evidence | `bash scripts/e2e-gate.sh --all` | full | Verified |
+| Every check, as CI runs it | `bash scripts/ci.sh` | full | Verified |
 | One end-to-end criterion | `bash scripts/e2e-gate.sh AC-toolchain-runs` | scoped | Verified |
 
 ## Deep Work Plans: invocation
