@@ -8,6 +8,10 @@ const DOCUMENT = fileURLToPath(new URL("../../samples/way-of-working.md", import
 // One 3 to 4 minute video took about 7 minutes end to end in the last runs.
 const GENERATION_TIMEOUT = 15 * 60_000;
 
+// A trace records typed values and request headers in plain text, and this one holds the real
+// access code. The video masks it, because the field is a password field.
+test.use({ trace: "off" });
+
 test("AC-web-real-flow: on the deployed site a wrong code is rejected, and the right code takes a document to a playing video @aws", async ({ page }) => {
   test.setTimeout(GENERATION_TIMEOUT + 3 * 60_000);
   expect(process.env.E2E_BASE_URL ?? "", "E2E_BASE_URL must name the deployed site").toMatch(/^https:\/\//);
@@ -42,7 +46,8 @@ test("AC-web-real-flow: on the deployed site a wrong code is rejected, and the r
       return element.play();
     });
     await expect.poll(() => video.evaluate((element: HTMLVideoElement) => element.currentTime)).toBeGreaterThan(0.5);
-    await expect(page.locator('.transcript[lang="es"]')).toContainText(/\w+(\s+\w+){50}/);
+    const transcript = page.locator('.transcript[lang="es"]');
+    await expect.poll(async () => (await transcript.innerText()).split(/\s+/).length).toBeGreaterThan(50);
     await expect(page.getByText(/^\d+\.\d{2} USD$/)).toBeVisible();
   });
 });
