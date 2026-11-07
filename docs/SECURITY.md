@@ -57,7 +57,7 @@ Signed URLs act with the API role's permissions, so these also limit what any UR
 
 | Policy | Attached to | Limits |
 |--------|-------------|--------|
-| `video-guide-operator` | The IAM user that deploys | Stacks, roles and resources named `VideoGuide*` or `videoguide*`, this project's bootstrap assets, the chosen models, Polly |
+| `video-guide-operator` | The IAM user that deploys | Stacks, roles and resources named `VideoGuide*` or `videoguide*`, this project's bootstrap assets, the chosen models, Polly, and the account's CloudFront distributions and origin access controls, whose IDs are random and cannot be scoped by name |
 | `video-guide-boundary` | Every role in the stacks, through `@aws-cdk/core:permissionsBoundary` | What stack roles can ever hold |
 
 Stacks use `CliCredentialsStackSynthesizer`, so CloudFormation acts with the operator's own permissions and the bootstrap roles stay unused. An administrator runs `cdk bootstrap` once, because writing unbounded roles would let the operator grant itself anything: a role whose trust policy names a user in the same account needs no `sts:AssumeRole` on that user.
