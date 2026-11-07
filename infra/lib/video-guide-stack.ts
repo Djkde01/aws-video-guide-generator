@@ -2,6 +2,8 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ArnFormat, CfnOutput, CfnParameter, Duration, RemovalPolicy, Size, Stack, type StackProps } from "aws-cdk-lib";
 import { CfnBudget } from "aws-cdk-lib/aws-budgets";
+import { Distribution, ViewerProtocolPolicy } from "aws-cdk-lib/aws-cloudfront";
+import { S3BucketOrigin } from "aws-cdk-lib/aws-cloudfront-origins";
 import { Platform } from "aws-cdk-lib/aws-ecr-assets";
 import { PolicyStatement } from "aws-cdk-lib/aws-iam";
 import {
@@ -282,6 +284,24 @@ export class VideoGuideStack extends Stack {
       })),
     });
 
+    // The web app, served only through CloudFront. Its files are uploaded after the deploy,
+    // because the build needs the API address this stack creates.
+    const site = new Bucket(this, "Site", {
+      blockPublicAccess: BlockPublicAccess.BLOCK_ALL,
+      enforceSSL: true,
+      removalPolicy: RemovalPolicy.DESTROY,
+    });
+    const distribution = new Distribution(this, "SiteDistribution", {
+      defaultBehavior: {
+        origin: S3BucketOrigin.withOriginAccessControl(site),
+        viewerProtocolPolicy: ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
+      },
+      defaultRootObject: "index.html",
+    });
+
+    new CfnOutput(this, "SiteUrl", { value: `https://${distribution.distributionDomainName}` });
+    new CfnOutput(this, "SiteBucket", { value: site.bucketName });
+    new CfnOutput(this, "SiteDistributionId", { value: distribution.distributionId });
     new CfnOutput(this, "BucketName", { value: bucket.bucketName });
     new CfnOutput(this, "WorkflowArn", { value: workflow.stateMachineArn });
     new CfnOutput(this, "ApiUrl", { value: apiUrl.url });

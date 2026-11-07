@@ -27,6 +27,7 @@ Agents do not look for or reuse ambient credentials, sessions or SSO caches. If 
 |---------|---------|
 | API | A public function URL, with every route behind the shared access code, compared on the server in constant time. A missing or wrong code gets 401 before anything else runs |
 | Generation | Daily cap of starts per deployment, counted per UTC day and including failed ones; only the presenter generates during the talk |
+| Web app | Private S3 bucket with public access blocked, read only by its CloudFront distribution through origin access control, over HTTPS |
 | Videos and documents | Private S3 bucket with public access blocked; playback URLs expire in 1 hour, and upload posts in 5 minutes, for one key and up to the size limit |
 | Spend | Budget alert, which notifies but does not stop spending |
 
