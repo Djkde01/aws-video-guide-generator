@@ -19,6 +19,7 @@ test("AC-web-real-flow: on the deployed site a wrong code is rejected, and the r
 
   await test.step("a wrong code is rejected, with no way to upload", async () => {
     await page.goto("/#/new");
+    expect(page.url().startsWith(process.env.E2E_BASE_URL ?? "")).toBe(true);
     await page.getByLabel("Access code").fill(`${CODE}-wrong`);
     await page.getByRole("button", { name: "Enter" }).click();
     await expect(page.getByRole("alert")).toHaveText("The access code is wrong.");
@@ -34,7 +35,11 @@ test("AC-web-real-flow: on the deployed site a wrong code is rejected, and the r
   });
 
   await test.step("progress reaches done, with a link to the video", async () => {
-    await expect(page.getByRole("heading", { name: "Done" })).toBeVisible({ timeout: GENERATION_TIMEOUT });
+    // A generation that stops fails here at once, with its reason, instead of timing out.
+    const ended = page.getByRole("heading", { name: /^(Done|Generation stopped)$/ });
+    await expect(ended).toBeVisible({ timeout: GENERATION_TIMEOUT });
+    const reason = (await page.getByRole("alert").allInnerTexts()).join(" ");
+    expect(await ended.innerText(), `the generation stopped: ${reason}`).toBe("Done");
     await page.locator('a[href^="#/videos/"]').first().click();
   });
 
@@ -48,6 +53,8 @@ test("AC-web-real-flow: on the deployed site a wrong code is rejected, and the r
     await expect.poll(() => video.evaluate((element: HTMLVideoElement) => element.currentTime)).toBeGreaterThan(0.5);
     const transcript = page.locator('.transcript[lang="es"]');
     await expect.poll(async () => (await transcript.innerText()).split(/\s+/).length).toBeGreaterThan(50);
-    await expect(page.getByText(/^\d+\.\d{2} USD$/)).toBeVisible();
+    const cost = page.getByText(/^\d+\.\d{2} USD$/);
+    await expect(cost).toBeVisible();
+    expect(Number.parseFloat(await cost.innerText())).toBeGreaterThan(0);
   });
 });
