@@ -40,7 +40,8 @@ DOCUMENT = (
 
 
 def write(fake_bedrock, response, *, minutes=5, position=2, total=3, document=DOCUMENT):
-    client = fake_bedrock(json.dumps(response))
+    # A rejected script is rewritten once; the model answers the same both times.
+    client = fake_bedrock(json.dumps(response), json.dumps(response))
     ledger = CostLedger(limit_usd=Decimal("50"))
     return write_script(
         client, ledger, "video", document, video(minutes), position=position, total=total
@@ -749,7 +750,7 @@ def test_pacing_the_prompt_asks_for_moments_and_enough_reveals(fake_bedrock, scr
     # about 8 seconds at 0.38 seconds a word.
     assert "moments holds an anecdote or connection beat, in the order it is read" in system
     assert "Write 5 moments in each of those beats" in system
-    assert "one or two Spanish sentences, about 18 to 25 words" in system
+    assert "two Spanish sentences, about 20 to 25 words together" in system
     assert f"Keep every sentence under {MAX_ZONE_WORDS} words" in system
     assert "its own stage" in system
     assert "Use 3 to 6 nodes or rows in each visual, never more than 6" in system
@@ -1233,3 +1234,51 @@ def test_templates_cards_that_only_share_a_word_are_both_shown(fake_bedrock, scr
     written = write(fake_bedrock, script)
 
     assert shown(written, "connection")[0]["title"] == "Evidencia humana"
+
+
+def test_rules_a_rejected_script_is_rewritten_once_with_the_reason(fake_bedrock, recorded, script):
+    short = sized(json.loads(recorded("script_two_cycles")), 355)
+    client = fake_bedrock(json.dumps(short), json.dumps(script))
+
+    written = write_script(
+        client,
+        CostLedger(limit_usd=Decimal("50")),
+        "video",
+        DOCUMENT,
+        video(5),
+        position=2,
+        total=3,
+    )
+
+    assert narrated_words(written) == narrated_words(script)
+    first, rewrite = client.requests
+    assert rewrite["system"] == first["system"]
+    asked, answered, feedback = rewrite["messages"]
+    assert asked == first["messages"][0]
+    assert answered == {"role": "assistant", "content": [{"text": json.dumps(short)}]}
+    reason = feedback["content"][0]["text"]
+    assert "far from the target of 850" in reason
+    assert "Write the whole script again" in reason
+
+
+def test_rules_a_rewrite_that_is_still_rejected_fails_without_another_call(fake_bedrock, recorded):
+    short = json.dumps(sized(json.loads(recorded("script_two_cycles")), 355))
+    client = fake_bedrock(short, short)
+
+    with pytest.raises(ScriptRejected, match="far from the target"):
+        write_script(
+            client,
+            CostLedger(limit_usd=Decimal("50")),
+            "video",
+            DOCUMENT,
+            video(5),
+            position=2,
+            total=3,
+        )
+    assert len(client.requests) == 2
+
+
+def test_rhythm_the_prompt_asks_for_two_sentences_in_each_moment(fake_bedrock, script):
+    system = prompt_sent(fake_bedrock, script, position=2, total=3)["system"][0]["text"]
+
+    assert "narration: two Spanish sentences, about 20 to 25 words together" in system

@@ -41,14 +41,21 @@ def call_structured(
     schema: dict,
     schema_name: str,
     max_tokens: int,
+    history: tuple[tuple[str, str], ...] = (),
 ) -> dict:
-    estimated_input = (len(system) + len(user)) // CHARACTERS_PER_TOKEN
+    """Ask once. Each history entry is an earlier answer and the reply to it, sent after user."""
+    messages = [{"role": "user", "content": [{"text": user}]}]
+    for answer, reply in history:
+        messages.append({"role": "assistant", "content": [{"text": answer}]})
+        messages.append({"role": "user", "content": [{"text": reply}]})
+    sent = system + "".join(block["content"][0]["text"] for block in messages)
+    estimated_input = len(sent) // CHARACTERS_PER_TOKEN
     response = ledger.guarded(
         ledger.tokens_usd(estimated_input, max_tokens),
         lambda: client.converse(
             modelId=config.SCRIPT_MODEL_ID,
             system=[{"text": system}],
-            messages=[{"role": "user", "content": [{"text": user}]}],
+            messages=messages,
             inferenceConfig={"maxTokens": max_tokens, "temperature": config.SCRIPT_TEMPERATURE},
             outputConfig={
                 "textFormat": {

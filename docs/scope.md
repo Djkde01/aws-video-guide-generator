@@ -87,6 +87,7 @@ Everything runs in `us-west-2`, the region verified for these models.
 | Any pipeline step fails or is throttled | Retry with backoff |
 | An image is filtered | Retry with a reworded prompt, then reuse the previous image |
 | A quote is not found in the document | Retry once |
+| A script breaks a rule | Rewrite it once, telling the model which rule it broke |
 
 ## Live demo configuration
 

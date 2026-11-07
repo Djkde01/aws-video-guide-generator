@@ -4,6 +4,7 @@ The script stays a plain validated dict, because it travels as JSON between pipe
 """
 
 import copy
+import json
 import math
 import re
 from itertools import pairwise
@@ -97,7 +98,7 @@ Rules:
   never describe what a screen, page or board shows: the image cannot hold any text.
 - moments holds an anecdote or connection beat, in the order it is read, so the viewer follows
   the thread. Write {beat_moments} moments in each of those beats. Each moment has:
-  narration: one or two Spanish sentences, about 18 to 25 words, read aloud. The beat is read
+  narration: two Spanish sentences, about 20 to 25 words together, read aloud. The beat is read
   as its moments' narrations, one after another.
   card: the on-screen card shown while that narration is read. It restates what its moment's
   narration says, in fewer words, using the template that fits that content.
@@ -155,6 +156,11 @@ SERIES_OPENER_RULE = "opener is one short Spanish line placing this video in the
 SINGLE_OPENER_RULE = "Leave opener empty."
 
 
+REWRITE_REQUEST = (
+    "This script breaks a rule. Write the whole script again, following every rule, and fix this:"
+)
+
+
 class ScriptRejected(Exception):
     """The script matches the schema but breaks the narrative rules."""
 
@@ -202,10 +208,7 @@ def write_script(
     # About one zone a sentence. The model asked for one part per zone wrote too few in 4 of 4
     # real scripts, because its long sentences read as two zones; a count by words leaves room.
     beat_zones = math.ceil(beat_max / WORDS_PER_SENTENCE)
-    script = call_structured(
-        client,
-        ledger,
-        video_id,
+    request = dict(
         system=SYSTEM_PROMPT.format(
             position=position,
             total=total,
@@ -233,12 +236,17 @@ def write_script(
         schema_name="video_script",
         max_tokens=MAX_OUTPUT_TOKENS,
     )
-    if total == 1:
-        script["opener"] = ""
-    # No cycle follows the last one, so a link there would point at nothing.
-    script["cycles"][-1]["expansion"]["next_link"] = ""
-    _clean_spoken_text(script)
-    _check_rules(script, cycles, total, video.minutes * WORDS_PER_MINUTE)
+    answer = call_structured(client, ledger, video_id, **request)
+    try:
+        script = _checked(copy.deepcopy(answer), cycles, total, video.minutes)
+    except ScriptRejected as rejection:
+        # The model writes its narration short in most attempts, and a blind retry repeats that.
+        # Told why, it can fix the script; one rewrite keeps the cost bounded.
+        reply = f"{REWRITE_REQUEST} {rejection}."
+        answer = call_structured(
+            client, ledger, video_id, **request, history=((json.dumps(answer), reply),)
+        )
+        script = _checked(answer, cycles, total, video.minutes)
     seen: set[str] = set()
     for cycle in script["cycles"]:
         for beat in LINE_BEATS:
@@ -246,12 +254,22 @@ def write_script(
     return script
 
 
+def _checked(script: dict, cycles: int, total: int, minutes: int) -> dict:
+    """The script cleaned for reading, or ScriptRejected if it breaks a rule."""
+    if total == 1:
+        script["opener"] = ""
+    # No cycle follows the last one, so a link there would point at nothing.
+    script["cycles"][-1]["expansion"]["next_link"] = ""
+    _clean_spoken_text(script)
+    _check_rules(script, cycles, total, minutes * WORDS_PER_MINUTE)
+    return script
+
+
 def _script_schema(cycles: int, moments: int) -> dict:
     """The script schema with the exact count of cycles, and a cap on each beat's moments.
 
-    Without the exact count, the model often writes an extra cycle for a longer target. Asked to
-    vary the card templates, it split a beat into 8 short moments where 5 were asked; the rules
-    accept one more than asked.
+    Without the exact count, the model often writes an extra cycle for a longer target. The rules
+    accept one moment more than asked, so a script past that is never written.
     """
     schema = copy.deepcopy(SCRIPT_SCHEMA)
     schema["properties"]["cycles"].update(minItems=cycles, maxItems=cycles)
