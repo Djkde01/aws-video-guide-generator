@@ -1,13 +1,14 @@
 # MVP roadmap
 
-Four milestones take the project from an empty repository to the [definition of done](scope.md#definition-of-done) by **November 16, 2026**. Each milestone ends with something that can be verified.
+Five milestones take the project from an empty repository to the [definition of done](scope.md#definition-of-done) by the demo on the evening of **November 23, 2026**. Code freezes on November 20. Each milestone ends with something that can be verified.
 
 | Milestone | Dates (2026) | Result |
 |-----------|--------------|--------|
 | M1. Foundations and spikes | Nov 4 to 5 | Risky choices settled with evidence from AWS |
 | M2. Pipeline | Nov 6 to 10 | A document becomes MP4 videos, deployed with CDK |
-| M3. Web application | Nov 11 to 13 | The full flow works from the browser |
-| M4. Measurement and demo readiness | Nov 14 to 16 | Cost measured, backup video generated |
+| M3. Web application | Nov 11 to 19 | The full flow works from the browser |
+| Step optimization | Nov 11 to 17 | Each step measured and replayed on its own, with a decision on LangGraph |
+| M4. Measurement and demo readiness | Nov 18 to 22 | Cost measured, backup video generated |
 
 ## Before M1: AWS account setup
 
@@ -71,7 +72,9 @@ The first call to a model sold through Marketplace starts a Marketplace subscrip
 |------|----------|---------------------|
 | Nov 7 | Is DeepWorkPlan helping the build? | Continue the MVP without it |
 | Nov 10 | Does the pipeline produce a watchable video end to end? | Cut Style Guide and the multi-video series before cutting the demo flow |
-| Nov 14 | Is a 5-minute video under 1 USD? | Reduce images or narration cost, or change the talk title |
+| Nov 17 | Does the bench show the script step needs more nodes? | Keep the current write, check and rewrite loop, and tune prompts and rules instead of adding LangGraph |
+| Nov 19 | Is a 5-minute video under 1 USD? | Reduce images or narration cost, or change the talk title |
+| Nov 20 | Code freeze: is the demo flow complete? | Cut unfinished work; only fixes after this date |
 
 ## How the work runs
 
@@ -79,9 +82,9 @@ The first call to a model sold through Marketplace starts a Marketplace subscrip
 - Plans live in the gitignored `.dwp/` directory, and this roadmap and the scope stay versioned in `docs/`.
 - The owner supervises, validates and approves during the week, Monday to Saturday. Agents may implement unattended, and review consents are handled during supervision windows.
 
-## After November 16
+## After the code freeze
 
-These wait until the MVP works:
+These wait until the MVP works. The slides may be made on November 23 itself:
 
 - Talk structure and slides.
 - Comparison with the NotebookLM video.

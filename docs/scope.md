@@ -1,6 +1,6 @@
 # MVP scope: document to narrated explainer videos on AWS
 
-Upload a document and get 1 to 5 narrated explainer videos in Spanish, in the style of NotebookLM, built only with AWS services. The MVP is demonstrated live at AWS User Group Pereira (tentatively November 25, 2026; November 18 at the earliest) and must be ready by **November 16, 2026**.
+Upload a document and get 1 to 5 narrated explainer videos in Spanish, in the style of NotebookLM, built only with AWS services. The MVP is demonstrated live at AWS User Group Pereira on the evening of Monday, **November 23, 2026**. Code freezes on November 20.
 
 The thesis to prove: **a 5-minute explainer video costs under 1 USD on AWS.** This is a measured acceptance criterion, not a marketing claim.
 
