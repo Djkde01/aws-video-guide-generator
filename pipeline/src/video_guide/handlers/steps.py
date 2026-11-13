@@ -27,6 +27,7 @@ from video_guide.quotes import verify_quotes
 from video_guide.render import build_timeline, narrated_zones, plan_segments, render_video
 from video_guide.script import transcript, write_script
 from video_guide.series import PlannedVideo, plan_series
+from video_guide.step_config import step_config
 
 # A slow call fails here, well before Lambda's timeout, because a killed function records no spend.
 # The workflow's retries with backoff take over.
@@ -270,6 +271,7 @@ def store_metadata(event: dict, _context: object) -> dict:
             "cost_usd": str(_recorded_usd(s3, f"costs/{video_id}/") + share),
             "transcript": transcript(_read_json(s3, event["script_key"])),
             "created_at": datetime.now(UTC).isoformat(),
+            "steps": step_config(),
         },
     )
     return {"video_id": video_id, "metadata_key": metadata_key}

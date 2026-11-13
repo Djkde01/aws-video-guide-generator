@@ -8,6 +8,8 @@ from decimal import Decimal
 import boto3
 import pytest
 
+from video_guide import config
+from video_guide import script as script_module
 from video_guide.cost import SpendLimitExceeded
 from video_guide.extract import DocumentRejected
 from video_guide.handlers import steps
@@ -394,6 +396,46 @@ def test_metadata_never_holds_the_document_text(aws):
 
     record = aws["s3"].objects["videos/doc1-1/metadata.json"].decode()
     assert DOCUMENT not in record
+
+
+def stored_metadata(aws):
+    aws["s3"].objects["videos/doc1-1/script.json"] = json.dumps(script_with_real_quote()).encode()
+    steps.store_metadata(
+        video_state(
+            script_key="videos/doc1-1/script.json",
+            video_key="videos/doc1-1/video.mp4",
+            duration_seconds=1.0,
+        ),
+        None,
+    )
+    return json.loads(aws["s3"].objects["videos/doc1-1/metadata.json"])
+
+
+def test_config_version_records_each_model_and_voice_step(aws):
+    used = stored_metadata(aws)["steps"]
+
+    for step in ("plan", "script", "illustrate"):
+        assert used[step]["model_id"]
+        assert len(used[step]["prompt_sha256"]) == 64
+    assert used["script"]["model_id"] == config.SCRIPT_MODEL_ID
+    assert used["script"]["temperature"] == config.SCRIPT_TEMPERATURE
+    assert used["script"]["max_tokens"] == script_module.MAX_OUTPUT_TOKENS
+    assert used["illustrate"]["model_id"] == config.IMAGE_MODEL_ID
+    assert used["illustrate"]["option"] == config.IMAGE_OPTION
+    assert used["narrate"] == {
+        "voice": config.NARRATION_VOICE,
+        "engine": config.NARRATION_ENGINE,
+        "language": config.NARRATION_LANGUAGE,
+    }
+
+
+def test_config_version_hash_changes_with_the_prompt(aws, monkeypatch):
+    before = stored_metadata(aws)["steps"]
+    monkeypatch.setattr(script_module, "SYSTEM_PROMPT", script_module.SYSTEM_PROMPT + " Be brief.")
+    after = stored_metadata(aws)["steps"]
+
+    assert after["script"]["prompt_sha256"] != before["script"]["prompt_sha256"]
+    assert after["illustrate"]["prompt_sha256"] == before["illustrate"]["prompt_sha256"]
 
 
 def test_maps_adds_the_closing_card(aws):

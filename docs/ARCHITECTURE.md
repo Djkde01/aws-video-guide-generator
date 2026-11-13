@@ -71,6 +71,8 @@ Single-tenant CDK stack in TypeScript, deployed to `us-west-2`. All Lambdas shar
 | Video metadata | `videos/<video id>/metadata.json` in the media bucket | One tenant and a handful of videos need no database. Move to DynamoDB if listing by prefix gets slow |
 | Spend records | Empty objects at `costs/<owner>/<step>/<attempt>/<usd>` | Listing them gives the total in one call, and retries add to it instead of replacing it |
 
+Each video's metadata also holds `steps`: for the plan, script, illustrate and narrate steps, the model or voice, its parameters and a SHA-256 hash of the step's prompt templates (`step_config.py`). The hash names a configuration and holds no document text, so two runs can be compared step by step.
+
 Steps running at once can read the same spend total, so the limit can be passed by a few cents. The code stops at 49 USD, and the 1 USD left covers the spikes, which spent before these records existed.
 
 ## Layout
