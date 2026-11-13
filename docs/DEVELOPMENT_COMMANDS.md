@@ -42,6 +42,7 @@ Verified on 2026-11-04 with one smoke test.
 | Lint | `uv run --directory pipeline ruff check .` | full |
 | Lint one file | `uv run --directory pipeline ruff check tests/test_smoke.py` | scoped |
 | Format | `uv run --directory pipeline ruff format .` | full |
+| Check a stored bench report | `uv run --directory pipeline python scripts/check_bench.py --report ../tmp/bench/report.json --max-usd 0.5 --min-runs 10` | scoped |
 
 ## Infrastructure and web
 
@@ -78,6 +79,7 @@ These require the owner's explicit authorization, and are never validation gates
 | Deploy with the live demo limits | Add `-c limits=demo` to the deploy command |
 | Publish the web app, after a deploy | `AWS_PROFILE="$AWS_PROFILE" bash scripts/deploy-web.sh` |
 | Run the flow on the deployed site | `E2E_BASE_URL="$SITE_URL" E2E_ACCESS_CODE="$ACCESS_CODE" bash scripts/e2e-gate.sh AC-web-real-flow`, which generates one real video |
+| Bench the script step: 5 runs on each document in `samples/bench.json`, report in `tmp/bench/` (spends about 1 to 2 cents a call) | `AWS_PROFILE="$AWS_PROFILE" uv run --directory pipeline python scripts/bench_script.py --bucket "$BUCKET"` |
 | Replay one step of a run, under a new video id, leaving the run untouched (script, narrate and illustrate spend) | `AWS_PROFILE="$AWS_PROFILE" uv run --directory pipeline python scripts/replay_step.py --bucket "$BUCKET" --step render --video-id "$VIDEO_ID" --execution-arn "$EXECUTION_ARN" --out ../tmp/replay.json`; feed a replayed narration to a replayed render with `--state-file ../tmp/replay.json` |
 | Read the access code, with an administrator | `aws secretsmanager get-secret-value --secret-id VideoGuide-AccessCode --query SecretString --output text --region us-west-2 --profile "$ADMIN_PROFILE"` |
 | Deploy the render spike | `pnpm --filter infra exec cdk deploy --app "pnpm exec tsx spike/render-app.ts" --profile "$AWS_PROFILE"` |

@@ -69,7 +69,7 @@ def _recorded_usd(s3: Any, prefix: str) -> Decimal:
 
 
 @contextmanager
-def _ledger(s3: Any, owner_id: str, step: str) -> Iterator[CostLedger]:
+def step_ledger(s3: Any, owner_id: str, step: str) -> Iterator[CostLedger]:
     """Give a step all recorded spend, and record what it spends even if it then fails.
 
     Every attempt writes its own record, so a retry adds to the total instead of replacing it.
@@ -113,7 +113,7 @@ def plan(event: dict, _context: object) -> dict:
     )
     document_id = event["document_id"]
     text = _read(s3, event["text_key"]).decode("utf-8")
-    with _ledger(s3, document_id, "plan") as ledger:
+    with step_ledger(s3, document_id, "plan") as ledger:
         series = plan_series(
             boto3.client("bedrock-runtime", config=BEDROCK_CONFIG),
             ledger,
@@ -144,7 +144,7 @@ def script(event: dict, _context: object) -> dict:
     video_id = video["video_id"]
     text = _read(s3, event["text_key"]).decode("utf-8")
     client = boto3.client("bedrock-runtime", config=BEDROCK_CONFIG)
-    with _ledger(s3, video_id, "script") as ledger:
+    with step_ledger(s3, video_id, "script") as ledger:
         written = write_script(
             client,
             ledger,
@@ -166,7 +166,7 @@ def illustrate(event: dict, _context: object) -> dict:
     video_id = event["video"]["video_id"]
     written = _read_json(s3, event["script_key"])
     client = boto3.client("bedrock-runtime", config=BEDROCK_CONFIG)
-    with _ledger(s3, video_id, "illustrate") as ledger:
+    with step_ledger(s3, video_id, "illustrate") as ledger:
         visuals = illustrate_script(client, s3, ledger, video_id, _bucket(), written)
     return {**event, "visuals": visuals}
 
@@ -213,7 +213,7 @@ def narrate(event: dict, _context: object) -> dict:
     video_id = event["video"]["video_id"]
     prefix = audio_prefix(video_id)
     timing = {}
-    with _ledger(s3, video_id, "narrate") as ledger:
+    with step_ledger(s3, video_id, "narrate") as ledger:
         for key, text in narrated_zones(_read_json(s3, event["script_key"])):
             narrated = narrate_segment(
                 polly, s3, ledger, video_id, _bucket(), f"{prefix}/{key}.mp3", text

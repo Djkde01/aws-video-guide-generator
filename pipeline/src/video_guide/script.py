@@ -5,6 +5,7 @@ The script stays a plain validated dict, because it travels as JSON between pipe
 
 import copy
 import json
+import logging
 import math
 import re
 from itertools import pairwise
@@ -24,6 +25,8 @@ from video_guide.narration import MAX_ZONE_WORDS, sentences, zones
 from video_guide.quotes import quote_in_document, text_in_document
 from video_guide.schemas import SCRIPT_SCHEMA
 from video_guide.series import PlannedVideo
+
+LOGGER = logging.getLogger(__name__)
 
 MAX_OUTPUT_TOKENS = 8_000
 # Measured on Polly's generative Andres voice, on real scripts. Pedro replaced it on 2026-11-05.
@@ -162,7 +165,14 @@ REWRITE_REQUEST = (
 
 
 class ScriptRejected(Exception):
-    """The script matches the schema but breaks the narrative rules."""
+    """The script matches the schema but breaks the narrative rules.
+
+    rule names the broken rule in a stable way, so rejections can be counted per rule.
+    """
+
+    def __init__(self, message: str, *, rule: str):
+        super().__init__(message)
+        self.rule = rule
 
 
 def statement(text: str) -> dict:
@@ -242,6 +252,11 @@ def write_script(
     except ScriptRejected as rejection:
         # The model writes its narration short in most attempts, and a blind retry repeats that.
         # Told why, it can fix the script; one rewrite keeps the cost bounded.
+        LOGGER.warning(
+            "Script rejected, rewriting once: %s",
+            rejection,
+            extra={"rule": rejection.rule, "video_id": video_id},
+        )
         reply = f"{REWRITE_REQUEST} {rejection}."
         answer = call_structured(
             client, ledger, video_id, **request, history=((json.dumps(answer), reply),)
@@ -423,22 +438,32 @@ def _check_pacing(number: int, cycle: dict) -> None:
         if abs(len(moments) - expected) > 1:
             raise ScriptRejected(
                 f"Cycle {number} {beat} needs about {expected} moments for its narration, "
-                f"and has {len(moments)}"
+                f"and has {len(moments)}",
+                rule="moment_count",
             )
         for place, moment in enumerate(moments, start=1):
             if not moment["narration"].strip():
-                raise ScriptRejected(f"Cycle {number} {beat} has a blank narration")
+                raise ScriptRejected(
+                    f"Cycle {number} {beat} has a blank narration", rule="moment_blank"
+                )
             if not moment["image_prompt"].strip():
-                raise ScriptRejected(f"Cycle {number} {beat} has a blank image prompt")
+                raise ScriptRejected(
+                    f"Cycle {number} {beat} has a blank image prompt", rule="image_prompt_blank"
+                )
             if len(moment["narration"].split()) > MAX_MOMENT_WORDS:
-                raise ScriptRejected(f"Cycle {number} {beat} moment {place} is too long")
+                raise ScriptRejected(
+                    f"Cycle {number} {beat} moment {place} is too long", rule="moment_too_long"
+                )
         # Only the moments that show their card follow one another as card frames.
         shown = [(i, m["card"]) for i, m in enumerate(moments) if i % SCENE_EVERY]
         if any(
             first[0] + 1 == then[0] and first[1]["template"] == then[1]["template"]
             for first, then in pairwise(shown)
         ):
-            raise ScriptRejected(f"Cycle {number} {beat} repeats a card template back to back")
+            raise ScriptRejected(
+                f"Cycle {number} {beat} repeats a card template back to back",
+                rule="card_template_repeated",
+            )
     for beat in MAP_BEATS:
         visual = cycle[beat]["map"]
         pieces = len(zones(beat_text(cycle, beat)))
@@ -449,7 +474,8 @@ def _check_pacing(number: int, cycle: dict) -> None:
         if reveals < needed or (pieces > reveals and parts < 2):
             raise ScriptRejected(
                 f"Cycle {number} {beat} visual needs {needed} reveals for its narration, "
-                f"and has {reveals}"
+                f"and has {reveals}",
+                rule="map_reveals",
             )
 
 
@@ -469,41 +495,55 @@ def _check_rules(script: dict, cycles: int, total: int, target_words: int) -> No
     words = sum(len(segment.split()) for segment in narrated_segments(script))
     if abs(words - target_words) > target_words * WORD_TOLERANCE:
         raise ScriptRejected(
-            f"The narration has {words} words, far from the target of {target_words}"
+            f"The narration has {words} words, far from the target of {target_words}",
+            rule="word_total",
         )
     if total > 1 and not script["opener"].strip():
-        raise ScriptRejected("A series video needs its opener")
+        raise ScriptRejected("A series video needs its opener", rule="opener_missing")
     if unspoken := _unspoken(script["opener"]):
-        raise ScriptRejected(f"The opener holds text not meant to be read{unspoken}")
+        raise ScriptRejected(
+            f"The opener holds text not meant to be read{unspoken}", rule="opener_unspoken"
+        )
     if len(zones(script["opener"])) > 1:
-        raise ScriptRejected("The opener is too long to read over one visual")
+        raise ScriptRejected(
+            "The opener is too long to read over one visual", rule="opener_too_long"
+        )
     for number, cycle in enumerate(script["cycles"], start=1):
         if any(not narration_of(cycle[beat]).strip() for beat in cycle):
-            raise ScriptRejected(f"Cycle {number} has a blank narration")
+            raise ScriptRejected(f"Cycle {number} has a blank narration", rule="beat_blank")
         if number < cycles and not cycle["expansion"]["next_link"].strip():
-            raise ScriptRejected(f"Cycle {number} has no link to the next cycle")
+            raise ScriptRejected(
+                f"Cycle {number} has no link to the next cycle", rule="next_link_missing"
+            )
         for beat in cycle:
             if unspoken := _unspoken(narration_of(cycle[beat])):
                 raise ScriptRejected(
-                    f"Cycle {number} {beat} narration holds text not meant to be read{unspoken}"
+                    f"Cycle {number} {beat} narration holds text not meant to be read{unspoken}",
+                    rule="narration_unspoken",
                 )
         for beat in MAP_BEATS:
             problem = visual_problem(cycle[beat]["map"])
             if problem:
-                raise ScriptRejected(f"Cycle {number} {beat} visual: {problem}")
+                raise ScriptRejected(f"Cycle {number} {beat} visual: {problem}", rule="map_invalid")
         if len(cycle["concept"]["quote"].split()) > MAX_QUOTE_WORDS:
-            raise ScriptRejected(f"Cycle {number} quote is too long to read on screen")
+            raise ScriptRejected(
+                f"Cycle {number} quote is too long to read on screen", rule="quote_too_long"
+            )
         if unspoken := _unspoken(cycle["expansion"]["next_link"]):
             raise ScriptRejected(
-                f"Cycle {number} next_link holds text not meant to be read{unspoken}"
+                f"Cycle {number} next_link holds text not meant to be read{unspoken}",
+                rule="next_link_unspoken",
             )
         _check_pacing(number, cycle)
     closing = script["closing"]
     unspoken = _unspoken(closing)
     if not closing.strip() or unspoken:
-        raise ScriptRejected(f"The closing is blank or holds text not meant to be read{unspoken}")
+        raise ScriptRejected(
+            f"The closing is blank or holds text not meant to be read{unspoken}",
+            rule="closing_unspoken",
+        )
     if len(zones(closing)) > 1:
-        raise ScriptRejected("The closing is too long to read on screen")
+        raise ScriptRejected("The closing is too long to read on screen", rule="closing_too_long")
 
 
 def narrated_segments(script: dict) -> list[str]:
