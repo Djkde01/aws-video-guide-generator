@@ -77,6 +77,11 @@ class FakePolly:
 
 @pytest.fixture
 def aws(monkeypatch):
+    return fake_aws(monkeypatch)
+
+
+def fake_aws(monkeypatch):
+    """Fake S3, Bedrock and Polly clients behind boto3, with the step environment set."""
     clients = {"s3": FakeS3(), "bedrock-runtime": FakeBedrock(), "polly": FakePolly()}
     monkeypatch.setattr(boto3, "client", lambda name, **_: clients[name])
     monkeypatch.setenv("BUCKET", BUCKET)

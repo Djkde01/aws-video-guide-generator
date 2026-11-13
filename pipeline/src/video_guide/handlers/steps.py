@@ -203,24 +203,25 @@ def maps(event: dict, _context: object) -> dict:
     return {**event, "visuals": visuals}
 
 
-def _audio_key(video_id: str, segment_key: str) -> str:
-    return f"videos/{video_id}/audio/{segment_key}.mp3"
+def audio_prefix(video_id: str) -> str:
+    return f"videos/{video_id}/audio"
 
 
 def narrate(event: dict, _context: object) -> dict:
     s3 = boto3.client("s3")
     polly = boto3.client("polly")
     video_id = event["video"]["video_id"]
+    prefix = audio_prefix(video_id)
     timing = {}
     with _ledger(s3, video_id, "narrate") as ledger:
         for key, text in narrated_zones(_read_json(s3, event["script_key"])):
             narrated = narrate_segment(
-                polly, s3, ledger, video_id, _bucket(), _audio_key(video_id, key), text
+                polly, s3, ledger, video_id, _bucket(), f"{prefix}/{key}.mp3", text
             )
             timing[key] = narrated.duration_seconds
     timing_key = f"videos/{video_id}/timing.json"
     _write_json(s3, timing_key, timing)
-    return {**event, "timing_key": timing_key}
+    return {**event, "timing_key": timing_key, "audio_prefix": prefix}
 
 
 def render(event: dict, _context: object) -> dict:
@@ -229,6 +230,8 @@ def render(event: dict, _context: object) -> dict:
     timing = _read_json(s3, event["timing_key"])
     segments = plan_segments(_read_json(s3, event["script_key"]))
     timeline = build_timeline(segments, timing)
+    # Runs started before narrate passed its prefix still find their audio at the default one.
+    prefix = event.get("audio_prefix", audio_prefix(video_id))
     video_key = f"videos/{video_id}/video.mp4"
     with tempfile.TemporaryDirectory() as directory:
         work = Path(directory)
@@ -239,7 +242,7 @@ def render(event: dict, _context: object) -> dict:
         audio = {}
         for segment in segments:
             audio[segment.key] = work / f"{segment.key}.mp3"
-            s3.download_file(_bucket(), _audio_key(video_id, segment.key), str(audio[segment.key]))
+            s3.download_file(_bucket(), f"{prefix}/{segment.key}.mp3", str(audio[segment.key]))
         output = work / "video.mp4"
         render_video(timeline, images, audio, output)
         duration = media_seconds(output)
