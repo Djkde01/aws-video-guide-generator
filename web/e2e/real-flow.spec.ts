@@ -7,6 +7,8 @@ const CODE = process.env.E2E_ACCESS_CODE ?? "";
 const DOCUMENT = fileURLToPath(new URL("../../samples/way-of-working.md", import.meta.url));
 // One 3 to 4 minute video took about 7 minutes end to end in the last runs.
 const GENERATION_TIMEOUT = 15 * 60_000;
+// The first calls after a deploy start the API's container image cold, which took over 6 seconds.
+const API_TIMEOUT = 30_000;
 
 // A trace records typed values and request headers in plain text, and this one holds the real
 // access code. The video masks it, because the field is a password field.
@@ -22,16 +24,16 @@ test("AC-web-real-flow: on the deployed site a wrong code is rejected, and the r
     expect(page.url().startsWith(process.env.E2E_BASE_URL ?? "")).toBe(true);
     await page.getByLabel("Access code").fill(`${CODE}-wrong`);
     await page.getByRole("button", { name: "Enter" }).click();
-    await expect(page.getByRole("alert")).toHaveText("The access code is wrong.");
+    await expect(page.getByRole("alert")).toHaveText("The access code is wrong.", { timeout: API_TIMEOUT });
     await expect(page.getByLabel("Document")).toHaveCount(0);
   });
 
   await test.step("the right code uploads the document and starts the generation", async () => {
     await page.getByLabel("Access code").fill(CODE);
     await page.getByRole("button", { name: "Enter" }).click();
-    await page.getByLabel("Document").setInputFiles(DOCUMENT);
+    await page.getByLabel("Document").setInputFiles(DOCUMENT, { timeout: API_TIMEOUT });
     await page.getByRole("button", { name: "Generate videos" }).click();
-    await expect(page.getByRole("heading", { name: "Generating videos" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Generating videos" })).toBeVisible({ timeout: API_TIMEOUT });
   });
 
   await test.step("progress reaches done, with a link to the video", async () => {

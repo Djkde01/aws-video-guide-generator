@@ -26,6 +26,13 @@ check() {
 
 check pass "one criterion passes with its video" AC-fixture-pass
 E2E_GATE_FIXTURE_MATCH=failing.spec.ts check fail "one criterion fails when its test fails" AC-fixture-fail
+# Playwright's error context snapshots the page with typed values in plain text, such as an access code.
+if [ -z "$(find "$DWP_EVIDENCE_DIR" -name error-context.md)" ]; then
+  echo "ok: a failed run keeps no page snapshot with typed values"
+else
+  echo "NOT OK: a failed run kept error-context.md"
+  failures=$((failures + 1))
+fi
 E2E_GATE_FIXTURE_VIDEO=off check fail "one criterion fails when its video is missing" AC-fixture-pass
 check fail "one criterion fails when no test matches" AC-fixture-none
 check pass "--all passes with videos and skips tests tagged @aws" --all

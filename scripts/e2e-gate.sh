@@ -32,6 +32,9 @@ status=0
     --reporter=list,json \
     "${select_tests[@]}"
 ) || status=$?
+# A failed test's error context snapshots the page with typed values in plain text, such as the
+# access code. The screenshot and the video, which mask password fields, stay as evidence.
+find "$DWP_EVIDENCE_DIR" -name error-context.md -delete
 
 if [ "$status" -ne 0 ]; then
   echo "e2e-gate: Playwright exited $status" >&2
