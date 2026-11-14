@@ -100,5 +100,16 @@ scripts/            # Evidence gate and its test
 | Function URL for the API | One Lambda, no new service, and the access code is checked in code anyway | API Gateway: throttling and usage plans this demo does not need |
 | Secrets Manager for the access code | The stack generates the value, so nobody types it into a command. Costs about 0.40 USD a month | SSM SecureString: free, but CloudFormation cannot create one |
 | pypdf | Text PDFs need no paid extraction | Textract: unnecessary cost, and OCR is out of scope |
+| A plain loop for the script step | The bench shows the rejections come from the schema and the rewrite, which a few lines fix and the bench measures | LangGraph subgraph: new dependencies in the Lambda image, cost hooks to rewire, and no rejection it would fix; revisited after the demo |
 
 The Graphviz figures come from a local test with 7 colored nodes. The render spike also ran Graphviz and ffmpeg on a container-image Lambda; its timings are in [PERFORMANCE.md](PERFORMANCE.md).
+
+### Decision: no LangGraph in the script step for the MVP
+
+Decided by the owner on 2026-11-13, earlier than the planned November 17, once the bench report was in.
+
+- **Evidence.** The script bench ran the step alone 10 times at 4 minutes. Only 1 script passed. The first answer broke the word total in 6 runs and the moment count in 3, and the one rewrite fixed almost none. No run failed on quality or on quotes, the problems a critic or a quote check would solve. The figures are in [PERFORMANCE.md](PERFORMANCE.md).
+- **Cause.** Each moment holds about 21 words, so the word total follows the number of moments. The schema caps the moments of a beat but sets no minimum, so the model can write too few. The rewrite asks for the whole script again and repeats the same bias.
+- **Decision.** Keep the write, check and rewrite loop in `script.py`. Give the schema a minimum of moments per beat, and make the rewrite ask only the short beats for more words. Measure both with the bench before the code freeze on November 20.
+- **Why not LangGraph now.** It would add LangGraph and LangChain packages to the Lambda image, need the cost ledger wired to its callbacks, and take 2 to 3 days of the last week before the freeze. Its nodes would call the same model with the same schema, so it would not fix the cause.
+- **How to reverse.** After the demo, LangGraph becomes the first product iteration once the step needs real branches: a quality critic, a check of quotes against the document, several documents, or a person approving in between. It goes in when the bench shows it raises the acceptance rate.
