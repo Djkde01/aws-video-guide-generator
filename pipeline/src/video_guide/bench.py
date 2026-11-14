@@ -68,11 +68,16 @@ def _rates(counts: Counter, runs: int) -> dict[str, float]:
     return {rule: count / runs for rule, count in sorted(counts.items())}
 
 
-def _bench_case(client: Any, ledger_for: LedgerFor, case: BenchCase, runs: int) -> dict:
+def _bench_case(
+    client: Any, ledger_for: LedgerFor, case: BenchCase, runs: int, budget_usd: Decimal
+) -> tuple[dict | None, str | None]:
+    """The case's report, or None when no run finished, and why the bench stopped, if it did."""
     target = case.video.minutes * script.WORDS_PER_MINUTE
     first, failed = Counter(), Counter()
     deviations, variety, calls = [], [], []
     cost = Decimal(0)
+    done = 0
+    stopped = None
     rejections = _Rejections()
     script.LOGGER.addHandler(rejections)
     try:
@@ -81,6 +86,8 @@ def _bench_case(client: Any, ledger_for: LedgerFor, case: BenchCase, runs: int) 
             counting = _CountingClient(client)
             rejections.rules.clear()
             with ledger_for(owner_id) as ledger:
+                # The guard refuses any call whose estimate would pass the bench's own budget.
+                ledger.limit_usd = min(ledger.limit_usd, ledger.spent_usd + budget_usd - cost)
                 try:
                     written = script.write_script(
                         counting,
@@ -97,7 +104,12 @@ def _bench_case(client: Any, ledger_for: LedgerFor, case: BenchCase, runs: int) 
                 except ModelResponseInvalid:
                     failed["invalid_response"] += 1
                     written = None
+                except Exception as error:  # noqa: BLE001 - keep the runs already paid for
+                    stopped = f"{case.name} run {run}: {type(error).__name__}: {error}"
                 cost += ledger.video_total(owner_id)
+            if stopped:
+                break
+            done += 1
             first.update(rejections.rules)
             calls.append(counting.calls)
             if written is not None:
@@ -106,13 +118,15 @@ def _bench_case(client: Any, ledger_for: LedgerFor, case: BenchCase, runs: int) 
                 variety.append(_templates(written))
     finally:
         script.LOGGER.removeHandler(rejections)
+    if not done:
+        return None, stopped
     return {
         "name": case.name,
         "minutes": case.video.minutes,
-        "runs": runs,
+        "runs": done,
         "accepted": len(variety),
         "first_answer_rejected": dict(sorted(first.items())),
-        "rejection_rate": _rates(first, runs),
+        "rejection_rate": _rates(first, done),
         "failed": dict(sorted(failed.items())),
         "words": {
             "target": target,
@@ -124,16 +138,35 @@ def _bench_case(client: Any, ledger_for: LedgerFor, case: BenchCase, runs: int) 
         "templates": {"mean_distinct": sum(variety) / len(variety), "min_distinct": min(variety)}
         if variety
         else None,
-        "calls_per_script": sum(calls) / runs,
+        "calls_per_script": sum(calls) / done,
         "cost_usd": str(cost),
-    }
+    }, stopped
 
 
-def bench_script(client: Any, ledger_for: LedgerFor, cases: Iterable[BenchCase], runs: int) -> dict:
-    documents = [_bench_case(client, ledger_for, case, runs) for case in cases]
+def bench_script(
+    client: Any,
+    ledger_for: LedgerFor,
+    cases: Iterable[BenchCase],
+    runs: int,
+    max_usd: Decimal = Decimal("0.5"),
+) -> dict:
+    """Bench every case, spending at most max_usd in all.
+
+    An error other than a rejection stops the bench, and the report keeps every finished run.
+    """
+    documents, stopped = [], None
+    for case in cases:
+        spent = sum((Decimal(d["cost_usd"]) for d in documents), Decimal(0))
+        document, stopped = _bench_case(client, ledger_for, case, runs, max_usd - spent)
+        if document:
+            documents.append(document)
+        if stopped:
+            break
     return {
         "runs": sum(document["runs"] for document in documents),
         "cost_usd": str(sum((Decimal(document["cost_usd"]) for document in documents), Decimal(0))),
+        "max_usd": str(max_usd),
+        "stopped": stopped,
         "documents": documents,
     }
 
@@ -145,6 +178,8 @@ def check_report(report: dict, *, max_usd: Decimal, min_runs: int) -> list[str]:
         problems.append(f"The bench holds {report['runs']} runs, fewer than {min_runs}")
     if Decimal(report["cost_usd"]) >= max_usd:
         problems.append(f"The bench cost {report['cost_usd']} USD, not under {max_usd} USD")
+    if report.get("stopped"):
+        problems.append(f"The bench stopped early, at {report['stopped']}")
     return problems
 
 
@@ -152,6 +187,7 @@ def report_markdown(report: dict) -> str:
     """A short table of the report, for reading next to the JSON."""
     lines = [
         f"Runs: {report['runs']}. Cost: {report['cost_usd']} USD.",
+        f"Stopped early, at {report['stopped']}." if report.get("stopped") else "",
         "",
         "| Document | Accepted | First answer rejected | Failed | Words off target "
         "(mean, worst) | Templates (mean, min) | Calls per script | Cost USD |",

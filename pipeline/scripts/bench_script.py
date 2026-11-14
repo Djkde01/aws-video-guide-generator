@@ -2,13 +2,16 @@
 
 Usage, with the owner's authorization of the profile, the operation and the spend:
   AWS_PROFILE=... uv run --directory pipeline python scripts/bench_script.py --bucket BUCKET
-Each run records its cost in the bucket, as a step does, so the spend limit sees it.
+Each run records its cost in the bucket, as a step does, so the spend limit sees it. The bench
+refuses any call that would take its own spend past --max-usd, and an error stops it with the
+finished runs still in the report.
 """
 
 import argparse
 import json
 import os
 from datetime import UTC, datetime
+from decimal import Decimal
 from pathlib import Path
 
 import boto3
@@ -39,7 +42,12 @@ def main() -> None:
     parser.add_argument("--cases", type=Path, default=ROOT / "samples" / "bench.json")
     parser.add_argument("--runs", type=int, default=5, help="runs per document")
     parser.add_argument("--out", type=Path, default=ROOT / "tmp" / "bench")
+    parser.add_argument(
+        "--max-usd", type=Decimal, default=Decimal("0.5"), help="the most this bench may spend"
+    )
     args = parser.parse_args()
+    if args.runs < 1:
+        parser.error("--runs must be at least 1")
 
     os.environ["BUCKET"] = args.bucket
     # The deployed steps stop 1 USD short of the limit; the bench keeps the same margin.
@@ -52,6 +60,7 @@ def main() -> None:
         lambda owner_id: steps.step_ledger(s3, owner_id, "script"),
         cases(args.cases),
         args.runs,
+        args.max_usd,
     )
     report["created_at"] = datetime.now(UTC).isoformat()
     report["config"] = step_config()["script"]

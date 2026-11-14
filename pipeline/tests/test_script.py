@@ -20,6 +20,7 @@ from video_guide.model_call import ModelResponseInvalid
 from video_guide.narration import MAX_ZONE_WORDS, sentences, zones
 from video_guide.schemas import SCRIPT_SCHEMA
 from video_guide.script import (
+    LOGGER,
     ScriptRejected,
     cycles_for,
     narrated_segments,
@@ -1282,3 +1283,28 @@ def test_rhythm_the_prompt_asks_for_two_sentences_in_each_moment(fake_bedrock, s
     system = prompt_sent(fake_bedrock, script, position=2, total=3)["system"][0]["text"]
 
     assert "narration: two Spanish sentences, about 20 to 25 words together" in system
+
+
+def test_rules_a_rejection_logs_its_rule_but_not_its_message(
+    fake_bedrock, recorded, script, caplog
+):
+    # Some rejection messages quote the narration, which can quote the document.
+    short = sized(json.loads(recorded("script_two_cycles")), 355)
+    client = fake_bedrock(json.dumps(short), json.dumps(script))
+
+    with caplog.at_level("WARNING", logger=LOGGER.name):
+        write_script(
+            client,
+            CostLedger(limit_usd=Decimal("50")),
+            "video",
+            DOCUMENT,
+            video(5),
+            position=2,
+            total=3,
+        )
+
+    [record] = caplog.records
+    assert record.rule == "word_total"
+    assert record.video_id == "video"
+    assert "word_total" in record.getMessage()
+    assert "target of 850" not in caplog.text

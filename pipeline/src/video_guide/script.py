@@ -252,9 +252,10 @@ def write_script(
     except ScriptRejected as rejection:
         # The model writes its narration short in most attempts, and a blind retry repeats that.
         # Told why, it can fix the script; one rewrite keeps the cost bounded.
+        # The rule only: some messages quote the narration, and through it the document.
         LOGGER.warning(
-            "Script rejected, rewriting once: %s",
-            rejection,
+            "Script rejected by rule %s, rewriting once",
+            rejection.rule,
             extra={"rule": rejection.rule, "video_id": video_id},
         )
         reply = f"{REWRITE_REQUEST} {rejection}."
