@@ -42,7 +42,7 @@ Verified on 2026-11-04 with one smoke test.
 | Lint | `uv run --directory pipeline ruff check .` | full |
 | Lint one file | `uv run --directory pipeline ruff check tests/test_smoke.py` | scoped |
 | Format | `uv run --directory pipeline ruff format .` | full |
-| Check a stored bench report | `uv run --directory pipeline python scripts/check_bench.py --report ../tmp/bench/report.json --max-usd 0.5 --min-runs 10` | scoped |
+| Check a stored bench report | `uv run --directory pipeline python scripts/check_bench.py --report ../tmp/bench/report.json --max-usd 0.5 --min-runs 10 --min-accepted 6` | scoped |
 
 ## Infrastructure and web
 

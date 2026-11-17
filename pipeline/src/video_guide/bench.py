@@ -171,11 +171,16 @@ def bench_script(
     }
 
 
-def check_report(report: dict, *, max_usd: Decimal, min_runs: int) -> list[str]:
+def check_report(
+    report: dict, *, max_usd: Decimal, min_runs: int, min_accepted: int = 0
+) -> list[str]:
     """What keeps a stored report from counting as a real bench, or [] when nothing does."""
     problems = []
     if report["runs"] < min_runs:
         problems.append(f"The bench holds {report['runs']} runs, fewer than {min_runs}")
+    accepted = sum(document["accepted"] for document in report.get("documents", []))
+    if accepted < min_accepted:
+        problems.append(f"The bench accepted {accepted} scripts, fewer than {min_accepted}")
     if Decimal(report["cost_usd"]) >= max_usd:
         problems.append(f"The bench cost {report['cost_usd']} USD, not under {max_usd} USD")
     if report.get("stopped"):

@@ -85,18 +85,24 @@ def filler(count):
     ]
 
 
-# The schema sent for a 5-minute video, the one these tests write, caps a beat at 6 moments.
-MOMENT_CAP = 6
+# The schema sent for a 5-minute video, the one these tests write, holds a beat to 4 to 6 moments.
+MOMENT_FLOOR, MOMENT_CAP = 4, 6
 
 
 def moments_of(text):
     """The text as moments of about 21 words, sentence by sentence, as the model is asked.
 
-    A long text gets longer moments rather than more than the schema allows.
+    A long text gets longer moments rather than more than the schema allows, and a short one
+    shorter moments, split inside its sentences when it has too few.
     """
-    read = sentences(text)
     total = len(text.split())
-    count = min(len(read), max(1, round(total / 21)), MOMENT_CAP)
+    count = min(max(round(total / 21), MOMENT_FLOOR), MOMENT_CAP)
+    read = sentences(text)
+    if len(read) < count:
+        words = text.split()
+        read = [
+            " ".join(words[n * total // count : (n + 1) * total // count]) for n in range(count)
+        ]
     # Cut after the sentence that ends nearest each n-th share of the words.
     ends = list(accumulate(len(sentence.split()) for sentence in read))
     bounds = (
@@ -430,6 +436,8 @@ def test_a_script_far_from_its_word_target_is_rejected(fake_bedrock, recorded, w
 
 
 def test_a_real_mistral_script_passes_every_rule(fake_bedrock, recorded):
+    # Recorded on 2026-11-04. Its one beat of 3 moments was split into 4 on 2026-11-16, the same
+    # words, when the schema set a floor of 4 moments on a 5-minute video.
     response = json.loads(recorded("script_mistral_large_3"))
 
     written = write(fake_bedrock, response, position=1, total=1)
@@ -545,8 +553,9 @@ def test_rhythm_the_schema_sent_caps_the_moments_of_each_beat(fake_bedrock, scri
     beats = sent["properties"]["cycles"]["items"]["properties"]
     for beat in ("anecdote", "connection"):
         moments = beats[beat]["properties"]["moments"]
-        # The rules accept one moment more than asked, as the narration's words call for.
+        # The rules accept one moment more or fewer than asked, as the narration's words call for.
         assert moments["maxItems"] == asked + 1
+        assert moments["minItems"] == asked - 1
 
 
 def test_rules_use_the_script_schema_with_a_token_limit(fake_bedrock, script):
@@ -560,7 +569,7 @@ def test_rules_use_the_script_schema_with_a_token_limit(fake_bedrock, script):
     ) == (2, 2)
     for beat in ("anecdote", "connection"):
         moments = sent["properties"]["cycles"]["items"]["properties"][beat]["properties"]["moments"]
-        del moments["maxItems"]
+        del moments["maxItems"], moments["minItems"]
     expected = copy.deepcopy(SCRIPT_SCHEMA)
     del expected["properties"]["cycles"]["minItems"]
     assert sent == expected
@@ -768,9 +777,12 @@ def test_pacing_a_beat_with_a_moment_count_far_from_its_narration_is_rejected(
     if change > 0:
         # A short beat, so too many moments still fit under the schema's cap.
         sentences_read = sentences_read[: len(sentences_read) // 2]
+    else:
+        # A long beat, so too few moments still fit over the schema's floor.
+        sentences_read += sentences_read[: len(sentences_read) // 2]
     expected = round(len(" ".join(sentences_read).split()) / 21)
     count = expected + change
-    assert 0 < count <= len(sentences_read)
+    assert MOMENT_FLOOR <= count <= min(MOMENT_CAP, len(sentences_read))
     # The same words, over too few or too many moments.
     groups = [sentences_read[n::count] for n in range(count)]
     script["cycles"][0][beat]["moments"] = [
@@ -1238,8 +1250,8 @@ def test_templates_cards_that_only_share_a_word_are_both_shown(fake_bedrock, scr
 
 
 def test_rules_a_rejected_script_is_rewritten_once_with_the_reason(fake_bedrock, recorded, script):
-    short = sized(json.loads(recorded("script_two_cycles")), 355)
-    client = fake_bedrock(json.dumps(short), json.dumps(script))
+    long = sized(json.loads(recorded("script_two_cycles")), 1300)
+    client = fake_bedrock(json.dumps(long), json.dumps(script))
 
     written = write_script(
         client,
@@ -1256,10 +1268,45 @@ def test_rules_a_rejected_script_is_rewritten_once_with_the_reason(fake_bedrock,
     assert rewrite["system"] == first["system"]
     asked, answered, feedback = rewrite["messages"]
     assert asked == first["messages"][0]
-    assert answered == {"role": "assistant", "content": [{"text": json.dumps(short)}]}
+    assert answered == {"role": "assistant", "content": [{"text": json.dumps(long)}]}
     reason = feedback["content"][0]["text"]
     assert "far from the target of 850" in reason
     assert "Write the whole script again" in reason
+
+
+def test_rules_a_short_script_is_rewritten_asking_only_its_short_beats_for_words(
+    fake_bedrock, recorded, script
+):
+    short = sized(json.loads(recorded("script_two_cycles")), 355)
+    # One beat already holds its share, so the rewrite keeps it.
+    kept = script["cycles"][0]["concept"]["narration"]
+    short["cycles"][0]["concept"]["narration"] = " ".join([kept] * (1 + 106 // len(kept.split())))
+    client = fake_bedrock(json.dumps(short), json.dumps(script))
+
+    write_script(
+        client,
+        CostLedger(limit_usd=Decimal("50")),
+        "video",
+        DOCUMENT,
+        video(5),
+        position=2,
+        total=3,
+    )
+
+    reason = client.requests[1]["messages"][2]["content"][0]["text"]
+    assert "far from the target of 850" in reason
+    assert "Write the whole script again" not in reason
+    assert "keeping every beat not named here as it is" in reason
+    # A 5-minute video of 2 cycles plans 850 // 8 = 106 words a beat.
+    named = re.findall(r"cycle (\d) (\w+) to about (\d+) words", reason)
+    expected = {
+        (str(number), beat)
+        for number, cycle in enumerate(short["cycles"], start=1)
+        for beat in cycle
+        if (number, beat) != (1, "concept")
+    }
+    assert {(number, beat) for number, beat, _ in named} == expected
+    assert {words for _, _, words in named} == {"106"}
 
 
 def test_rules_a_rewrite_that_is_still_rejected_fails_without_another_call(fake_bedrock, recorded):

@@ -162,6 +162,11 @@ SINGLE_OPENER_RULE = "Leave opener empty."
 REWRITE_REQUEST = (
     "This script breaks a rule. Write the whole script again, following every rule, and fix this:"
 )
+# Asked for the whole script again, the model wrote it short again in most real rewrites.
+SHORT_BEATS_REQUEST = (
+    "Write the script again, keeping every beat not named here as it is, and lengthen each named "
+    "beat to its words, adding moments where the beat has moments:"
+)
 
 
 class ScriptRejected(Exception):
@@ -258,7 +263,12 @@ def write_script(
             rejection.rule,
             extra={"rule": rejection.rule, "video_id": video_id},
         )
-        reply = f"{REWRITE_REQUEST} {rejection}."
+        short = _short_beats(answer, beat_words) if rejection.rule == "word_total" else ""
+        reply = (
+            f"{rejection}. {SHORT_BEATS_REQUEST} {short}."
+            if short
+            else f"{REWRITE_REQUEST} {rejection}."
+        )
         answer = call_structured(
             client, ledger, video_id, **request, history=((json.dumps(answer), reply),)
         )
@@ -281,17 +291,33 @@ def _checked(script: dict, cycles: int, total: int, minutes: int) -> dict:
     return script
 
 
+def _short_beats(answer: dict, beat_words: int) -> str:
+    """The beats a short script reads under their planned words, or "" when the script is long."""
+    words = sum(len(segment.split()) for segment in narrated_segments(answer))
+    if words >= len(answer["cycles"]) * BEATS_PER_CYCLE * beat_words:
+        return ""
+    return "; ".join(
+        f"cycle {number} {beat} to about {beat_words} words, from {said}"
+        for number, cycle in enumerate(answer["cycles"], start=1)
+        for beat in cycle
+        if (said := len(beat_text(cycle, beat).split())) < beat_words
+    )
+
+
 def _script_schema(cycles: int, moments: int) -> dict:
-    """The script schema with the exact count of cycles, and a cap on each beat's moments.
+    """The script schema with the exact count of cycles, and bounds on each beat's moments.
 
     Without the exact count, the model often writes an extra cycle for a longer target. The rules
-    accept one moment more than asked, so a script past that is never written.
+    accept one moment more or fewer than asked, so a script past either bound is never written.
+    Without the lower bound, the model wrote too few moments, and so too few words, in most runs.
     """
     schema = copy.deepcopy(SCRIPT_SCHEMA)
     schema["properties"]["cycles"].update(minItems=cycles, maxItems=cycles)
     for beat in LINE_BEATS:
         beat_schema = schema["properties"]["cycles"]["items"]["properties"][beat]
-        beat_schema["properties"]["moments"]["maxItems"] = moments + 1
+        beat_schema["properties"]["moments"].update(
+            minItems=max(1, moments - 1), maxItems=moments + 1
+        )
     return schema
 
 

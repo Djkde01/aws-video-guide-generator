@@ -1,4 +1,4 @@
-"""Exit 0 only when a stored bench report holds enough runs under the cost limit."""
+"""Exit 0 only when a stored bench report holds enough runs and accepted scripts under its cost."""
 
 import argparse
 import json
@@ -14,12 +14,16 @@ def main() -> int:
     parser.add_argument("--report", type=Path, required=True)
     parser.add_argument("--max-usd", type=Decimal, required=True)
     parser.add_argument("--min-runs", type=int, required=True)
+    parser.add_argument("--min-accepted", type=int, default=0)
     args = parser.parse_args()
     if not args.report.exists():
         print(f"No bench report at {args.report}", file=sys.stderr)
         return 1
     problems = check_report(
-        json.loads(args.report.read_text()), max_usd=args.max_usd, min_runs=args.min_runs
+        json.loads(args.report.read_text()),
+        max_usd=args.max_usd,
+        min_runs=args.min_runs,
+        min_accepted=args.min_accepted,
     )
     for problem in problems:
         print(problem, file=sys.stderr)

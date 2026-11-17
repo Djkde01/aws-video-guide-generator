@@ -180,3 +180,32 @@ def test_the_check_names_a_bench_that_stopped_early():
     )
 
     assert problems == ["The bench stopped early, at guide run 4: ClientError: throttled"]
+
+
+def test_the_check_names_a_bench_that_accepts_too_few_scripts():
+    report = {
+        "runs": 10,
+        "cost_usd": "0.31",
+        "documents": [{"accepted": 3}, {"accepted": 2}],
+    }
+
+    assert check_report(report, max_usd=Decimal("0.5"), min_runs=10, min_accepted=6) == [
+        "The bench accepted 5 scripts, fewer than 6"
+    ]
+    assert check_report(report, max_usd=Decimal("0.5"), min_runs=10, min_accepted=5) == []
+
+
+def test_the_bench_check_command_fails_a_report_with_too_few_accepted(tmp_path):
+    report = tmp_path / "report.json"
+    report.write_text(json.dumps({"runs": 10, "cost_usd": "0.31", "documents": [{"accepted": 1}]}))
+    command = [sys.executable, str(BENCH_SCRIPT.with_name("check_bench.py")), "--report"]
+    limits = ["--max-usd", "0.5", "--min-runs", "10"]
+
+    failed = subprocess.run(
+        [*command, str(report), *limits, "--min-accepted", "6"], capture_output=True, text=True
+    )
+    passed = subprocess.run([*command, str(report), *limits], capture_output=True, text=True)
+
+    assert failed.returncode == 1
+    assert "The bench accepted 1 scripts, fewer than 6" in failed.stderr
+    assert passed.returncode == 0
