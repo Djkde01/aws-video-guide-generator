@@ -21,6 +21,8 @@ from video_guide.narration import MAX_ZONE_WORDS, sentences, zones
 from video_guide.schemas import SCRIPT_SCHEMA
 from video_guide.script import (
     LOGGER,
+    MAX_WORDS_PER_MOMENT,
+    MIN_WORDS_PER_MOMENT,
     ScriptRejected,
     cycles_for,
     narrated_segments,
@@ -768,24 +770,9 @@ def test_pacing_the_prompt_asks_for_moments_and_enough_reveals(fake_bedrock, scr
     assert "Use 3 to 6 nodes or rows in each visual, never more than 6" in system
 
 
-@pytest.mark.parametrize("beat", LINE_BEATS)
-@pytest.mark.parametrize("change", [-2, 2])
-def test_pacing_a_beat_with_a_moment_count_far_from_its_narration_is_rejected(
-    fake_bedrock, script, beat, change
-):
+def regroup(script, beat, sentences_read, count):
+    """The same sentences over `count` moments, with cards that keep templates apart."""
     moments = script["cycles"][0][beat]["moments"]
-    narrations = [moment["narration"] for moment in moments]
-    sentences_read = [part for narration in narrations for part in sentences(narration)]
-    if change > 0:
-        # A short beat, so too many moments still fit under the schema's cap.
-        sentences_read = sentences_read[: len(sentences_read) // 2]
-    else:
-        # A long beat, so too few moments still fit over the schema's floor.
-        sentences_read += sentences_read[: len(sentences_read) // 2]
-    expected = round(len(" ".join(sentences_read).split()) / 21)
-    count = expected + change
-    assert MOMENT_FLOOR <= count <= min(MOMENT_CAP, len(sentences_read))
-    # The same words, over too few or too many moments.
     groups = [sentences_read[n::count] for n in range(count)]
     script["cycles"][0][beat]["moments"] = [
         {**moments[n % len(moments)], "narration": " ".join(group)}
@@ -794,7 +781,51 @@ def test_pacing_a_beat_with_a_moment_count_far_from_its_narration_is_rejected(
     for moment, shown_card in zip(script["cycles"][0][beat]["moments"], filler(count), strict=True):
         moment["card"] = shown_card
 
-    with pytest.raises(ScriptRejected, match=f"Cycle 1 {beat} needs about {expected} moments"):
+
+def sentences_of(script, beat):
+    return [
+        part
+        for moment in script["cycles"][0][beat]["moments"]
+        for part in sentences(moment["narration"])
+    ]
+
+
+@pytest.mark.parametrize("beat", LINE_BEATS)
+def test_pacing_keeps_a_beat_with_more_moments_than_its_words_suggest_while_each_frame_holds(
+    fake_bedrock, script, beat
+):
+    # The bench of 2026-11-17 rejected such beats: short moments, each still a frame of 5 s or more.
+    read = sentences_of(script, beat)
+    while round(len(" ".join(read).split()) / 21) > MOMENT_CAP - 2:
+        read = read[:-1]
+    words = len(" ".join(read).split())
+    assert MIN_WORDS_PER_MOMENT <= words / MOMENT_CAP <= MAX_WORDS_PER_MOMENT
+    regroup(script, beat, read, MOMENT_CAP)
+
+    written = write(fake_bedrock, script)
+
+    assert len(written["cycles"][0][beat]["moments"]) == MOMENT_CAP
+
+
+@pytest.mark.parametrize("beat", LINE_BEATS)
+@pytest.mark.parametrize("frames", ["short", "long"])
+def test_pacing_a_beat_whose_frames_are_too_short_or_too_long_is_rejected(
+    fake_bedrock, script, beat, frames
+):
+    read = sentences_of(script, beat)
+    if frames == "short":
+        read, count = read[: len(read) // 2], MOMENT_CAP
+    else:
+        read, count = read + read[: len(read) // 2], MOMENT_FLOOR
+    average = len(" ".join(read).split()) / count
+    assert not MIN_WORDS_PER_MOMENT <= average <= MAX_WORDS_PER_MOMENT
+    regroup(script, beat, read, count)
+
+    with pytest.raises(
+        ScriptRejected,
+        match=f"Cycle 1 {beat} reads {round(average)} words per moment; keep each moment between "
+        f"{MIN_WORDS_PER_MOMENT} and {MAX_WORDS_PER_MOMENT} words",
+    ):
         write(fake_bedrock, script)
 
 

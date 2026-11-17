@@ -82,6 +82,8 @@ MIN_SECTIONS, MAX_SECTIONS = 2, 3
 WORDS_PER_MOMENT = 21
 # Past this, one frame would hold for over 15 seconds.
 MAX_MOMENT_WORDS = 40
+# A beat's moments average this many words, so its frames hold about 5 to 11 seconds each.
+MIN_WORDS_PER_MOMENT, MAX_WORDS_PER_MOMENT = 12, 30
 # The first moment of a beat and every 3rd after it show their scene, the others their card.
 # Scenes once cost an image each; drawn as vectors, this is now the knob for variety alone.
 SCENE_EVERY = 3
@@ -487,17 +489,19 @@ def beat_text(cycle: dict, beat: str) -> str:
 def _check_pacing(number: int, cycle: dict) -> None:
     """An illustrated beat needs moments for its narration, and a map beat enough reveals.
 
-    Each moment is one full frame, so too few moments would hold a frame too long. Past its
+    Each moment is one full frame, so moments too long would hold a frame and moments too short
+    would flash by. Past its
     reveals, a map beat marks its parts in turn, which still changes the screen but repeats what
     was shown.
     """
     for beat in LINE_BEATS:
         moments = cycle[beat]["moments"]
-        expected = moments_for(len(beat_text(cycle, beat).split()))
-        if abs(len(moments) - expected) > 1:
+        # Frames, not a count: more short moments are fine while each still holds about 5 seconds.
+        average = len(beat_text(cycle, beat).split()) / len(moments)
+        if not MIN_WORDS_PER_MOMENT <= average <= MAX_WORDS_PER_MOMENT:
             raise ScriptRejected(
-                f"Cycle {number} {beat} needs about {expected} moments for its narration, "
-                f"and has {len(moments)}",
+                f"Cycle {number} {beat} reads {round(average)} words per moment; keep each moment "
+                f"between {MIN_WORDS_PER_MOMENT} and {MAX_WORDS_PER_MOMENT} words",
                 rule="moment_count",
             )
         for place, moment in enumerate(moments, start=1):
