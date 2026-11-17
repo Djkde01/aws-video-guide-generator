@@ -1,5 +1,6 @@
 import json
 from itertools import pairwise
+from pathlib import Path
 
 import pytest
 
@@ -138,3 +139,29 @@ def test_props_reveals_each_part_at_the_zone_that_first_shows_it():
     props = render_props(segments, {"c1-anecdote-zone1": 3.0, "c1-anecdote-zone2": 2.0}, {}, "a")
 
     assert [shot["reveals"] for shot in props["shots"]] == [[0, 90]]
+
+
+def test_props_give_every_zone_at_least_one_frame():
+    segments = [
+        Segment("c1-anecdote-zone1", "Uno.", "illustration-1-anecdote-0", True),
+        Segment("c1-anecdote-zone2", "Dos.", "illustration-1-anecdote-1", True),
+        Segment("closing", "Fin.", "closing", card=(statement("Fin."), 0)),
+    ]
+    durations = {"c1-anecdote-zone1": 2.0, "c1-anecdote-zone2": 0.01, "closing": 2.0}
+
+    props = render_props(segments, durations, visuals_of(segments), "a")
+
+    assert all(slot["frames"] >= 1 for slot in props["audio"])
+    assert all(shot["frames"] >= 1 for shot in props["shots"])
+    assert all(at >= 0 for shot in props["shots"] for at in shot.get("reveals", []))
+
+
+def test_the_video_fixture_matches_the_pipeline_card_steps():
+    """video/ tests run against this fixture, so it must keep the pipeline's contract."""
+    fixture = Path(__file__).parents[2] / "video" / "fixtures" / "anecdote.props.json"
+    props = json.loads(fixture.read_text())
+
+    for shot in props["shots"]:
+        if shot["kind"] == "card":
+            assert len(shot["reveals"]) == card_steps(shot["card"])
+    assert sum(shot["frames"] for shot in props["shots"]) == props["durationInFrames"]

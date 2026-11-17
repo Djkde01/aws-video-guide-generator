@@ -7,8 +7,20 @@ import { COLORS, entered } from "./theme";
 type Props = { card: Card; reveals: number[]; frame: number; fps: number };
 
 const clamp = { extrapolateLeft: "clamp", extrapolateRight: "clamp" } as const;
+// The title's accent bar draws this many frames after the title starts to enter.
+const TITLE_BAR_DELAY = 8;
+// The first section enters just after its card's title, not with it.
+const FIRST_SECTION_DELAY = 6;
+// A statement shows one more word every this many frames, each fading in over WORD_FADE frames.
+const WORD_STAGGER = 3;
+const WORD_FADE = 10;
+// The underline sweeps across this many frames once the last word is in.
+const UNDERLINE_SWEEP = 18;
 
-/** One revealed part. Tests find it by data-part and read its opacity. */
+/**
+ * One revealed part. Tests find it by data-part and read its opacity.
+ * It rises into place; a caller that passes its own `transform` replaces that motion.
+ */
 const Part = ({ index, progress, style, children }: {
   index: number; progress: number; style?: CSSProperties; children: ReactNode;
 }) => (
@@ -18,7 +30,7 @@ const Part = ({ index, progress, style, children }: {
 );
 
 const Title = ({ text, progress, frame, at, fps }: { text: string; progress: number; frame: number; at: number; fps: number }) => {
-  const bar = entered(frame, at + 8, fps, 30);
+  const bar = entered(frame, at + TITLE_BAR_DELAY, fps, 30);
   if (!text) return null;
   return (
     <>
@@ -69,7 +81,7 @@ const Sections = ({ card, reveals, frame, fps }: Props) => {
     <div style={{ width: 1400 }}>
       <Title text={card.title} progress={entered(frame, reveals[0], fps)} frame={frame} at={reveals[0]} fps={fps} />
       {card.sections.map((section, index) => (
-        <Part key={index} index={index} progress={entered(frame, reveals[index] + (index === 0 ? 6 : 0), fps)}>
+        <Part key={index} index={index} progress={entered(frame, reveals[index] + (index === 0 ? FIRST_SECTION_DELAY : 0), fps)}>
           <div style={{ display: "flex", gap: 36, marginBottom: 40, opacity: index < current ? 0.5 : 1 }}>
             <div
               style={{
@@ -101,12 +113,12 @@ const Sections = ({ card, reveals, frame, fps }: Props) => {
 const Statement = ({ card, reveals, frame, fps }: Props) => {
   const words = card.text.split(/\s+/).filter(Boolean);
   const start = reveals[0];
-  const sweep = interpolate(frame - start - words.length * 3, [0, 18], [0, 1], { ...clamp, easing: Easing.out(Easing.cubic) });
+  const sweep = interpolate(frame - start - words.length * WORD_STAGGER, [0, UNDERLINE_SWEEP], [0, 1], { ...clamp, easing: Easing.out(Easing.cubic) });
   return (
     <Part index={0} progress={entered(frame, start, fps, 30)} style={{ transform: "none" }}>
       <div style={{ width: 1500, textAlign: "center", fontSize: 92, fontWeight: 700, lineHeight: 1.2 }}>
         {words.map((word, index) => {
-          const progress = interpolate(frame - start - index * 3, [0, 10], [0, 1], clamp);
+          const progress = interpolate(frame - start - index * WORD_STAGGER, [0, WORD_FADE], [0, 1], clamp);
           return (
             <span
               key={index}
@@ -122,14 +134,13 @@ const Statement = ({ card, reveals, frame, fps }: Props) => {
   );
 };
 
-/** A figure that counts up to its value when it holds one number, as "40 %" or "1.200". */
+/**
+ * A figure that counts up to its value when its digits are a plain integer, as "40 %".
+ * A figure with separators or decimals, as "1.200" or "3,5", shows as written from the start.
+ */
 const Figure = ({ value, progress }: { value: string; progress: number }) => {
-  const match = value.match(/^(\D*)(\d[\d.,]*)(.*)$/);
-  const digits = match ? Number(match[2].replace(/[.,]/g, "")) : NaN;
-  const shown =
-    match && Number.isFinite(digits) && !/[.,]/.test(match[2]) && progress < 1
-      ? `${match[1]}${Math.round(digits * progress)}${match[3]}`
-      : value;
+  const match = value.match(/^(\D*)(\d+)(\D*)$/);
+  const shown = match && progress < 1 ? `${match[1]}${Math.round(Number(match[2]) * progress)}${match[3]}` : value;
   return <div style={{ fontSize: 180, fontWeight: 700, color: COLORS.cardAccent, lineHeight: 1 }}>{shown}</div>;
 };
 

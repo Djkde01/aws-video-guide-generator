@@ -42,8 +42,8 @@ def render_props(
     seconds = 0.0
     for segment in segments:
         seconds += durations[segment.key]
-        edges.append(round(seconds * FPS))
-    starts = dict(zip((segment.key for segment in segments), edges, strict=False))
+        # A zone shorter than half a frame still gets one, since Remotion rejects empty sequences.
+        edges.append(max(round(seconds * FPS), edges[-1] + 1))
     audio = [
         {"src": f"{audio_prefix}/{segment.key}.mp3", "from": begin, "frames": end - begin}
         for segment, (begin, end) in zip(segments, pairwise(edges), strict=True)
@@ -52,13 +52,12 @@ def render_props(
     shots = []
     for _, grouped in groupby(enumerate(segments), key=lambda item: _shot_of(item[1])):
         indexed = list(grouped)
-        group = [segment for _, segment in indexed]
         start = edges[indexed[0][0]]
         frames = edges[indexed[-1][0] + 1] - start
-        first = group[0]
+        first = indexed[0][1]
         if first.card:
             card = first.card[0]
-            zones = [(segment, starts[segment.key]) for segment in group]
+            zones = [(segment, edges[index]) for index, segment in indexed]
             reveals = _reveals(zones, start, frames, card_steps(card))
             shots.append({"kind": "card", "from": start, "frames": frames, "card": card,
                           "reveals": reveals})  # fmt: skip

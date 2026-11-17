@@ -77,4 +77,15 @@ describe("CardView", () => {
       for (const word of words) expect(text).toContain(word);
     });
   }
+
+  it("counts a plain integer up to its value, and shows a separated figure as written", () => {
+    const counting = renderToStaticMarkup(<CardView card={CARDS.number} reveals={[0]} frame={4} fps={FPS} />);
+    const done = renderToStaticMarkup(<CardView card={CARDS.number} reveals={[0]} frame={300} fps={FPS} />);
+    const separated = { ...CARDS.number, numbers: [{ value: "1.200", label: "usuarios" }] };
+    const early = renderToStaticMarkup(<CardView card={separated} reveals={[0]} frame={4} fps={FPS} />);
+    expect(counting).not.toContain("40 %");
+    expect(counting).toMatch(/>\d+ %</);
+    expect(done).toContain(">40 %<");
+    expect(early).toContain(">1.200<");
+  });
 });
