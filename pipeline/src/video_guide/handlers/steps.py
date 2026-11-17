@@ -25,6 +25,7 @@ from video_guide.maps import MAP_BEATS, render_card, render_highlights, render_s
 from video_guide.narration import media_seconds, narrate_segment
 from video_guide.quotes import verify_quotes
 from video_guide.render import build_timeline, narrated_zones, plan_segments, render_video
+from video_guide.render_props import render_props as plan_render_props
 from video_guide.script import transcript, write_script
 from video_guide.series import PlannedVideo, plan_series
 from video_guide.step_config import step_config
@@ -248,6 +249,21 @@ def render(event: dict, _context: object) -> dict:
         duration = media_seconds(output)
         s3.upload_file(str(output), _bucket(), video_key)
     return {**event, "video_key": video_key, "duration_seconds": duration}
+
+
+def render_props(event: dict, _context: object) -> dict:
+    """Plan what the Remotion render draws. The Node render Lambda in video/ reads the props."""
+    s3 = boto3.client("s3")
+    video_id = event["video"]["video_id"]
+    props = plan_render_props(
+        plan_segments(_read_json(s3, event["script_key"])),
+        _read_json(s3, event["timing_key"]),
+        event["visuals"],
+        event.get("audio_prefix", audio_prefix(video_id)),
+    )
+    props_key = f"videos/{video_id}/render-props.json"
+    _write_json(s3, props_key, props)
+    return {**event, "render_props_key": props_key}
 
 
 def store_metadata(event: dict, _context: object) -> dict:

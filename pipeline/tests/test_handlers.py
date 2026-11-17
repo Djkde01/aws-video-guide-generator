@@ -357,6 +357,26 @@ def test_render_gives_the_composer_local_files_and_stores_the_video(aws, monkeyp
     assert len(seen["audio"]) == len(segments)
 
 
+def test_render_props_stores_the_props_the_render_lambda_draws_and_passes_their_key(aws):
+    script = script_with_real_quote()
+    s3 = aws["s3"]
+    stored(s3, script, seconds=2.0)
+    segments = plan_segments(script)
+    visuals = {segment.visual: f"videos/doc1-1/{segment.visual}.png" for segment in segments}
+
+    state = steps.render_props(video_state(**STORED, visuals=visuals), None)
+
+    assert state["render_props_key"] == "videos/doc1-1/render-props.json"
+    assert state["visuals"] == visuals
+    props = json.loads(s3.objects[state["render_props_key"]])
+    assert props["durationInFrames"] == len(segments) * 60
+    assert [slot["src"] for slot in props["audio"]] == [
+        f"videos/doc1-1/audio/{segment.key}.mp3" for segment in segments
+    ]
+    images = {shot["image"] for shot in props["shots"] if shot["kind"] == "image"}
+    assert images and images <= set(visuals.values())
+
+
 def test_metadata_of_a_finished_video_holds_transcript_cost_duration_and_source(aws):
     script = script_with_real_quote()
     s3 = aws["s3"]
