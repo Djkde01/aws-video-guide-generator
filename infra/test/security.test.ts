@@ -29,7 +29,7 @@ describe("AC-infra-secure", () => {
   });
 
   it("gives no role a wildcard action", () => {
-    expect(Object.values(functionsByHandler(template)).length).toBe(9);
+    expect(Object.values(functionsByHandler(template)).length).toBe(10);
     const bucketPolicies = Object.values(template.findResources("AWS::S3::BucketPolicy")).flatMap(
       (policy) => policy.Properties.PolicyDocument.Statement as Statement[],
     );
@@ -65,7 +65,7 @@ describe("AC-infra-secure", () => {
     expect(models("script")).toContain("mistral.mistral-large-3-675b-instruct");
     expect(models("illustrate")).toContain("stability.stable-image-core-v1:1");
     expect(models("illustrate")).not.toContain("mistral");
-    for (const step of ["extract", "maps", "narrate", "render", "store_metadata"]) {
+    for (const step of ["extract", "maps", "narrate", "render_props", "store_metadata"]) {
       expect(models(step), step).toBe("[]");
     }
   });
