@@ -46,6 +46,9 @@ BEATS_PER_CYCLE = 4
 WORDS_PER_SENTENCE = 18
 # A script far from its target misses the video's duration by minutes.
 WORD_TOLERANCE = 0.3
+# The model writes about a quarter short of the words it is asked for (benches of 2026-11-13 and
+# 2026-11-17), so it is asked for this much more. The rules still check the real target.
+WORDS_ASKED_PERCENT = 130
 # Direction words only count where a label or a stage note would sit, so that ordinary
 # sentences such as "un apoyo visual: una tabla" still pass.
 NOT_SPOKEN = re.compile(
@@ -242,7 +245,9 @@ def write_script(
     total: int,
 ) -> dict:
     cycles = cycles_for(video.minutes)
-    beat_words = video.minutes * WORDS_PER_MINUTE // (cycles * BEATS_PER_CYCLE)
+    target_beat_words = video.minutes * WORDS_PER_MINUTE // (cycles * BEATS_PER_CYCLE)
+    words = video.minutes * WORDS_PER_MINUTE * WORDS_ASKED_PERCENT // 100
+    beat_words = words // (cycles * BEATS_PER_CYCLE)
     beat_max = beat_words * 6 // 5
     # About one zone a sentence. The model asked for one part per zone wrote too few in 4 of 4
     # real scripts, because its long sentences read as two zones; a count by words leaves room.
@@ -252,7 +257,7 @@ def write_script(
             position=position,
             total=total,
             cycles=cycles,
-            words=video.minutes * WORDS_PER_MINUTE,
+            words=words,
             beat_words=beat_words,
             beat_max=beat_max,
             beat_moments=moments_for(beat_words),
@@ -277,7 +282,7 @@ def write_script(
             + "\n"
             + document_block(document_text)
         ),
-        schema=_script_schema(cycles, moments_for(beat_words)),
+        schema=_script_schema(cycles, moments_for(target_beat_words), moments_for(beat_words)),
         schema_name="video_script",
         max_tokens=MAX_OUTPUT_TOKENS,
     )
@@ -338,20 +343,19 @@ def _short_beats(answer: dict, beat_words: int) -> str:
     )
 
 
-def _script_schema(cycles: int, moments: int) -> dict:
+def _script_schema(cycles: int, fewest: int, most: int) -> dict:
     """The script schema with the exact count of cycles, and bounds on each beat's moments.
 
-    Without the exact count, the model often writes an extra cycle for a longer target. The rules
-    accept one moment more or fewer than asked, so a script past either bound is never written.
-    Without the lower bound, the model wrote too few moments, and so too few words, in most runs.
+    Without the exact count, the model often writes an extra cycle for a longer target. Without
+    the lower bound, the model wrote too few moments, and so too few words, in most runs. The
+    bounds run from one moment under the real target's to one over the moments asked, so a script
+    on either count is accepted; the words per moment are checked by the rules.
     """
     schema = copy.deepcopy(SCRIPT_SCHEMA)
     schema["properties"]["cycles"].update(minItems=cycles, maxItems=cycles)
     for beat in LINE_BEATS:
         beat_schema = schema["properties"]["cycles"]["items"]["properties"][beat]
-        beat_schema["properties"]["moments"].update(
-            minItems=max(1, moments - 1), maxItems=moments + 1
-        )
+        beat_schema["properties"]["moments"].update(minItems=max(1, fewest - 1), maxItems=most + 1)
     return schema
 
 

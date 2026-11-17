@@ -97,7 +97,8 @@ def scene_of(n):
     }
 
 
-# The schema sent for a 5-minute video, the one these tests write, holds a beat to 4 to 6 moments.
+# The schema sent for a 5-minute video, the one these tests write, holds a beat to 4 to 8 moments.
+# The recorded answers hold 4 to 6, as the real target's words call for.
 MOMENT_FLOOR, MOMENT_CAP = 4, 6
 
 
@@ -479,7 +480,7 @@ def test_rules_are_stated_in_the_prompt(fake_bedrock, script):
     assert "opener and next_link follow the same rule" in system
     assert "with no quotation marks around it" in system
     assert "exactly 2 cycle(s)" in system
-    assert "at least 5 full sentences in each beat, between 106 and 127\n  words" in system
+    assert "at least 7 full sentences in each beat, between 138 and 165\n  words" in system
     assert "at most 30 words" in system
     assert "never read a passage of the document\n  aloud" in system
     assert "every scene shows that person" in system
@@ -557,9 +558,19 @@ def test_rhythm_the_schema_sent_caps_the_moments_of_each_beat(fake_bedrock, scri
     beats = sent["properties"]["cycles"]["items"]["properties"]
     for beat in ("anecdote", "connection"):
         moments = beats[beat]["properties"]["moments"]
-        # The rules accept one moment more or fewer than asked, as the narration's words call for.
+        # From one under the real target's 106 words a beat, 5 moments, to one over the 7 asked.
         assert moments["maxItems"] == asked + 1
-        assert moments["minItems"] == asked - 1
+        assert moments["minItems"] == 4
+
+
+def test_rules_the_prompt_asks_for_30_percent_more_words_than_the_target(fake_bedrock, script):
+    system = prompt_sent(fake_bedrock, script, position=2, total=3)["system"][0]["text"]
+
+    # The model writes about a quarter short (benches of 2026-11-13 and 2026-11-17), so a
+    # 5-minute target of 850 words is asked as 1105: 138 a beat, read in 7 moments.
+    assert "about 1105 words of narration in total" in system
+    assert "between 138 and 165" in system
+    assert "Write 7 moments in each of those beats" in system
 
 
 def test_rules_use_the_script_schema_with_a_token_limit(fake_bedrock, script):
@@ -760,14 +771,14 @@ def test_the_closing_is_read_last_and_ends_the_transcript(fake_bedrock, script):
 def test_pacing_the_prompt_asks_for_moments_and_enough_reveals(fake_bedrock, script):
     system = prompt_sent(fake_bedrock, script, position=2, total=3)["system"][0]["text"]
 
-    # A 5-minute video of 2 cycles: 106 words a beat, so 5 moments of about 21 words, each
-    # about 8 seconds at 0.38 seconds a word.
+    # A 5-minute video of 2 cycles is asked for 138 words a beat, so 7 moments of about 21 words,
+    # each about 8 seconds at 0.38 seconds a word.
     assert "moments holds an anecdote or connection beat, in the order it is read" in system
-    assert "Write 5 moments in each of those beats" in system
+    assert "Write 7 moments in each of those beats" in system
     assert "two Spanish sentences, about 20 to 25 words together" in system
     assert f"Keep every sentence under {MAX_ZONE_WORDS} words" in system
     assert "its own stage" in system
-    assert "Use 3 to 6 nodes or rows in each visual, never more than 6" in system
+    assert "Use 4 to 6 nodes or rows in each visual, never more than 6" in system
 
 
 def regroup(script, beat, sentences_read, count):
@@ -1303,7 +1314,7 @@ def test_rules_a_short_script_is_rewritten_asking_only_its_short_beats_for_words
     short = sized(json.loads(recorded("script_two_cycles")), 355)
     # One beat already holds its share, so the rewrite keeps it.
     kept = script["cycles"][0]["concept"]["narration"]
-    short["cycles"][0]["concept"]["narration"] = " ".join([kept] * (1 + 106 // len(kept.split())))
+    short["cycles"][0]["concept"]["narration"] = " ".join([kept] * (1 + 138 // len(kept.split())))
     client = fake_bedrock(json.dumps(short), json.dumps(script))
 
     write_script(
@@ -1320,7 +1331,7 @@ def test_rules_a_short_script_is_rewritten_asking_only_its_short_beats_for_words
     assert "far from the target of 850" in reason
     assert "Write the whole script again" not in reason
     assert "keeping every beat not named here as it is" in reason
-    # A 5-minute video of 2 cycles plans 850 // 8 = 106 words a beat.
+    # A 5-minute video of 2 cycles asks 1105 // 8 = 138 words a beat, 30% over its 850.
     named = re.findall(r"cycle (\d) (\w+) to about (\d+) words", reason)
     expected = {
         (str(number), beat)
@@ -1329,7 +1340,7 @@ def test_rules_a_short_script_is_rewritten_asking_only_its_short_beats_for_words
         if (number, beat) != (1, "concept")
     }
     assert {(number, beat) for number, beat, _ in named} == expected
-    assert {words for _, _, words in named} == {"106"}
+    assert {words for _, _, words in named} == {"138"}
 
 
 def test_rules_a_rewrite_that_is_still_rejected_fails_without_another_call(fake_bedrock, recorded):
