@@ -226,3 +226,19 @@ def test_the_video_fixture_matches_the_pipeline_card_steps():
         if shot["kind"] == "card":
             assert len(shot["reveals"]) == card_steps(shot["card"])
     assert sum(shot["frames"] for shot in props["shots"]) == props["durationInFrames"]
+
+
+def test_the_video_maps_fixture_is_what_the_pipeline_plans_for_a_recorded_cycle(recorded):
+    """video/ draws its map stills from this fixture: cycle 1 of script_paced, timed as here."""
+    fixture = Path(__file__).parents[2] / "video" / "fixtures" / "maps.props.json"
+    script = json.loads(recorded("script_paced"))
+    segments = [s for s in plan_segments(script) if s.map and s.key.startswith("c1-")]
+
+    planned = render_props(segments, timing(script), {}, "videos/v/audio")
+
+    def without_layout(props):
+        return [{**shot, "layout": shot["layout"] is not None} for shot in props["shots"]]
+
+    stored = json.loads(fixture.read_text())
+    assert without_layout(stored) == without_layout(planned)
+    assert stored["audio"] == planned["audio"]

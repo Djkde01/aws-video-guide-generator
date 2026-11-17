@@ -2,7 +2,8 @@ import { Audio } from "@remotion/media";
 import type { ReactNode } from "react";
 import { AbsoluteFill, Easing, Img, interpolate, Sequence, useCurrentFrame, useVideoConfig } from "remotion";
 import { CardView } from "./cards";
-import { assetSrc, type CardShot, type ImageShot, type RenderProps } from "./props";
+import { MapView } from "./maps";
+import { assetSrc, type CardShot, type ImageShot, type MapShot, type RenderProps } from "./props";
 import { COLORS, FADE_FRAMES, FONT } from "./theme";
 
 // A scene zooms in by this share over its shot, as the ffmpeg render did.
@@ -57,6 +58,16 @@ const ImageScene = ({ shot, length }: { shot: ImageShot; length: number }) => {
   );
 };
 
+const MapScene = ({ shot }: { shot: MapShot }) => {
+  const frame = useCurrentFrame();
+  const { fps } = useVideoConfig();
+  return (
+    <AbsoluteFill style={{ background: COLORS.background, fontFamily: FONT }}>
+      <MapView shot={shot} frame={frame} fps={fps} />
+    </AbsoluteFill>
+  );
+};
+
 const FadeIn = ({ children }: { children: ReactNode }) => {
   const opacity = interpolate(useCurrentFrame(), [0, FADE_FRAMES], [0, 1], { extrapolateRight: "clamp" });
   return <AbsoluteFill style={{ opacity }}>{children}</AbsoluteFill>;
@@ -83,7 +94,15 @@ export const Video = ({ shots, audio, durationInFrames }: RenderProps) => (
       const length = shot.frames + (index < shots.length - 1 ? FADE_FRAMES : 0);
       return (
         <Sequence key={index} from={shot.from} durationInFrames={length}>
-          <FadeIn>{shot.kind === "card" ? <CardScene shot={shot} /> : <ImageScene shot={shot} length={length} />}</FadeIn>
+          <FadeIn>
+            {shot.kind === "card" ? (
+              <CardScene shot={shot} />
+            ) : shot.kind === "map" ? (
+              <MapScene shot={shot} />
+            ) : (
+              <ImageScene shot={shot} length={length} />
+            )}
+          </FadeIn>
         </Sequence>
       );
     })}
