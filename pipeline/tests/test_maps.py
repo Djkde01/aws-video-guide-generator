@@ -17,6 +17,7 @@ from video_guide.maps import (
     MapError,
     card_source,
     dot_source,
+    map_layout,
     render_card,
     render_highlights,
     render_stages,
@@ -973,3 +974,105 @@ def test_a_long_chain_map_wraps_its_labels_so_its_nodes_grow():
 
     assert 'label="Herramientas\\ncambiantes"' in source
     assert 'label="Evidencia humana"' in source
+
+
+GRAPHS = [SINGLE_NODE, PRODUCT_MAP, CYCLE_MAP, FLOW_MAP, LARGE_MAP, CHAIN_MAP, WIDE_MAP]
+
+
+@pytest.mark.parametrize("concept_map", GRAPHS)
+def test_map_layout_places_every_node_and_edge_inside_the_frame(concept_map):
+    laid = map_layout(concept_map, "Una cita corta del documento")
+
+    assert len(laid["nodes"]) == len(concept_map["nodes"])
+    for node in laid["nodes"]:
+        assert 0 <= node["x"] - node["width"] / 2 < node["x"] + node["width"] / 2 <= WIDTH
+        assert 0 <= node["y"] - node["height"] / 2 < node["y"] + node["height"] / 2 <= HEIGHT
+    points = [point for edge in laid["edges"] for point in edge["path"] + edge["arrow"]]
+    assert all(0 <= x <= WIDTH and 0 <= y <= HEIGHT for x, y in points)
+
+
+@pytest.mark.parametrize("concept_map", [PRODUCT_MAP, CYCLE_MAP, FLOW_MAP, CHAIN_MAP, WIDE_MAP])
+def test_map_layout_places_text_where_the_png_drew_it_and_never_under_28_px(concept_map):
+    caption = "Una cita corta del documento"
+    root = ElementTree.fromstring(graphviz(dot_source(concept_map, 99, caption), "svg"))
+    transform = root.find(f"{SVG}g").attrib["transform"]
+    scale, x_shift, y_shift = map(
+        float, re.search(r"scale\((\S+) \S+\).*translate\((\S+) (\S+)\)", transform).groups()
+    )
+    drawn = [
+        (text.text, (float(text.attrib["x"]) + x_shift) * scale,
+         (float(text.attrib["y"]) + y_shift) * scale, float(text.attrib["font-size"]) * scale)
+        for text in root.iter(f"{SVG}text")
+    ]  # fmt: skip
+
+    laid = map_layout(concept_map, caption)
+
+    lines = laid["caption"] + [line for node in laid["nodes"] for line in node["lines"]]
+    # The SVG draws its texts in an order of its own.
+    lines.sort(key=lambda line: (line["text"], line["y"], line["x"]))
+    drawn.sort()
+    for line, (text, x, y, size) in zip(lines, drawn, strict=True):
+        assert line["text"] == text
+        assert line["x"] == pytest.approx(x, abs=1)
+        assert line["y"] == pytest.approx(y, abs=1)
+        assert line["size"] == pytest.approx(size, abs=0.05)
+    assert min(line["size"] for line in lines) >= 28
+
+
+def test_map_layout_keeps_each_label_line_inside_its_node():
+    laid = map_layout(CHAIN_MAP)
+
+    texts = [[line["text"] for line in node["lines"]] for node in laid["nodes"]]
+    assert texts[2] == ["Herramientas", "cambiantes"]
+    for node in laid["nodes"]:
+        for line in node["lines"]:
+            assert abs(line["x"] - node["x"]) < 1
+            assert node["y"] - node["height"] / 2 < line["y"] < node["y"] + node["height"] / 2
+
+
+def test_map_layout_joins_each_edge_from_its_source_to_its_target():
+    laid = map_layout(PRODUCT_MAP)
+
+    names = [node["id"] for node in PRODUCT_MAP["nodes"]]
+    assert [(edge["source"], edge["target"]) for edge in laid["edges"]] == [
+        (names.index(edge["source"]), names.index(edge["target"])) for edge in PRODUCT_MAP["edges"]
+    ]
+
+    def distance(point, node):
+        return max(abs(point[0] - node["x"]) - node["width"] / 2,
+                   abs(point[1] - node["y"]) - node["height"] / 2)  # fmt: skip
+
+    for edge in laid["edges"]:
+        source, target = laid["nodes"][edge["source"]], laid["nodes"][edge["target"]]
+        assert len(edge["path"]) % 3 == 1
+        assert distance(edge["path"][0], source) < 5
+        tip = max(edge["arrow"], key=lambda point: -distance(point, target))
+        assert distance(tip, target) < 5
+
+
+def test_map_layout_puts_the_caption_below_every_node():
+    caption = "word " * 40
+
+    laid = map_layout(PRODUCT_MAP, caption)
+
+    lines = laid["caption"]
+    assert len(lines) > 1
+    assert " ".join(line["text"] for line in lines).startswith("“word word")
+    lowest = max(node["y"] + node["height"] / 2 for node in laid["nodes"])
+    assert all(line["y"] > lowest and line["size"] >= 28 for line in lines)
+    assert map_layout(PRODUCT_MAP)["caption"] == []
+
+
+def test_map_layout_draws_a_hostile_label_as_literal_text():
+    label = 'x"]; evil [label="pwned'
+
+    laid = map_layout(two_nodes(label))
+
+    assert laid["nodes"][0]["lines"][0]["text"] == label
+
+
+def test_map_layout_rejects_a_visual_that_is_not_a_graph():
+    with pytest.raises(MapError):
+        map_layout(STEPS)
+    with pytest.raises(MapError):
+        map_layout({**PRODUCT_MAP, "edges": [{"source": "doc", "target": "nobody"}]})

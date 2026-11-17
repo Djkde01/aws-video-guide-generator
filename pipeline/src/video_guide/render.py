@@ -32,6 +32,7 @@ class Segment:
     """One zone of narration, the image on screen while it is read, and the card it shows.
 
     card is the card drawn on that image and how many of its steps are revealed, or None.
+    map is the map, its caption, the stage shown and the part marked (or None), or None.
     """
 
     key: str
@@ -39,6 +40,7 @@ class Segment:
     visual: str
     zooms: bool = False
     card: tuple[dict, int] | None = None
+    map: tuple[dict, str, int, int | None] | None = None
 
 
 @dataclass(frozen=True)
@@ -105,18 +107,23 @@ def narrated_zones(script: dict) -> list[tuple[str, str]]:
 def _map_segments(number: int, beat: str, cycle: dict) -> list[Segment]:
     """Stages come first. When a long beat runs out of them, its parts are marked in turn."""
     visual = cycle[beat]["map"]
+    # The quote is read on screen in its own language, never aloud.
+    caption = cycle[beat].get("quote", "")
     stages = stages_of(visual)
     parts = len(parts_of(visual))
     pieces = _beat_zones(number, beat, cycle)
     segments = []
     for index, (key, piece) in enumerate(pieces):
+        highlight = None
         if len(pieces) <= len(stages):
-            shown = str(stages[_spread(index, len(pieces), len(stages))])
+            stage = stages[_spread(index, len(pieces), len(stages))]
         elif index < len(stages):
-            shown = str(stages[index])
+            stage = stages[index]
         else:
-            shown = f"h{(index - len(stages)) % parts}"
-        segments.append(Segment(key, piece, f"map-{number}-{beat}-{shown}"))
+            stage, highlight = stages[-1], (index - len(stages)) % parts
+        shown = stage if highlight is None else f"h{highlight}"
+        shows = (visual, caption, stage, highlight)
+        segments.append(Segment(key, piece, f"map-{number}-{beat}-{shown}", map=shows))
     return segments
 
 

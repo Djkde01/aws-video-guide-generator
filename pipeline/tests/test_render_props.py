@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from video_guide.maps import card_steps
+from video_guide.maps import MAP_BEATS, card_steps, map_layout, parts_of
 from video_guide.render import Segment, narrated_zones, plan_segments
 from video_guide.render_props import FPS, render_props
 from video_guide.script import statement
@@ -83,16 +83,77 @@ def test_props_holds_one_card_across_its_zones_and_reveals_each_part_inside_it(p
             assert before["card"] != after["card"]
 
 
-def test_props_shows_scenes_zooming_and_maps_still_from_their_stored_images(paced):
+def test_props_shows_only_scenes_from_stored_images_and_they_zoom(paced):
     segments, durations, visuals = paced
 
     props = render_props(segments, durations, visuals, "videos/v/audio")
 
     images = [shot for shot in props["shots"] if shot["kind"] == "image"]
-    assert {shot["zoom"] for shot in images} == {True, False}
+    assert images
     for shot in images:
         assert shot["image"] in visuals.values()
-        assert shot["zoom"] == ("/illustration-" in shot["image"])
+        assert shot["zoom"] and "/illustration-" in shot["image"]
+
+
+@pytest.mark.parametrize("name", ["script_paced", "script_two_cycles", "script_mistral_large_3"])
+def test_props_draw_each_recorded_map_as_one_shot_of_its_data_and_graph_layout(recorded, name):
+    script = json.loads(recorded(name))
+    segments = plan_segments(script)
+
+    props = render_props(segments, timing(script), visuals_of(segments), "a")
+
+    maps = [shot for shot in props["shots"] if shot["kind"] == "map"]
+    beats = [cycle[beat] for cycle in script["cycles"] for beat in MAP_BEATS]
+    assert len(maps) == len(beats)
+    for shot, beat in zip(maps, beats, strict=True):
+        visual, caption = beat["map"], beat.get("quote", "")
+        assert (shot["map"], shot["caption"]) == (visual, caption)
+        if visual["kind"] == "graph":
+            assert shot["layout"] == map_layout(visual, caption)
+        else:
+            assert shot["layout"] is None
+        assert len(shot["reveals"]) == len(parts_of(visual))
+        assert all(0 <= at < shot["frames"] for at in shot["reveals"])
+        marks = [mark["at"] for mark in shot["highlights"]]
+        assert all(max(shot["reveals"]) < at < shot["frames"] for at in marks)
+
+
+def map_segment(stage, highlight=None, number=1):
+    visual = {
+        "kind": "graph",
+        "nodes": [
+            {"id": "a", "label": "Uno", "stage": 1},
+            {"id": "b", "label": "Dos", "stage": 2},
+            {"id": "c", "label": "Tres", "stage": 2},
+        ],
+        "edges": [{"source": "a", "target": "b"}],
+        "columns": [],
+        "rows": [],
+    }
+    shown = stage if highlight is None else f"h{highlight}"
+    key = f"c1-concept-zone{number}"
+    return Segment(key, "Texto.", f"map-1-concept-{shown}", map=(visual, "Cita", stage, highlight))
+
+
+def test_props_reveal_each_map_part_at_the_zone_of_its_stage_then_mark_parts_in_turn():
+    segments = [map_segment(1, number=1), map_segment(2, number=2),
+                map_segment(2, 0, number=3), map_segment(2, 2, number=4)]  # fmt: skip
+    durations = {segment.key: 1.0 for segment in segments}
+
+    props = render_props(segments, durations, {}, "a")
+
+    [shot] = props["shots"]
+    assert (shot["kind"], shot["from"], shot["frames"]) == ("map", 0, 120)
+    assert shot["reveals"] == [0, 30, 30]
+    assert shot["highlights"] == [{"at": 60, "part": 0}, {"at": 90, "part": 2}]
+
+
+def test_props_show_every_part_a_skipped_stage_holds_from_the_zone_that_passes_it():
+    segments = [map_segment(2, number=1)]
+
+    props = render_props(segments, {"c1-concept-zone1": 2.0}, {}, "a")
+
+    assert (props["shots"][0]["reveals"], props["shots"][0]["highlights"]) == ([0, 0, 0], [])
 
 
 def test_props_reveals_parts_that_share_a_zone_one_after_another():
