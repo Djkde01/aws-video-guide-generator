@@ -5,7 +5,7 @@ Python keeps planning what shows and for how long; video/ only draws it.
 
 from itertools import groupby, pairwise
 
-from video_guide.maps import card_steps
+from video_guide.maps import card_steps, map_layout, parts_of
 from video_guide.render import Segment
 
 FPS = 30
@@ -15,8 +15,8 @@ PART_STAGGER = 9
 
 
 def _shot_of(segment: Segment) -> str:
-    """Every step of one card moment is one shot, held while its parts reveal."""
-    return segment.visual.rsplit("-", 1)[0] if segment.card else segment.visual
+    """Every step of one card moment, and of one map beat, is one shot, held while parts reveal."""
+    return segment.visual.rsplit("-", 1)[0] if segment.card or segment.map else segment.visual
 
 
 def _reveals(zones: list[tuple[Segment, int]], start: int, frames: int, parts: int) -> list[int]:
@@ -32,6 +32,27 @@ def _reveals(zones: list[tuple[Segment, int]], start: int, frames: int, parts: i
             at = reveals[-1] + PART_STAGGER
         reveals.append(min(at, frames - 1))
     return reveals
+
+
+def _map_shot(zones: list[tuple[Segment, int]], start: int, frames: int) -> dict:
+    """A map, table or steps held over its beat, with the frame each part shows from.
+
+    A part shows from the first zone whose stage reaches it, as the PNG stages did, and the parts
+    of one stage show together. Once all are shown, each marked part stays marked for its zone.
+    """
+    visual, caption = zones[0][0].map[:2]
+    reveals = [
+        next((at for segment, at in zones if segment.map[2] >= part["stage"]), zones[-1][1]) - start
+        for part in parts_of(visual)
+    ]
+    highlights = [
+        {"at": at - start, "part": segment.map[3]}
+        for segment, at in zones
+        if segment.map[3] is not None
+    ]
+    layout = map_layout(visual, caption) if visual["kind"] == "graph" else None
+    return {"kind": "map", "from": start, "frames": frames, "map": visual, "caption": caption,
+            "layout": layout, "reveals": reveals, "highlights": highlights}  # fmt: skip
 
 
 def render_props(
@@ -64,6 +85,9 @@ def render_props(
         elif first.scene:
             # A vector scene is drawn by video/, so it needs no stored image.
             shots.append({"kind": "scene", "from": start, "frames": frames, "scene": first.scene})
+        elif first.map:
+            shots.append(_map_shot([(segment, edges[index]) for index, segment in indexed],
+                                   start, frames))  # fmt: skip
         else:
             shots.append({"kind": "image", "from": start, "frames": frames,
                           "image": visuals[first.visual], "zoom": first.zooms})  # fmt: skip

@@ -2,7 +2,8 @@ import { Audio } from "@remotion/media";
 import type { ReactNode } from "react";
 import { AbsoluteFill, Easing, Img, interpolate, Sequence, useCurrentFrame, useVideoConfig } from "remotion";
 import { CardView } from "./cards";
-import { assetSrc, type CardShot, type ImageShot, type RenderProps, type SceneShot, type Shot } from "./props";
+import { MapView } from "./maps";
+import { assetSrc, type CardShot, type ImageShot, type MapShot, type RenderProps, type SceneShot, type Shot } from "./props";
 import { SceneView } from "./scenes";
 import { COLORS, FADE_FRAMES, FONT } from "./theme";
 
@@ -68,9 +69,20 @@ const VectorScene = ({ shot }: { shot: SceneShot }) => {
   );
 };
 
+const MapScene = ({ shot }: { shot: MapShot }) => {
+  const frame = useCurrentFrame();
+  const { fps } = useVideoConfig();
+  return (
+    <AbsoluteFill style={{ background: COLORS.background, fontFamily: FONT }}>
+      <MapView shot={shot} frame={frame} fps={fps} />
+    </AbsoluteFill>
+  );
+};
+
 const ShotView = ({ shot, length }: { shot: Shot; length: number }) => {
   if (shot.kind === "card") return <CardScene shot={shot} />;
   if (shot.kind === "scene") return <VectorScene shot={shot} />;
+  if (shot.kind === "map") return <MapScene shot={shot} />;
   return <ImageScene shot={shot} length={length} />;
 };
 

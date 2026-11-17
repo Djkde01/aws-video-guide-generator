@@ -9,6 +9,7 @@ is escaped.
 """
 
 import html
+import json
 import re
 import subprocess
 import textwrap
@@ -215,6 +216,14 @@ def _table_lines(visual: dict, stage: int, highlight: int | None) -> list[str]:
     return [f"table [shape=plain, label=<{table}>];"]
 
 
+# Space around a map that does not spread over the frame, and Graphviz's own pad otherwise.
+PAD_INCHES, SPREAD_PAD_POINTS = 0.5, 4
+
+
+def _spreads(visual: dict) -> bool:
+    return visual["kind"] == "graph" and not _is_deep(visual)
+
+
 def dot_source(visual: dict, stage: int, caption: str = "", highlight: int | None = None) -> str:
     """Build the DOT for one stage. Every stage has the same layout, only its styles change.
 
@@ -224,8 +233,7 @@ def dot_source(visual: dict, stage: int, caption: str = "", highlight: int | Non
     # ratio=fill spreads a wide map's nodes over the frame. A deep map runs left to right and,
     # like steps and tables, scales up whole, so its text grows with the room it leaves: spread,
     # a 5-node chain stood in a thin column with labels too small to read (demo-run-11).
-    spread = visual["kind"] == "graph" and not _is_deep(visual)
-    layout = "ratio=fill, " if spread else 'pad="0.5", '
+    layout = "ratio=fill, " if _spreads(visual) else f'pad="{PAD_INCHES}", '
     lines = [
         "digraph {",
         f"graph [{_caption_attributes(caption) if caption.strip() else ''}"
@@ -240,17 +248,18 @@ def dot_source(visual: dict, stage: int, caption: str = "", highlight: int | Non
     return "\n".join(lines)
 
 
-def _render(source: str, image: Path, what: str) -> Path:
+def _dot(source: str, what: str, *options: str) -> bytes:
     try:
-        subprocess.run(
-            ["dot", "-Tpng", "-o", str(image)],
-            input=source.encode("utf-8"),
-            check=True,
-            capture_output=True,
-        )
+        return subprocess.run(
+            ["dot", *options], input=source.encode("utf-8"), check=True, capture_output=True
+        ).stdout
     except subprocess.CalledProcessError as error:
         reason = error.stderr.decode("utf-8", "replace")[:500]
         raise MapError(f"Graphviz could not render {what}: {reason}") from error
+
+
+def _render(source: str, image: Path, what: str) -> Path:
+    _dot(source, what, "-Tpng", "-o", str(image))
     return image
 
 
@@ -408,3 +417,57 @@ def render_highlights(visual: dict, directory: Path, caption: str = "") -> list[
         )
         for index in range(len(parts_of(visual)))
     ]
+
+
+def map_layout(visual: dict, caption: str = "") -> dict:
+    """Where a concept map's nodes, edges and caption sit on the frame, in pixels from its top left.
+
+    Graphviz lays out the same DOT the PNG stages were drawn from, so the positions and the text
+    sizes are the ones those PNGs had: the drawing scaled to fit the frame, and centered on it.
+    Nodes and edges keep the visual's list order; an edge names its nodes by their index. Each text
+    line is placed by its baseline center.
+    """
+    _checked_visual(visual)
+    if visual["kind"] != "graph":
+        raise MapError(f"Only a graph is laid out by Graphviz, not a {visual['kind']}")
+    laid = json.loads(_dot(dot_source(visual, stages_of(visual)[-1], caption), "a map", "-Tjson"))
+    _, _, width, height = (float(value) for value in laid["bb"].split(","))
+    pad = SPREAD_PAD_POINTS if _spreads(visual) else PAD_INCHES * POINTS_PER_INCH
+    scale = min(WIDTH / (width + 2 * pad), HEIGHT / (height + 2 * pad))
+    left = (WIDTH - (width + 2 * pad) * scale) / 2 + pad * scale
+    top = (HEIGHT - (height + 2 * pad) * scale) / 2 + pad * scale
+
+    def place(x: float, y: float) -> list[float]:
+        """Graphviz counts y up from the bottom of the drawing; the frame counts it down."""
+        return [round(left + x * scale, 2), round(top + (height - y) * scale, 2)]
+
+    def lines(drawn: list[dict]) -> list[dict]:
+        size, result = 0.0, []
+        for operation in drawn:
+            if operation["op"] == "F":
+                size = operation["size"] * scale
+            elif operation["op"] == "T":
+                x, y = place(*operation["pt"])
+                result.append({"x": x, "y": y, "text": operation["text"], "size": round(size, 2)})
+        return result
+
+    def points(drawn: list[dict], op: str) -> list[list[float]]:
+        return [place(*point) for operation in drawn if operation["op"] == op
+                for point in operation["points"]]  # fmt: skip
+
+    nodes = []
+    for node in laid["objects"]:
+        x, y = place(*(float(value) for value in node["pos"].split(",")))
+        size = {side: round(float(node[side]) * POINTS_PER_INCH * scale, 2)
+                for side in ("width", "height")}  # fmt: skip
+        nodes.append({"x": x, "y": y, **size, "lines": lines(node["_ldraw_"])})
+    edges = [
+        {
+            "source": edge["tail"],
+            "target": edge["head"],
+            "path": points(edge["_draw_"], "b"),
+            "arrow": points(edge["_hdraw_"], "P"),
+        }
+        for edge in laid.get("edges", [])
+    ]
+    return {"nodes": nodes, "edges": edges, "caption": lines(laid.get("_ldraw_", []))}
