@@ -45,7 +45,8 @@ Each Lambda gets its own role with only what its step needs:
 | Illustrate | Read and write `videos/`, invoke the image model, read and write spend records |
 | Maps | Read and write `videos/` |
 | Narrate | Read and write `videos/`, `polly:SynthesizeSpeech`, read and write spend records |
-| Render | Read and write `videos/` |
+| Render props | Read `videos/`, write `videos/*/render-props.json` |
+| Render (Node, Remotion) | Read `videos/`, write `videos/*/video.mp4`, read and write spend records |
 | Store metadata | Read and write `videos/`, read spend records |
 | API | Write `uploads/`, read each video's `metadata.json` and `video.mp4`, list `uploads/` and `videos/`, start and read the workflow's executions, read the access code |
 
@@ -75,6 +76,7 @@ The media bucket and the site bucket must be emptied by hand before `cdk destroy
 - **Uploaded documents** can contain instructions aimed at the model. Treat document text as data in prompts, and treat model output as untrusted: validate it against its schema and verify quotes in code.
 - **Concept map labels** come from model output and flow into Graphviz. Escape them, and generate DOT from structured data rather than concatenating raw model text.
 - **ffmpeg and Graphviz** receive only files and arguments built by the pipeline. Never pass model text to a shell.
+- **Chrome in the Render Lambda** loads only the bundle baked into the image and the media the props name, copied to `/tmp` from the bucket. The props hold text from the script, which React renders as text, never as HTML.
 - **PDF parsing** runs on a Lambda with a page and size limit.
 - **Uploads** are limited to PDF, TXT and MD. The API checks the name and size before signing, S3 enforces the size through the signed policy, and the extract step checks both again on the stored file.
 

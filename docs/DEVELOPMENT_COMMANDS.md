@@ -61,6 +61,7 @@ Verified on 2026-11-04 with one test per package and one end-to-end test.
 | Test the video package | `pnpm --filter video exec vitest run` | scoped |
 | Render the video fixture and check it | `pnpm --filter video run check:fixture` | scoped |
 | Preview compositions in Remotion Studio | `pnpm --filter video run studio` | full |
+| Build the Render Lambda image locally (downloads the packages and Chrome Headless Shell, about 92 MB, so it needs the owner's approval) | `docker build -f video/Dockerfile -t video-guide-render .` | full |
 | End to end | `bash scripts/e2e-gate.sh --all` | full |
 | One end-to-end criterion | `bash scripts/e2e-gate.sh AC-toolchain-runs` | scoped |
 | Test the evidence gate | `bash scripts/test-e2e-gate.sh` | full |
@@ -89,6 +90,8 @@ These require the owner's explicit authorization, and are never validation gates
 | Destroy the render spike | `pnpm --filter infra exec cdk destroy --app "pnpm exec tsx spike/render-app.ts" --profile "$AWS_PROFILE"` |
 
 `AWS_PROFILE` holds the named profile the owner authorizes. No profile name belongs in this repository.
+
+A deploy builds the Render Lambda image from `video/Dockerfile`, which downloads the video package's dependencies and Chrome Headless Shell during the build.
 
 Set `AWS_REGION=us-west-2` when deploying: a profile from `aws login` needs it to renew its token during a deploy. If `docker login` cannot store the ECR token, point `DOCKER_CONFIG` at a temporary directory with no `credsStore`, and delete it afterwards, because it holds the token in plain text.
 
