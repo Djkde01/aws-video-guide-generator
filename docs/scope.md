@@ -19,10 +19,10 @@ The thesis to prove: **a 5-minute explainer video costs under 1 USD on AWS.** Th
 | Input | PDF with a text layer, TXT or MD, up to about 50 pages. No OCR. |
 | Output | 1 to 5 MP4 videos of 3 to 10 minutes. The system decides how many and how long. |
 | Language | Spanish with one narrator. English documents are narrated in Spanish. |
-| Visual format | Narrated slideshow with a slow zoom on each illustration. No generative video. |
-| Pacing | A beat visual shows its next stage or highlight at least every 10 seconds. Illustrated beats are written as moments of one or two sentences, about 18 to 25 words or 7 to 10 seconds, and each moment is one full frame for as long as its narration is read. The first moment of each anecdote and connection and every 3rd after it shows its scene; the others show a card that restates, in fewer words, what that moment says, so the screen follows the narration, as the owner asked on 2026-11-06. Bullets, sections and the other parts of a card reveal inside its moment without moving. Images carry no text, and text stands alone on its card, as the owner chose on 2026-11-05 at about 0.04 USD a scene and confirmed on 2026-11-06. |
+| Visual format | Narrated slideshow of animated vector scenes, cards and beat visuals. No generative video. |
+| Pacing | A beat visual shows its next stage or highlight at least every 10 seconds. Illustrated beats are written as moments of one or two sentences, about 18 to 25 words or 7 to 10 seconds, and each moment is one full frame for as long as its narration is read. The first moment of each anecdote and connection and every 3rd after it shows its scene; the others show a card that restates, in fewer words, what that moment says, so the screen follows the narration, as the owner asked on 2026-11-06. Bullets, sections and the other parts of a card reveal inside its moment without moving. A scene holds its words in a panel beside its characters, in real and legible text; a card holds its text alone on the frame. |
 | Beat visuals | A concept map, numbered steps or a table, chosen by the model per beat: a table for comparisons, steps for sequences, a map otherwise. Generated from JSON, rendered with Graphviz and revealed zone by zone in sync with the narration. Once every stage is shown, its nodes or rows are marked in turn. |
-| Visual style | One fixed style, with no selector: a hand-drawn illustration, ink lines with a light watercolor wash on a plain background, chosen by the owner from samples. The owner dropped "sketchnote" on 2026-11-05 because it drew made-up handwriting. Illustrations hold no text. |
+| Visual style | One fixed style, with no selector: flat animated vector scenes in the card palette and font, drawn by the `video/` package. The owner replaced the Stable Image illustrations with them on 2026-11-16 ("Reemplazo total"), after the illustrations drew made-up text and cost about 0.32 USD a 5-minute video. One setting, the desk. Three characters, female, male and robot, one fixed look each, in four moods: neutral, puzzled, focused and happy. The script model names the human protagonist once per video, matching the name its anecdote uses; a scene may add one companion, the robot when an agent or a tool acts or the other human as a teammate, so at most two characters share the screen. Five panels: a task list of up to 4 items with checks and crosses, code of up to 5 lines of 40 characters, a result (success, failure or warning), a message, and a review comment over up to 3 lines of code. Characters breathe and blink, and panel text types or pops in. |
 | Cards | Full frame on the cream background, with no border, in Atkinson Hyperlegible, the projection font the owner picked on 2026-11-06 for every text on screen. Six templates, picked by the script model per card: statement (up to 14 words, also the opener and the closing), hierarchy (a title of up to 8 words, an optional subtitle and text, up to 3 bullets of up to 8 words), sections (a title, then 2 to 3 headings with descriptions of up to 15 words), number, comparison of two numbers, and quote with its source. Numbers and quotes appear verbatim in the document, or the card is not shown. A card that breaks its template becomes a statement, and two card frames in a row never share a template. A card that cannot be shown leaves its moment showing its own scene. Every card is centered on the frame; hierarchies and sections read from the left of their centered block. |
 | Deployment | Open source reference architecture, deployed per account. Single-tenant. MIT license. |
 
@@ -58,7 +58,7 @@ Everything runs in `us-west-2`, the region verified for these models.
 |------|-----------------|
 | Text extraction | pypdf |
 | Script writing | Mistral Large 3 on Amazon Bedrock, with structured output |
-| Illustrations | Stable Image Core on Amazon Bedrock, chosen by the owner from samples. |
+| Scenes | Animated vector scenes drawn by the `video/` package from fields the script model fills. They replaced Stable Image Core on 2026-11-16; its step and permission go with `AC-no-image-step`. |
 | Concept maps | Graphviz |
 | Narration | Amazon Polly generative, es-US, with the voice Pedro, chosen by the owner by ear over Andrés (es-MX), Lupe and Carlos. |
 | Rendering | ffmpeg on a container-image Lambda |
@@ -85,7 +85,7 @@ Everything runs in `us-west-2`, the region verified for these models.
 | Failure | Behavior |
 |---------|----------|
 | Any pipeline step fails or is throttled | Retry with backoff |
-| An image is filtered | Retry with a reworded prompt, then reuse the previous image |
+| A scene breaks its panel | Show a task list that restates its moment |
 | A quote is not found in the document | Retry once |
 | A script breaks a rule | Rewrite it once, telling the model which rule it broke |
 
