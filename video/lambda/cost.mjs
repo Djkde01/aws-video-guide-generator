@@ -22,7 +22,13 @@ const formatUsd = (usd) => usd.toFixed(10).replace(/0+$/, "").replace(/\.$/, "")
 export const costKey = (ownerId, step, usd) =>
   `costs/${ownerId}/${step}/${randomUUID().replaceAll("-", "")}/${formatUsd(usd)}`;
 
-export const recordedUsd = (keys) => keys.reduce((sum, key) => sum + Number(key.split("/").pop()), 0);
+/** Throws on a key without a finite amount: a NaN total would make guardSpend let any spend through. */
+export const recordedUsd = (keys) =>
+  keys.reduce((sum, key) => {
+    const usd = Number(key.split("/").pop());
+    if (!Number.isFinite(usd)) throw new Error(`The cost record ${key} holds no amount`);
+    return sum + usd;
+  }, 0);
 
 /** Refuse before spending, like CostLedger.guarded in the Python steps. */
 export const guardSpend = (spentUsd, estimatedUsd, limitUsd) => {
