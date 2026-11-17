@@ -54,6 +54,7 @@ interface Step {
   memorySize?: number;
   environment?: Record<string, string>;
   reads?: string[];
+  // A prefix, or an exact key pattern when it holds a wildcard of its own.
   writes?: string[];
   spends?: boolean;
   readsSpend?: boolean;
@@ -87,7 +88,8 @@ export class VideoGuideStack extends Stack {
       removalPolicy: RemovalPolicy.DESTROY,
     });
 
-    const pipelineDirectory = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "pipeline");
+    const repositoryDirectory = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+    const pipelineDirectory = join(repositoryDirectory, "pipeline");
 
     const image = (handler: string) =>
       DockerImageCode.fromImageAsset(pipelineDirectory, {
@@ -169,14 +171,44 @@ export class VideoGuideStack extends Stack {
       spends: true,
       speaks: true,
     });
-    const render = task({
+    const renderProps = task({
+      name: "RenderProps",
+      handler: "render_props",
+      timeout: Duration.minutes(1),
+      reads: ["videos"],
+      writes: ["videos/*/render-props.json"],
+    });
+    // Remotion draws the planned props in Node, with Chrome Headless Shell. The image builds from the
+    // repository root, narrowed by .dockerignore, because the lockfile lives there.
+    const renderStep: Step = {
       name: "Render",
       handler: "render",
       timeout: Duration.minutes(15),
-      memorySize: 3008,
       reads: ["videos"],
-      writes: ["videos"],
-    });
+      writes: ["videos/*/video.mp4"],
+      spends: true,
+    };
+    const render = this.workflowTask(
+      renderStep,
+      new DockerImageFunction(this, renderStep.name, {
+        code: DockerImageCode.fromImageAsset(repositoryDirectory, {
+          file: "video/Dockerfile",
+          platform: Platform.LINUX_AMD64,
+          cmd: ["video/lambda/render.handler"],
+        }),
+        architecture: Architecture.X86_64,
+        // The most Lambda gives, and with it 6 vCPUs for Chrome's tabs and the encoder.
+        memorySize: 10240,
+        ephemeralStorageSize: Size.gibibytes(4),
+        timeout: renderStep.timeout,
+        logGroup: new LogGroup(this, "RenderLogs", {
+          retention: RetentionDays.ONE_WEEK,
+          removalPolicy: RemovalPolicy.DESTROY,
+        }),
+        environment: { BUCKET: bucket.bucketName, SPEND_LIMIT_USD: spendLimitUsd },
+      }),
+      bucket,
+    );
     const storeMetadata = task({
       name: "StoreMetadata",
       handler: "store_metadata",
@@ -196,7 +228,13 @@ export class VideoGuideStack extends Stack {
         video: JsonPath.stringAt("$$.Map.Item.Value"),
       },
     }).itemProcessor(
-      Chain.start(script).next(narrate).next(illustrate).next(maps).next(render).next(storeMetadata),
+      Chain.start(script)
+        .next(narrate)
+        .next(illustrate)
+        .next(maps)
+        .next(renderProps)
+        .next(render)
+        .next(storeMetadata),
     );
 
     const workflow = new StateMachine(this, "Workflow", {
@@ -315,9 +353,8 @@ export class VideoGuideStack extends Stack {
       );
     }
     for (const prefix of [...(step.writes ?? []), ...(step.spends ? ["costs"] : [])]) {
-      fn.addToRolePolicy(
-        new PolicyStatement({ actions: ["s3:PutObject"], resources: [bucket.arnForObjects(`${prefix}/*`)] }),
-      );
+      const keys = prefix.includes("*") ? prefix : `${prefix}/*`;
+      fn.addToRolePolicy(new PolicyStatement({ actions: ["s3:PutObject"], resources: [bucket.arnForObjects(keys)] }));
     }
     if (step.spends || step.readsSpend) {
       fn.addToRolePolicy(

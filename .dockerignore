@@ -1,0 +1,13 @@
+# The repository root is the build context of video/Dockerfile only (the pipeline image builds
+# from pipeline/). It needs the workspace manifests, the lockfile and the video package.
+*
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!infra/package.json
+!web/package.json
+!video
+video/node_modules
+video/tests
+video/site
+video/out

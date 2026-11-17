@@ -13,7 +13,8 @@ flowchart TD
     E --> H[Synthesize narration per zone]
     H --> F[Generate the illustrations the script shows]
     F --> G[Render cards and visual stages: map, steps or table]
-    G --> I[Render MP4 with ffmpeg]
+    G --> P[Plan the render props in frames]
+    P --> I[Render MP4 with Remotion]
     I --> J[Store video, transcript and real cost]
 ```
 
@@ -27,9 +28,10 @@ flowchart TD
 | Illustrations | Image prompts of scripts stored before vector scenes | None for a script with vector scenes; the step goes with `AC-no-image-step` | Stable Image Core on Bedrock |
 | Beat visuals | Map, steps or table JSON from the script | One image per reveal stage and per marked node or row | Graphviz on Lambda |
 | Cards | Cards of the moments that show one, the opener and the closing | One full-frame image per reveal step of each card | Graphviz on Lambda |
-| Render | Keys of images and audio, and the timing | MP4 | ffmpeg on a container-image Lambda |
+| Render props | Script, timing and the keys of images and audio | `videos/<id>/render-props.json` | Code on Lambda |
+| Render | The render props | MP4 | Remotion and Chrome Headless Shell on a Node container-image Lambda |
 
-The workflow runs Script, Narrate, Illustrate, Maps and Render in that order. The script already says what each moment shows, so the images and cards do not depend on the narration; Render takes each frame's length from the recorded audio.
+The workflow runs Script, Narrate, Illustrate, Maps, RenderProps and Render in that order. The script already says what each moment shows, so the images and cards do not depend on the narration; Render takes each frame's length from the recorded audio.
 
 Audio duration sets the timing: narration is synthesized one zone at a time, and each zone's length decides how long its image, card or map stage stays on screen.
 
@@ -64,7 +66,7 @@ A generation is named after its document, so starting one twice while it runs ke
 
 ## Deployment
 
-Single-tenant CDK stack in TypeScript, deployed to `us-west-2`. All Lambdas share one container image and differ in their entry point.
+Single-tenant CDK stack in TypeScript, deployed to `us-west-2`. The Python Lambdas share one container image and differ in their entry point. The Render Lambda has its own Node image, built from `video/Dockerfile` with the repository root as context, which `.dockerignore` narrows to the workspace manifests and `video/`.
 
 | What | Where | Why |
 |------|-------|-----|
@@ -93,7 +95,7 @@ scripts/            # Evidence gate and its test
 
 ### Render props
 
-The Remotion migration (contract revision 11) splits the render at one seam. `pipeline/src/video_guide/render_props.py` turns the planned segments and their recorded durations into a JSON of frames at 30 fps: every shot with its start and length, every card part with its reveal frame, every image with its key, and the narration audio in order. `video/` only draws those props, with the six card templates as presentational React components that take the frame as a prop, so tests render them to markup at any frame. Assets are bundle files or URLs; the Render Lambda resolves stored keys. Until `T-remotion-deploy` switches the state machine, the deployed Render step still uses ffmpeg.
+The Remotion migration (contract revision 11) splits the render at one seam. `pipeline/src/video_guide/render_props.py` turns the planned segments and their recorded durations into a JSON of frames at 30 fps: every shot with its start and length, every card part with its reveal frame, every image with its key, and the narration audio in order. `video/` only draws those props, with the six card templates as presentational React components that take the frame as a prop, so tests render them to markup at any frame. Assets are bundle files or URLs. The RenderProps step stores the props at `videos/<id>/render-props.json`, and the Render Lambda (`video/lambda/render.mjs`) copies the bundle to `/tmp`, downloads every key the props name into its `public/` folder, renders with `@remotion/renderer` and stores `videos/<id>/video.mp4`. The image bakes in the bundle and the Chrome Headless Shell that Remotion pins, both made by `video/lambda/build.mjs` while the image builds, so a render downloads nothing. The ffmpeg render in `pipeline/` is no longer in the workflow.
 
 Each concept or expansion beat is one `map` shot. It carries the script's visual as data, its quote as caption, the frame each node or table row shows from, and the parts marked in turn once all are shown. These frames are the zone starts the PNG stages used, so the reveal timing does not change. For a graph, `maps.map_layout` runs `dot -Tjson` on the same DOT the PNG stages came from and scales it to the frame, so node boxes, label lines, edge curves and the caption keep the positions and text sizes of the PNGs. Steps and tables need no layout engine: `video/src/maps.tsx` draws them as flex boxes and an HTML table, with text of 32 px or more. React animates what Graphviz placed: nodes fade in, edges draw once both ends show, and a marked node or row lights up. The PNG stages stay only for the ffmpeg render, until `T-remotion-deploy` removes it.
 
@@ -109,6 +111,7 @@ Each concept or expansion beat is one `map` shot. It carries the script's visual
 | Secrets Manager for the access code | The stack generates the value, so nobody types it into a command. Costs about 0.40 USD a month | SSM SecureString: free, but CloudFormation cannot create one |
 | pypdf | Text PDFs need no paid extraction | Textract: unnecessary cost, and OCR is out of scope |
 | Remotion for the render, in our own Lambda | Animated cards and smooth motion in React, from one props JSON; the Lambda stays in CDK with the current IAM and permissions boundary, and private outputs | Remotion Lambda: faster through many parallel functions, but deployed outside CDK, public renders by default, and more Lambda concurrency than a new account has. Switching later only changes the caller |
+| The AWS Node 24 base image on x86_64 for the Render Lambda | The runtime client and the AWS SDK come with it, and the image builds natively on the owner's x86 machine. Remotion 4.0.529 downloads its own Amazon Linux 2023 build of Chrome Headless Shell, and its compositor needs glibc 2.31, below the 2.34 there | Debian with the runtime interface client: a native build step and an SDK to pin. ARM64: also supported by Remotion, but needs emulation to build here. Both are one line in the stack and the Dockerfile if x86 fails on Lambda |
 | A plain loop for the script step | The bench shows the rejections come from the schema and the rewrite, which a few lines fix and the bench measures | LangGraph subgraph: new dependencies in the Lambda image, cost hooks to rewire, and no rejection it would fix; revisited after the demo |
 
 The Graphviz figures come from a local test with 7 colored nodes. The render spike also ran Graphviz and ffmpeg on a container-image Lambda; its timings are in [PERFORMANCE.md](PERFORMANCE.md).
