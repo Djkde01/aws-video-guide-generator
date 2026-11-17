@@ -1,5 +1,6 @@
 {
   "opener": "",
+  "protagonist": "female",
   "cycles": [
     {
       "anecdote": {
@@ -16,7 +17,27 @@
               "numbers": [],
               "source": ""
             },
-            "image_prompt": "Clara, a young Latina developer, sitting at a modern desk in a cozy home office, uploading a PDF document to a laptop. The screen shows a progress bar labeled 'Generando video...'. Soft light, warm colors, realistic style."
+            "scene": {
+              "mood": "focused",
+              "companion": "none",
+              "panel": {
+                "kind": "tasks",
+                "title": "Tareas del sprint",
+                "items": [
+                  {
+                    "text": "Leer la historia de usuario",
+                    "state": "done"
+                  },
+                  {
+                    "text": "Definir los criterios",
+                    "state": "pending"
+                  }
+                ],
+                "lines": [],
+                "outcome": "success",
+                "text": ""
+              }
+            }
           },
           {
             "narration": "El equipo de producto le pide que explique el algoritmo en un video corto para los inversores.",
@@ -30,7 +51,18 @@
               "numbers": [],
               "source": ""
             },
-            "image_prompt": "Clara, a young Latina developer, sitting at a modern desk in a cozy home office, uploading a PDF document to a laptop. The screen shows a progress bar labeled 'Generando video...'. Soft light, warm colors, realistic style."
+            "scene": {
+              "mood": "puzzled",
+              "companion": "teammate",
+              "panel": {
+                "kind": "message",
+                "title": "Equipo",
+                "items": [],
+                "lines": [],
+                "outcome": "success",
+                "text": "¿Qué significa terminado para esta tarea?"
+              }
+            }
           },
           {
             "narration": "Clara no tiene tiempo para grabarse, editar imágenes o contratar actores. Abre su navegador, sube el PDF y en menos de cinco minutos recibe un video narrado, con ilustraciones y mapas conceptuales, listo para compartir.",
@@ -44,7 +76,22 @@
               "numbers": [],
               "source": ""
             },
-            "image_prompt": "Clara, a young Latina developer, sitting at a modern desk in a cozy home office, uploading a PDF document to a laptop. The screen shows a progress bar labeled 'Generando video...'. Soft light, warm colors, realistic style."
+            "scene": {
+              "mood": "focused",
+              "companion": "robot",
+              "panel": {
+                "kind": "code",
+                "title": "filtro.test.ts",
+                "items": [],
+                "lines": [
+                  "test('filtra por nombre', () => {",
+                  "  esperar(buscar('ana')).toHave(1)",
+                  "})"
+                ],
+                "outcome": "success",
+                "text": ""
+              }
+            }
           },
           {
             "narration": "La pregunta es: ¿qué exactamente construyó ese sistema para Clara?",
@@ -58,7 +105,18 @@
               "numbers": [],
               "source": ""
             },
-            "image_prompt": "Clara, a young Latina developer, sitting at a modern desk in a cozy home office, uploading a PDF document to a laptop. The screen shows a progress bar labeled 'Generando video...'. Soft light, warm colors, realistic style. A moment later, the same scene."
+            "scene": {
+              "mood": "neutral",
+              "companion": "robot",
+              "panel": {
+                "kind": "result",
+                "title": "Una prueba falla",
+                "items": [],
+                "lines": [],
+                "outcome": "failure",
+                "text": "El filtro todavía no existe."
+              }
+            }
           }
         ]
       },
@@ -130,7 +188,21 @@
               "numbers": [],
               "source": ""
             },
-            "image_prompt": "Clara, a young Latina developer, sitting at a modern desk in a cozy home office, uploading a PDF document to a laptop. The screen shows a progress bar labeled 'Generando video...'. Soft light, warm colors, realistic style. The same person, after the lesson."
+            "scene": {
+              "mood": "puzzled",
+              "companion": "robot",
+              "panel": {
+                "kind": "review",
+                "title": "No maneja acentos",
+                "items": [],
+                "lines": [
+                  "+ return items.filter(i =>",
+                  "+   i.nombre.includes(q))"
+                ],
+                "outcome": "success",
+                "text": "Canción no encuentra cancion."
+              }
+            }
           },
           {
             "narration": "El sistema no solo extrae texto, sino que decide cuántos videos generar y de qué duración.",
@@ -144,7 +216,18 @@
               "numbers": [],
               "source": ""
             },
-            "image_prompt": "Clara, a young Latina developer, sitting at a modern desk in a cozy home office, uploading a PDF document to a laptop. The screen shows a progress bar labeled 'Generando video...'. Soft light, warm colors, realistic style. The same person, after the lesson."
+            "scene": {
+              "mood": "happy",
+              "companion": "teammate",
+              "panel": {
+                "kind": "result",
+                "title": "Todas las pruebas pasan",
+                "items": [],
+                "lines": [],
+                "outcome": "success",
+                "text": ""
+              }
+            }
           },
           {
             "narration": "Cada video sigue ese ciclo narrativo: la anécdota de Clara sería la ilustración inicial, luego el concepto del algoritmo explicado con un mapa, luego la conexión que vuelve a su historia, y finalmente una expansión que profundiza.",
@@ -158,7 +241,27 @@
               "numbers": [],
               "source": ""
             },
-            "image_prompt": "Clara, a young Latina developer, sitting at a modern desk in a cozy home office, uploading a PDF document to a laptop. The screen shows a progress bar labeled 'Generando video...'. Soft light, warm colors, realistic style. The same person, after the lesson."
+            "scene": {
+              "mood": "focused",
+              "companion": "none",
+              "panel": {
+                "kind": "tasks",
+                "title": "Tareas del sprint",
+                "items": [
+                  {
+                    "text": "Leer la historia de usuario",
+                    "state": "done"
+                  },
+                  {
+                    "text": "Definir los criterios",
+                    "state": "pending"
+                  }
+                ],
+                "lines": [],
+                "outcome": "success",
+                "text": ""
+              }
+            }
           },
           {
             "narration": "Todo esto, con un costo medido y real, como promete el documento.",
@@ -172,7 +275,18 @@
               "numbers": [],
               "source": ""
             },
-            "image_prompt": "Clara, a young Latina developer, sitting at a modern desk in a cozy home office, uploading a PDF document to a laptop. The screen shows a progress bar labeled 'Generando video...'. Soft light, warm colors, realistic style. The same person, after the lesson. A moment later, the same scene."
+            "scene": {
+              "mood": "puzzled",
+              "companion": "teammate",
+              "panel": {
+                "kind": "message",
+                "title": "Equipo",
+                "items": [],
+                "lines": [],
+                "outcome": "success",
+                "text": "¿Qué significa terminado para esta tarea?"
+              }
+            }
           }
         ],
         "anecdote_callback": "Clara sube el PDF"
@@ -238,7 +352,22 @@
               "numbers": [],
               "source": ""
             },
-            "image_prompt": "Mateo, a Latino man in his 30s, presenting at a tech meetup. A large screen behind him shows a diagram of AWS services. The audience watches attentively. On a side table, a laptop displays a progress bar for video generation."
+            "scene": {
+              "mood": "focused",
+              "companion": "robot",
+              "panel": {
+                "kind": "code",
+                "title": "filtro.test.ts",
+                "items": [],
+                "lines": [
+                  "test('filtra por nombre', () => {",
+                  "  esperar(buscar('ana')).toHave(1)",
+                  "})"
+                ],
+                "outcome": "success",
+                "text": ""
+              }
+            }
           },
           {
             "narration": "El sistema debe estar listo para el 16 de noviembre de 2026, pero la charla podría adelantarse al 18.",
@@ -252,7 +381,18 @@
               "numbers": [],
               "source": ""
             },
-            "image_prompt": "Mateo, a Latino man in his 30s, presenting at a tech meetup. A large screen behind him shows a diagram of AWS services. The audience watches attentively. On a side table, a laptop displays a progress bar for video generation."
+            "scene": {
+              "mood": "neutral",
+              "companion": "robot",
+              "panel": {
+                "kind": "result",
+                "title": "Una prueba falla",
+                "items": [],
+                "lines": [],
+                "outcome": "failure",
+                "text": "El filtro todavía no existe."
+              }
+            }
           },
           {
             "narration": "Mateo sube el documento, configura el límite de un solo video de hasta cuatro minutos y activa la generación.",
@@ -266,7 +406,21 @@
               "numbers": [],
               "source": ""
             },
-            "image_prompt": "Mateo, a Latino man in his 30s, presenting at a tech meetup. A large screen behind him shows a diagram of AWS services. The audience watches attentively. On a side table, a laptop displays a progress bar for video generation."
+            "scene": {
+              "mood": "puzzled",
+              "companion": "robot",
+              "panel": {
+                "kind": "review",
+                "title": "No maneja acentos",
+                "items": [],
+                "lines": [
+                  "+ return items.filter(i =>",
+                  "+   i.nombre.includes(q))"
+                ],
+                "outcome": "success",
+                "text": "Canción no encuentra cancion."
+              }
+            }
           },
           {
             "narration": "Mientras explica la arquitectura al público, el sistema trabaja en segundo plano. Si el video no termina a tiempo, el respaldo ya está listo, con su costo real medido.",
@@ -280,7 +434,18 @@
               "numbers": [],
               "source": ""
             },
-            "image_prompt": "Mateo, a Latino man in his 30s, presenting at a tech meetup. A large screen behind him shows a diagram of AWS services. The audience watches attentively. On a side table, a laptop displays a progress bar for video generation. A moment later, the same scene."
+            "scene": {
+              "mood": "happy",
+              "companion": "teammate",
+              "panel": {
+                "kind": "result",
+                "title": "Todas las pruebas pasan",
+                "items": [],
+                "lines": [],
+                "outcome": "success",
+                "text": ""
+              }
+            }
           }
         ]
       },
@@ -343,7 +508,27 @@
               "numbers": [],
               "source": ""
             },
-            "image_prompt": "Mateo, a Latino man in his 30s, presenting at a tech meetup. A large screen behind him shows a diagram of AWS services. The audience watches attentively. On a side table, a laptop displays a progress bar for video generation. The same person, after the lesson."
+            "scene": {
+              "mood": "focused",
+              "companion": "none",
+              "panel": {
+                "kind": "tasks",
+                "title": "Tareas del sprint",
+                "items": [
+                  {
+                    "text": "Leer la historia de usuario",
+                    "state": "done"
+                  },
+                  {
+                    "text": "Definir los criterios",
+                    "state": "pending"
+                  }
+                ],
+                "lines": [],
+                "outcome": "success",
+                "text": ""
+              }
+            }
           },
           {
             "narration": "Al establecer esos límites, no solo acelera la generación, sino que asegura que el video esté listo para el minuto treinta de su charla.",
@@ -357,7 +542,18 @@
               "numbers": [],
               "source": ""
             },
-            "image_prompt": "Mateo, a Latino man in his 30s, presenting at a tech meetup. A large screen behind him shows a diagram of AWS services. The audience watches attentively. On a side table, a laptop displays a progress bar for video generation. The same person, after the lesson."
+            "scene": {
+              "mood": "puzzled",
+              "companion": "teammate",
+              "panel": {
+                "kind": "message",
+                "title": "Equipo",
+                "items": [],
+                "lines": [],
+                "outcome": "success",
+                "text": "¿Qué significa terminado para esta tarea?"
+              }
+            }
           },
           {
             "narration": "Si el sistema falla, el respaldo ya está generado, con su costo real registrado.",
@@ -371,7 +567,22 @@
               "numbers": [],
               "source": ""
             },
-            "image_prompt": "Mateo, a Latino man in his 30s, presenting at a tech meetup. A large screen behind him shows a diagram of AWS services. The audience watches attentively. On a side table, a laptop displays a progress bar for video generation. The same person, after the lesson."
+            "scene": {
+              "mood": "focused",
+              "companion": "robot",
+              "panel": {
+                "kind": "code",
+                "title": "filtro.test.ts",
+                "items": [],
+                "lines": [
+                  "test('filtra por nombre', () => {",
+                  "  esperar(buscar('ana')).toHave(1)",
+                  "})"
+                ],
+                "outcome": "success",
+                "text": ""
+              }
+            }
           },
           {
             "narration": "Así, la demostración no depende de la suerte, sino de un flujo de trabajo probado y medido.",
@@ -385,7 +596,18 @@
               "numbers": [],
               "source": ""
             },
-            "image_prompt": "Mateo, a Latino man in his 30s, presenting at a tech meetup. A large screen behind him shows a diagram of AWS services. The audience watches attentively. On a side table, a laptop displays a progress bar for video generation. The same person, after the lesson."
+            "scene": {
+              "mood": "neutral",
+              "companion": "robot",
+              "panel": {
+                "kind": "result",
+                "title": "Una prueba falla",
+                "items": [],
+                "lines": [],
+                "outcome": "failure",
+                "text": "El filtro todavía no existe."
+              }
+            }
           }
         ],
         "anecdote_callback": "Mateo configura el límite"

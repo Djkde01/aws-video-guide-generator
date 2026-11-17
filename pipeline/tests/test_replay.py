@@ -3,7 +3,6 @@ import json
 import pytest
 from test_handlers import (
     DOCUMENT_KEY,
-    drawable_scenes,
     fake_aws,
     script_with_real_quote,
     tiny_video,
@@ -32,7 +31,6 @@ def stored_run(aws, monkeypatch):
     aws["bedrock-runtime"].texts = [
         json.dumps({"videos": [{"title": "El ciclo", "summary": "S", "minutes": 5}]}),
         json.dumps(written),
-        drawable_scenes(written),
     ]
     monkeypatch.setattr(steps, "render_video", lambda *args: tiny_video(args[3]))
     document = steps.plan(steps.extract({"document_key": DOCUMENT_KEY}, None), None)
@@ -102,7 +100,7 @@ def test_replayed_narration_feeds_a_replayed_render(aws, stored_run):
 
 def test_a_replayed_model_step_records_its_spend_apart_from_the_run(aws, stored_run):
     written = script_with_real_quote()
-    aws["bedrock-runtime"].texts = [json.dumps(written), drawable_scenes(written)]
+    aws["bedrock-runtime"].texts = [json.dumps(written)]
 
     before = set(aws["s3"].objects)
 

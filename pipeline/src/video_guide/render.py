@@ -14,6 +14,7 @@ from pathlib import Path
 
 from video_guide.maps import card_steps, parts_of, stages_of
 from video_guide.narration import zones
+from video_guide.scenes import protagonist_of, scene_props
 from video_guide.script import LINE_BEATS, beat_text, shows_scene, statement
 
 WIDTH, HEIGHT, FPS = 1920, 1080, 24
@@ -32,6 +33,7 @@ class Segment:
     """One zone of narration, the image on screen while it is read, and the card it shows.
 
     card is the card drawn on that image and how many of its steps are revealed, or None.
+    scene is the vector scene a scene moment shows, as video/ draws it, or None.
     """
 
     key: str
@@ -39,6 +41,7 @@ class Segment:
     visual: str
     zooms: bool = False
     card: tuple[dict, int] | None = None
+    scene: dict | None = None
 
 
 @dataclass(frozen=True)
@@ -125,7 +128,7 @@ def scene_visual(number: int, beat: str, index: int) -> str:
     return f"illustration-{number}-{beat}-{index}"
 
 
-def _line_segments(number: int, beat: str, cycle: dict) -> list[Segment]:
+def _line_segments(number: int, beat: str, cycle: dict, protagonist: str) -> list[Segment]:
     """Show each moment of a beat as one full frame, while its zones are read.
 
     A scene moment shows its illustration, zooming slowly. A card moment holds its card still,
@@ -137,7 +140,8 @@ def _line_segments(number: int, beat: str, cycle: dict) -> list[Segment]:
     ):
         if shows_scene(index, moment):
             scene = scene_visual(number, beat, index)
-            segments += [Segment(key, piece, scene, True) for key, piece in pieces]
+            drawn = scene_props(moment.get("scene"), moment, protagonist)
+            segments += [Segment(key, piece, scene, True, scene=drawn) for key, piece in pieces]
             continue
         card, total = moment["card"], card_steps(moment["card"])
         for zone, (key, piece) in enumerate(pieces):
@@ -153,13 +157,14 @@ def plan_segments(script: dict) -> list[Segment]:
     The opener and the closing are read over a statement card of their own text.
     """
     segments = []
+    protagonist = protagonist_of(script)
     if script["opener"].strip():
         opener = script["opener"]
         segments.append(Segment("opener", opener, "opener", card=(statement(opener), 0)))
     for number, cycle in enumerate(script["cycles"], start=1):
         for beat in BEATS:
             if beat in LINE_BEATS:
-                segments += _line_segments(number, beat, cycle)
+                segments += _line_segments(number, beat, cycle, protagonist)
             else:
                 segments += _map_segments(number, beat, cycle)
     closing = script["closing"]
@@ -218,6 +223,10 @@ def _zoom_filter(frames: int) -> str:
 def render_video(
     timeline: Timeline, visuals: dict[str, Path], audio: dict[str, Path], output: Path
 ) -> None:
+    missing = [shot.visual for shot in timeline.shots if shot.visual not in visuals]
+    if missing:
+        # ponytail: the ffmpeg path goes once the Remotion render step is wired (T-remotion-deploy).
+        raise RenderError(f"ffmpeg cannot draw the vector scene {missing[0]}; Remotion renders it")
     with tempfile.TemporaryDirectory() as directory:
         work = Path(directory)
         parts = []

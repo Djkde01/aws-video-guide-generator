@@ -1,5 +1,6 @@
 {
   "opener": "",
+  "protagonist": "female",
   "cycles": [
     {
       "anecdote": {
@@ -16,7 +17,27 @@
               "numbers": [],
               "source": ""
             },
-            "image_prompt": "A young female developer, Clara, sitting at her desk in a modern home office, looking frustrated at her laptop screen. Her screen shows a code editor with errors highlighted. A small robot assistant icon is visible on the screen, giving a thumbs-up, but Clara looks skeptical. The room has soft lighting and a few plants."
+            "scene": {
+              "mood": "focused",
+              "companion": "none",
+              "panel": {
+                "kind": "tasks",
+                "title": "Tareas del sprint",
+                "items": [
+                  {
+                    "text": "Leer la historia de usuario",
+                    "state": "done"
+                  },
+                  {
+                    "text": "Definir los criterios",
+                    "state": "pending"
+                  }
+                ],
+                "lines": [],
+                "outcome": "success",
+                "text": ""
+              }
+            }
           },
           {
             "narration": "Cada vez que termina una tarea, el agente le dice que todo está listo, pero al probar el sistema, Clara encuentra errores que no fueron detectados.",
@@ -30,7 +51,18 @@
               "numbers": [],
               "source": ""
             },
-            "image_prompt": "A young female developer, Clara, sitting at her desk in a modern home office, looking frustrated at her laptop screen. Her screen shows a code editor with errors highlighted. A small robot assistant icon is visible on the screen, giving a thumbs-up, but Clara looks skeptical. The room has soft lighting and a few plants."
+            "scene": {
+              "mood": "puzzled",
+              "companion": "teammate",
+              "panel": {
+                "kind": "message",
+                "title": "Equipo",
+                "items": [],
+                "lines": [],
+                "outcome": "success",
+                "text": "¿Qué significa terminado para esta tarea?"
+              }
+            }
           },
           {
             "narration": "Frustrada, revisa el código una y otra vez, pero no entiende por qué el agente no los capturó.",
@@ -44,7 +76,22 @@
               "numbers": [],
               "source": ""
             },
-            "image_prompt": "A young female developer, Clara, sitting at her desk in a modern home office, looking frustrated at her laptop screen. Her screen shows a code editor with errors highlighted. A small robot assistant icon is visible on the screen, giving a thumbs-up, but Clara looks skeptical. The room has soft lighting and a few plants."
+            "scene": {
+              "mood": "focused",
+              "companion": "robot",
+              "panel": {
+                "kind": "code",
+                "title": "filtro.test.ts",
+                "items": [],
+                "lines": [
+                  "test('filtra por nombre', () => {",
+                  "  esperar(buscar('ana')).toHave(1)",
+                  "})"
+                ],
+                "outcome": "success",
+                "text": ""
+              }
+            }
           },
           {
             "narration": "Un día, su compañero le sugiere probar un método diferente: en lugar de confiar en que el agente haga todo, Clara debe definir criterios claros desde el principio y exigir evidencia observable de que cada uno se cumple.",
@@ -58,7 +105,18 @@
               "numbers": [],
               "source": ""
             },
-            "image_prompt": "A young female developer, Clara, sitting at her desk in a modern home office, looking frustrated at her laptop screen. Her screen shows a code editor with errors highlighted. A small robot assistant icon is visible on the screen, giving a thumbs-up, but Clara looks skeptical. The room has soft lighting and a few plants. A moment later, the same scene."
+            "scene": {
+              "mood": "neutral",
+              "companion": "robot",
+              "panel": {
+                "kind": "result",
+                "title": "Una prueba falla",
+                "items": [],
+                "lines": [],
+                "outcome": "failure",
+                "text": "El filtro todavía no existe."
+              }
+            }
           },
           {
             "narration": "Clara decide probarlo, pero no sabe por dónde empezar.",
@@ -72,7 +130,21 @@
               "numbers": [],
               "source": ""
             },
-            "image_prompt": "A young female developer, Clara, sitting at her desk in a modern home office, looking frustrated at her laptop screen. Her screen shows a code editor with errors highlighted. A small robot assistant icon is visible on the screen, giving a thumbs-up, but Clara looks skeptical. The room has soft lighting and a few plants. A moment later, the same scene."
+            "scene": {
+              "mood": "puzzled",
+              "companion": "robot",
+              "panel": {
+                "kind": "review",
+                "title": "No maneja acentos",
+                "items": [],
+                "lines": [
+                  "+ return items.filter(i =>",
+                  "+   i.nombre.includes(q))"
+                ],
+                "outcome": "success",
+                "text": "Canción no encuentra cancion."
+              }
+            }
           },
           {
             "narration": "¿Cómo puede asegurarse de que el agente realmente haga lo que ella necesita?",
@@ -86,7 +158,18 @@
               "numbers": [],
               "source": ""
             },
-            "image_prompt": "A young female developer, Clara, sitting at her desk in a modern home office, looking frustrated at her laptop screen. Her screen shows a code editor with errors highlighted. A small robot assistant icon is visible on the screen, giving a thumbs-up, but Clara looks skeptical. The room has soft lighting and a few plants. A moment later, the same scene."
+            "scene": {
+              "mood": "happy",
+              "companion": "teammate",
+              "panel": {
+                "kind": "result",
+                "title": "Todas las pruebas pasan",
+                "items": [],
+                "lines": [],
+                "outcome": "success",
+                "text": ""
+              }
+            }
           }
         ]
       },
@@ -167,7 +250,27 @@
               "numbers": [],
               "source": ""
             },
-            "image_prompt": "A young female developer, Clara, sitting at her desk in a modern home office, looking frustrated at her laptop screen. Her screen shows a code editor with errors highlighted. A small robot assistant icon is visible on the screen, giving a thumbs-up, but Clara looks skeptical. The room has soft lighting and a few plants. The same person, after the lesson."
+            "scene": {
+              "mood": "focused",
+              "companion": "none",
+              "panel": {
+                "kind": "tasks",
+                "title": "Tareas del sprint",
+                "items": [
+                  {
+                    "text": "Leer la historia de usuario",
+                    "state": "done"
+                  },
+                  {
+                    "text": "Definir los criterios",
+                    "state": "pending"
+                  }
+                ],
+                "lines": [],
+                "outcome": "success",
+                "text": ""
+              }
+            }
           },
           {
             "narration": "Si hubiera aplicado el método DWP, habría comenzado con una entrevista de aclaración para definir exactamente qué necesitaba el proyecto.",
@@ -181,7 +284,18 @@
               "numbers": [],
               "source": ""
             },
-            "image_prompt": "A young female developer, Clara, sitting at her desk in a modern home office, looking frustrated at her laptop screen. Her screen shows a code editor with errors highlighted. A small robot assistant icon is visible on the screen, giving a thumbs-up, but Clara looks skeptical. The room has soft lighting and a few plants. The same person, after the lesson."
+            "scene": {
+              "mood": "puzzled",
+              "companion": "teammate",
+              "panel": {
+                "kind": "message",
+                "title": "Equipo",
+                "items": [],
+                "lines": [],
+                "outcome": "success",
+                "text": "¿Qué significa terminado para esta tarea?"
+              }
+            }
           },
           {
             "narration": "En lugar de asumir que el agente entendía sus expectativas, habría establecido criterios de aceptación concretos, como pruebas automatizadas que debían pasar.",
@@ -195,7 +309,22 @@
               "numbers": [],
               "source": ""
             },
-            "image_prompt": "A young female developer, Clara, sitting at her desk in a modern home office, looking frustrated at her laptop screen. Her screen shows a code editor with errors highlighted. A small robot assistant icon is visible on the screen, giving a thumbs-up, but Clara looks skeptical. The room has soft lighting and a few plants. The same person, after the lesson."
+            "scene": {
+              "mood": "focused",
+              "companion": "robot",
+              "panel": {
+                "kind": "code",
+                "title": "filtro.test.ts",
+                "items": [],
+                "lines": [
+                  "test('filtra por nombre', () => {",
+                  "  esperar(buscar('ana')).toHave(1)",
+                  "})"
+                ],
+                "outcome": "success",
+                "text": ""
+              }
+            }
           },
           {
             "narration": "Durante el desarrollo, habría exigido evidencia observable, como videos de las pruebas, para confirmar que cada criterio se cumplía.",
@@ -209,7 +338,18 @@
               "numbers": [],
               "source": ""
             },
-            "image_prompt": "A young female developer, Clara, sitting at her desk in a modern home office, looking frustrated at her laptop screen. Her screen shows a code editor with errors highlighted. A small robot assistant icon is visible on the screen, giving a thumbs-up, but Clara looks skeptical. The room has soft lighting and a few plants. The same person, after the lesson. A moment later, the same scene."
+            "scene": {
+              "mood": "neutral",
+              "companion": "robot",
+              "panel": {
+                "kind": "result",
+                "title": "Una prueba falla",
+                "items": [],
+                "lines": [],
+                "outcome": "failure",
+                "text": "El filtro todavía no existe."
+              }
+            }
           },
           {
             "narration": "Así, cuando el agente le dijera que una tarea estaba lista, Clara podría revisar los videos y los resultados de las pruebas para asegurarse de que todo funcionaba como debía.",
@@ -223,7 +363,21 @@
               "numbers": [],
               "source": ""
             },
-            "image_prompt": "A young female developer, Clara, sitting at her desk in a modern home office, looking frustrated at her laptop screen. Her screen shows a code editor with errors highlighted. A small robot assistant icon is visible on the screen, giving a thumbs-up, but Clara looks skeptical. The room has soft lighting and a few plants. The same person, after the lesson. A moment later, the same scene."
+            "scene": {
+              "mood": "puzzled",
+              "companion": "robot",
+              "panel": {
+                "kind": "review",
+                "title": "No maneja acentos",
+                "items": [],
+                "lines": [
+                  "+ return items.filter(i =>",
+                  "+   i.nombre.includes(q))"
+                ],
+                "outcome": "success",
+                "text": "Canción no encuentra cancion."
+              }
+            }
           },
           {
             "narration": "El momento clave aquí es cuando Clara revisa el código sin rumbo, sin saber qué validar.",
@@ -237,7 +391,18 @@
               "numbers": [],
               "source": ""
             },
-            "image_prompt": "A young female developer, Clara, sitting at her desk in a modern home office, looking frustrated at her laptop screen. Her screen shows a code editor with errors highlighted. A small robot assistant icon is visible on the screen, giving a thumbs-up, but Clara looks skeptical. The room has soft lighting and a few plants. The same person, after the lesson. A moment later, the same scene."
+            "scene": {
+              "mood": "happy",
+              "companion": "teammate",
+              "panel": {
+                "kind": "result",
+                "title": "Todas las pruebas pasan",
+                "items": [],
+                "lines": [],
+                "outcome": "success",
+                "text": ""
+              }
+            }
           },
           {
             "narration": "Con DWP, ese momento se transforma en una revisión estructurada, basada en evidencia tangible.",
@@ -251,7 +416,27 @@
               "numbers": [],
               "source": ""
             },
-            "image_prompt": "A young female developer, Clara, sitting at her desk in a modern home office, looking frustrated at her laptop screen. Her screen shows a code editor with errors highlighted. A small robot assistant icon is visible on the screen, giving a thumbs-up, but Clara looks skeptical. The room has soft lighting and a few plants. The same person, after the lesson. Later still, the same person, in a new place."
+            "scene": {
+              "mood": "focused",
+              "companion": "none",
+              "panel": {
+                "kind": "tasks",
+                "title": "Tareas del sprint",
+                "items": [
+                  {
+                    "text": "Leer la historia de usuario",
+                    "state": "done"
+                  },
+                  {
+                    "text": "Definir los criterios",
+                    "state": "pending"
+                  }
+                ],
+                "lines": [],
+                "outcome": "success",
+                "text": ""
+              }
+            }
           }
         ],
         "anecdote_callback": "Clara revisa el código sin rumbo"

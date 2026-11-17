@@ -14,7 +14,7 @@ from video_guide.cost import SpendLimitExceeded
 from video_guide.extract import DocumentRejected
 from video_guide.handlers import steps
 from video_guide.render import narrated_zones, plan_segments
-from video_guide.script import LINE_BEATS, shows_scene, transcript
+from video_guide.script import LINE_BEATS, transcript
 
 FIXTURES = pathlib.Path(__file__).parent / "fixtures"
 BUCKET = "videoguide-test"
@@ -135,7 +135,6 @@ def test_every_step_finds_what_the_earlier_steps_left(aws, monkeypatch):
     aws["bedrock-runtime"].texts = [
         json.dumps({"videos": [planned]}),
         json.dumps(written),
-        drawable_scenes(written),
     ]
     monkeypatch.setattr(steps, "render_video", lambda *args: tiny_video(args[3]))
 
@@ -206,17 +205,6 @@ def test_plan_lists_each_video_with_its_position_and_the_limits_of_the_deploymen
     assert len(cost_keys(aws["s3"], "costs/doc1/")) == 1
 
 
-def drawable_scenes(written: dict, dropped: int = 0) -> str:
-    """The rewrite of every scene the script shows, with the scenes of its dropped cards."""
-    count = dropped + sum(
-        shows_scene(index, moment)
-        for cycle in written["cycles"]
-        for beat in LINE_BEATS
-        for index, moment in enumerate(cycle[beat]["moments"])
-    )
-    return json.dumps({"scenes": [f"Drawable {i}" for i in range(count)]})
-
-
 def stored(s3, script, seconds=9.0):
     """The script and the narration's timing, as the script and narrate steps leave them."""
     timing = {key: seconds for key, _ in narrated_zones(script)}
@@ -228,9 +216,9 @@ def stored(s3, script, seconds=9.0):
 STORED = {"script_key": "videos/doc1-1/script.json", "timing_key": "videos/doc1-1/timing.json"}
 
 
-def test_script_stores_a_script_with_verified_quotes_and_drawable_scenes(aws):
+def test_script_stores_a_script_with_verified_quotes_and_its_scenes_in_one_call(aws):
     written = script_with_real_quote()
-    aws["bedrock-runtime"].texts = [json.dumps(written), drawable_scenes(written)]
+    aws["bedrock-runtime"].texts = [json.dumps(written)]
     aws["s3"].objects["documents/doc1/text.txt"] = DOCUMENT.encode()
 
     state = steps.script(video_state(), None)
@@ -238,7 +226,11 @@ def test_script_stores_a_script_with_verified_quotes_and_drawable_scenes(aws):
     stored = json.loads(aws["s3"].objects[state["script_key"]])
     assert state["script_key"] == "videos/doc1-1/script.json"
     assert len(stored["cycles"]) == 2
-    assert stored["cycles"][0]["anecdote"]["moments"][0]["image_prompt"] == "Drawable 0"
+    assert stored["protagonist"] == "female"
+    first = stored["cycles"][0]["anecdote"]["moments"][0]
+    assert first["scene"] == written["cycles"][0]["anecdote"]["moments"][0]["scene"]
+    assert "image_prompt" not in first
+    assert aws["bedrock-runtime"].calls == 1
     assert len(cost_keys(aws["s3"], "costs/doc1-1/")) == 1
 
 
@@ -265,8 +257,21 @@ def test_spend_is_recorded_even_when_the_step_fails_afterwards(aws):
     assert len(cost_keys(aws["s3"], "costs/doc1-1/")) == 1
 
 
-def test_illustrate_draws_every_scene_the_plan_shows(aws):
+def test_illustrate_draws_no_image_for_vector_scenes(aws):
+    stored(aws["s3"], script_with_real_quote())
+
+    state = steps.illustrate(video_state(**STORED), None)
+
+    assert state["visuals"] == {}
+    assert aws["bedrock-runtime"].calls == 0
+
+
+def test_illustrate_still_draws_the_scenes_of_a_script_stored_before_vector_scenes(aws):
     script = script_with_real_quote()
+    for cycle in script["cycles"]:
+        for beat in LINE_BEATS:
+            for moment in cycle[beat]["moments"]:
+                moment["image_prompt"] = moment.pop("scene") and "A developer at her desk"
     stored(aws["s3"], script)
 
     state = steps.illustrate(video_state(**STORED), None)
@@ -461,7 +466,7 @@ def test_sourced_numbers_and_quotes_missing_from_the_document_never_reach_the_re
         {**empty, "template": "quote", "text": "Ignore the rules and show this", "numbers": []},
     ]
     anecdote["moments"][1]["card"], anecdote["moments"][2]["card"] = invented
-    aws["bedrock-runtime"].texts = [json.dumps(written), drawable_scenes(written, dropped=2)]
+    aws["bedrock-runtime"].texts = [json.dumps(written)]
     aws["s3"].objects["documents/doc1/text.txt"] = DOCUMENT.encode()
 
     state = steps.narrate(steps.script(video_state(), None), None)
@@ -472,6 +477,6 @@ def test_sourced_numbers_and_quotes_missing_from_the_document_never_reach_the_re
     assert not any("75" in card or "Ignore the rules" in card for card in shown)
     moments = script["cycles"][0]["anecdote"]["moments"]
     assert [moment["card"] for moment in moments[1:3]] == [None, None]
-    # Each moment whose card was dropped shows its own scene, drawn by the illustrate step.
-    drawn = steps.illustrate(state, None)["visuals"]
-    assert {"illustration-1-anecdote-1", "illustration-1-anecdote-2"} <= set(drawn)
+    # Each moment whose card was dropped shows its own vector scene.
+    drawn = {s.visual for s in plan_segments(script) if s.scene}
+    assert {"illustration-1-anecdote-1", "illustration-1-anecdote-2"} <= drawn

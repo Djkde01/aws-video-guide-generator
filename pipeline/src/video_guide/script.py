@@ -23,6 +23,16 @@ from video_guide.maps import (
 from video_guide.model_call import call_structured, data_block, document_block
 from video_guide.narration import MAX_ZONE_WORDS, sentences, zones
 from video_guide.quotes import quote_in_document, text_in_document
+from video_guide.scenes import (
+    MAX_CODE_CHARS,
+    MAX_CODE_LINES,
+    MAX_PANEL_TEXT_WORDS,
+    MAX_PANEL_WORDS,
+    MAX_REVIEW_LINES,
+    MAX_TASKS,
+    drawn_scene,
+    protagonist_of,
+)
 from video_guide.schemas import SCRIPT_SCHEMA
 from video_guide.series import PlannedVideo
 
@@ -73,7 +83,7 @@ WORDS_PER_MOMENT = 21
 # Past this, one frame would hold for over 15 seconds.
 MAX_MOMENT_WORDS = 40
 # The first moment of a beat and every 3rd after it show their scene, the others their card.
-# Each scene costs an image, so this is the knob between variety and cost.
+# Scenes once cost an image each; drawn as vectors, this is now the knob for variety alone.
 SCENE_EVERY = 3
 EMPHASIS = re.compile(r"\*+([^*\n]+)\*+")
 
@@ -82,31 +92,41 @@ The video block holds its title and summary. This is video {position} of {total}
 
 Write exactly {cycles} cycle(s), about {words} words of narration in total.
 Each cycle has four beats, in this order:
-- anecdote: a short story that sets up the concept, with prompts in English for its illustrations.
+- anecdote: a short story that sets up the concept, with a scene for each of its moments.
 - concept: explains the concept, with a concept map and a quote.
-- connection: ties the concept back to the anecdote, with prompts for its illustrations, and
+- connection: ties the concept back to the anecdote, with a scene for each of its moments, and
   anecdote_callback names in a few English words the moment of the anecdote it returns to.
 - expansion: deepens the concept or connects it to a new one, with a concept map.
 
 Rules:
 - narration holds only the words read aloud: plain text, with no Markdown, lists,
-  stage directions or descriptions of images. Images belong only in image_prompt and map.
+  stage directions or descriptions of images. Visuals belong only in scene and map.
 - Narration tells the story and explains: never tell anyone to illustrate or show something,
-  never describe a picture or a map, and never name a field such as image_prompt or
+  never describe a picture or a map, and never name a field such as scene, panel or
   anecdote_callback.
 - opener and next_link follow the same rule: only the words read aloud.
-- image_prompt is always in English, even though the narration is in Spanish.
-- Each image prompt shows people in a place, doing something, told by pose, gesture, place,
-  light and mood. A screen, document, list, chart, board or sign is never its subject, and
-  never describe what a screen, page or board shows: the image cannot hold any text.
 - moments holds an anecdote or connection beat, in the order it is read, so the viewer follows
   the thread. Write {beat_moments} moments in each of those beats. Each moment has:
   narration: two Spanish sentences, about 20 to 25 words together, read aloud. The beat is read
   as its moments' narrations, one after another.
   card: the on-screen card shown while that narration is read. It restates what its moment's
   narration says, in fewer words, using the template that fits that content.
-  image_prompt: an English scene that illustrates this moment, following the story in order,
-  each one clearly different from the one before.
+  scene: what the moment shows, the protagonist at a desk beside one panel, following the
+  story in order, each one clearly different from the one before. It has:
+  mood: the protagonist's face in this moment: neutral, puzzled, focused or happy.
+  companion: robot when an agent or a tool acts, teammate when a colleague of the protagonist
+  takes part, or none when the protagonist is alone.
+  panel: what the moment is about, in real words. kind picks the panel and fills only its
+  fields, leaving the others empty:
+  tasks: an optional title of at most {panel_words} words and 1 to {max_tasks} items, each a
+  text of at most {panel_words} words and a state, done, failed or pending.
+  code: a title naming the file, and 1 to {code_lines} lines of at most {code_chars} characters.
+  result: a title of at most {panel_words} words, an outcome, success, failure or warning, and
+  an optional text of at most {text_words} words.
+  message: a title naming who writes, and a text of at most {text_words} words.
+  review: a title of at most {panel_words} words with the comment, an optional text of at most
+  {text_words} words, and 0 to {review_lines} lines of the code it comments.
+  Panel text is in Spanish, except code.
 - Each card picks a template and fills only its fields, leaving the others empty:
   statement: text, one idea in at most 14 words.
   hierarchy: a title of at most 8 words, an optional subtitle of at most 8 words, an optional
@@ -129,7 +149,9 @@ Rules:
   with no quotation marks around it and nothing joined or changed.
 - Narration is entirely in Spanish, in your own words: never read a passage of the document
   aloud. The quote field is separate, and appears on screen.
-- An anecdote's protagonist has one gender throughout, and is the same person in every image prompt.
+- An anecdote's protagonist has one gender throughout. protagonist names the anecdote's
+  protagonist once for the whole video, female or male, matching the name the anecdote gives
+  them, and every scene shows that person.
 - Anecdotes are fictional, and never attributed to real people or companies.
 - Take technical facts only from the document.
 - Write the narration in Spanish, even when the document is in another language.
@@ -241,6 +263,12 @@ def write_script(
             quote_words=QUOTE_WORDS_ASKED,
             zone_words=MAX_ZONE_WORDS,
             opener_rule=SERIES_OPENER_RULE if total > 1 else SINGLE_OPENER_RULE,
+            panel_words=MAX_PANEL_WORDS,
+            text_words=MAX_PANEL_TEXT_WORDS,
+            max_tasks=MAX_TASKS,
+            code_lines=MAX_CODE_LINES,
+            code_chars=MAX_CODE_CHARS,
+            review_lines=MAX_REVIEW_LINES,
         ),
         user=(
             data_block("video", f"Title: {video.title}\nSummary: {video.summary}")
@@ -273,9 +301,13 @@ def write_script(
             client, ledger, video_id, **request, history=((json.dumps(answer), reply),)
         )
         script = _checked(answer, cycles, total, video.minutes)
+    script["protagonist"] = protagonist_of(script)
     seen: set[str] = set()
     for cycle in script["cycles"]:
         for beat in LINE_BEATS:
+            # Scenes first: a broken one restates its moment's card, which may then be dropped.
+            for moment in cycle[beat]["moments"]:
+                moment["scene"] = drawn_scene(moment["scene"], moment)
             _keep_shown_cards(cycle[beat]["moments"], document_text, seen)
     return script
 
@@ -472,10 +504,6 @@ def _check_pacing(number: int, cycle: dict) -> None:
             if not moment["narration"].strip():
                 raise ScriptRejected(
                     f"Cycle {number} {beat} has a blank narration", rule="moment_blank"
-                )
-            if not moment["image_prompt"].strip():
-                raise ScriptRejected(
-                    f"Cycle {number} {beat} has a blank image prompt", rule="image_prompt_blank"
                 )
             if len(moment["narration"].split()) > MAX_MOMENT_WORDS:
                 raise ScriptRejected(

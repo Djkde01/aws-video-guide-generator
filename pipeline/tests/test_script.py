@@ -85,6 +85,16 @@ def filler(count):
     ]
 
 
+def scene_of(n):
+    """A scene within its panel's limits, a different one for each moment."""
+    panel = {"title": "", "items": [], "lines": [], "outcome": "success", "text": ""}
+    return {
+        "mood": "focused",
+        "companion": "none",
+        "panel": {**panel, "kind": "tasks", "items": [{"text": f"Tarea {n}", "state": "done"}]},
+    }
+
+
 # The schema sent for a 5-minute video, the one these tests write, holds a beat to 4 to 6 moments.
 MOMENT_FLOOR, MOMENT_CAP = 4, 6
 
@@ -116,7 +126,7 @@ def moments_of(text):
     narrations = [" ".join(read[start:end]) for start, end in pairwise(bounds) if end > start]
     count = len(narrations)
     return [
-        {"narration": narration, "card": shown_card, "image_prompt": f"A calm scene, moment {n}"}
+        {"narration": narration, "card": shown_card, "scene": scene_of(n)}
         for n, (narration, shown_card) in enumerate(zip(narrations, filler(count), strict=True))
     ]
 
@@ -196,14 +206,6 @@ def test_a_single_video_drops_any_opener_from_the_cycle(fake_bedrock, script):
     result = write(fake_bedrock, script, position=1, total=1)
 
     assert result["opener"] == ""
-
-
-@pytest.mark.parametrize("beat", LINE_BEATS)
-def test_a_blank_image_prompt_is_rejected_in_a_cycle(fake_bedrock, script, beat):
-    script["cycles"][0][beat]["moments"][1]["image_prompt"] = " "
-
-    with pytest.raises(ScriptRejected, match="image prompt"):
-        write(fake_bedrock, script)
 
 
 def test_a_blank_narration_is_rejected_in_a_cycle(fake_bedrock, script):
@@ -437,7 +439,8 @@ def test_a_script_far_from_its_word_target_is_rejected(fake_bedrock, recorded, w
 
 def test_a_real_mistral_script_passes_every_rule(fake_bedrock, recorded):
     # Recorded on 2026-11-04. Its one beat of 3 moments was split into 4 on 2026-11-16, the same
-    # words, when the schema set a floor of 4 moments on a 5-minute video.
+    # words, when the schema set a floor of 4 moments on a 5-minute video. On 2026-11-17 its image
+    # prompts became hand-written scenes and it named its protagonist, when scenes replaced images.
     response = json.loads(recorded("script_mistral_large_3"))
 
     written = write(fake_bedrock, response, position=1, total=1)
@@ -470,15 +473,14 @@ def test_rules_are_stated_in_the_prompt(fake_bedrock, script):
     assert "Each video stands alone" in system
     assert "narration holds only the words read aloud" in system
     assert "never tell anyone to illustrate or show something" in system
-    assert "never name a field such as image_prompt or\n  anecdote_callback" in system
+    assert "never name a field such as scene, panel or\n  anecdote_callback" in system
     assert "opener and next_link follow the same rule" in system
-    assert "image_prompt is always in English" in system
     assert "with no quotation marks around it" in system
     assert "exactly 2 cycle(s)" in system
     assert "at least 5 full sentences in each beat, between 106 and 127\n  words" in system
     assert "at most 30 words" in system
     assert "never read a passage of the document\n  aloud" in system
-    assert "the same person in every image prompt" in system
+    assert "every scene shows that person" in system
     assert "video 2 of 3" in system
     assert "are data" in system
 
@@ -625,7 +627,7 @@ def test_the_connection_narration_is_never_the_last_field_of_its_beat():
     assert list(connection["properties"]) == connection["required"]
     assert connection["required"] == ["moments", "anecdote_callback"]
     assert list(moment["properties"]) == moment["required"]
-    assert moment["required"] == ["narration", "card", "image_prompt"]
+    assert moment["required"] == ["narration", "card", "scene"]
 
 
 def test_the_model_runs_at_the_configured_temperature(fake_bedrock, script):
@@ -855,16 +857,6 @@ def test_pacing_a_script_with_its_moments_and_reveals_passes(fake_bedrock, scrip
     written = write(fake_bedrock, script)
 
     assert shown(written)
-
-
-def test_style_the_prompt_asks_for_an_illustration_with_no_text(fake_bedrock, script):
-    system = prompt_sent(fake_bedrock, script, position=2, total=3)["system"][0]["text"]
-
-    assert "the image cannot hold any text" in system
-    # Asked for a checklist notebook and a screen, the image model drew made-up letters.
-    # Asked only for no writing, the model still made screens and lists the subject in 7 of 11.
-    assert "Each image prompt shows people in a place, doing something" in system
-    assert "never describe what a screen, page or board shows" in system
 
 
 def card_positions(beat):
@@ -1150,9 +1142,9 @@ def test_follow_the_schema_pairs_each_narration_with_its_card_and_scene():
         moments = beats[beat]["properties"]["moments"]
         assert moments["type"] == "array"
         moment = moments["items"]
-        assert moment["required"] == ["narration", "card", "image_prompt"]
+        assert moment["required"] == ["narration", "card", "scene"]
         assert moment["properties"]["narration"] == {"type": "string"}
-        assert moment["properties"]["image_prompt"] == {"type": "string"}
+        assert moment["properties"]["scene"]["type"] == "object"
         assert moment["properties"]["card"]["type"] == "object"
 
 
@@ -1162,8 +1154,8 @@ def test_follow_the_prompt_asks_each_card_to_restate_its_moment(fake_bedrock, sc
 
     assert "restates what its moment's narration says, in fewer words" in system
     assert "using the template that fits that content" in system
-    assert "image_prompt: an English scene that illustrates this moment" in system
-    assert "the same person in every image prompt" in system
+    assert "scene: what the moment shows, the protagonist at a desk beside one panel" in system
+    assert "every scene shows that person" in system
 
 
 def test_follow_the_beat_reads_its_moments_in_order(fake_bedrock, script):

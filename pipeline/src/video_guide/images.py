@@ -77,7 +77,9 @@ def _prompts(script: dict) -> list[tuple[int, str, int, str]]:
         for number, cycle in enumerate(script["cycles"], start=1)
         for beat in LINE_BEATS
         for index, moment in enumerate(cycle[beat]["moments"])
-        if shows_scene(index, moment)
+        # Vector scenes replaced image prompts; only scripts stored before them still have one.
+        # ponytail: AC-no-image-step removes this step and its Stable Image grant.
+        if shows_scene(index, moment) and "image_prompt" in moment
     ]
 
 

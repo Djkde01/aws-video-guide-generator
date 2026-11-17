@@ -61,6 +61,9 @@ def render_props(
             reveals = _reveals(zones, start, frames, card_steps(card))
             shots.append({"kind": "card", "from": start, "frames": frames, "card": card,
                           "reveals": reveals})  # fmt: skip
+        elif first.scene:
+            # A vector scene is drawn by video/, so it needs no stored image.
+            shots.append({"kind": "scene", "from": start, "frames": frames, "scene": first.scene})
         else:
             shots.append({"kind": "image", "from": start, "frames": frames,
                           "image": visuals[first.visual], "zoom": first.zooms})  # fmt: skip

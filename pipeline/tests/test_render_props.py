@@ -83,16 +83,18 @@ def test_props_holds_one_card_across_its_zones_and_reveals_each_part_inside_it(p
             assert before["card"] != after["card"]
 
 
-def test_props_shows_scenes_zooming_and_maps_still_from_their_stored_images(paced):
+def test_props_draw_scenes_as_vectors_and_show_maps_still_from_their_stored_images(paced):
     segments, durations, visuals = paced
 
     props = render_props(segments, durations, visuals, "videos/v/audio")
 
     images = [shot for shot in props["shots"] if shot["kind"] == "image"]
-    assert {shot["zoom"] for shot in images} == {True, False}
+    assert images
     for shot in images:
         assert shot["image"] in visuals.values()
-        assert shot["zoom"] == ("/illustration-" in shot["image"])
+        assert "/map-" in shot["image"]
+        assert shot["zoom"] is False
+    assert [shot for shot in props["shots"] if shot["kind"] == "scene"]
 
 
 def test_props_reveals_parts_that_share_a_zone_one_after_another():

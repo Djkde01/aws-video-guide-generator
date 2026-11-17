@@ -119,8 +119,51 @@ CARD_SCHEMA = {
     ],
     "additionalProperties": False,
 }
+# The vector scene of a moment: the protagonist's mood, an optional companion, and one panel.
+# Every panel field is required, so the model always states its kind and leaves the fields of
+# the others empty. scenes.drawn_scene checks it against its kind.
+PROTAGONISTS = ["female", "male"]
+MOODS = ["neutral", "puzzled", "focused", "happy"]
+# teammate is the human who is not the protagonist.
+COMPANIONS = ["none", "robot", "teammate"]
+PANEL_KINDS = ["tasks", "code", "result", "message", "review"]
+TASK_STATES = ["done", "failed", "pending"]
+OUTCOMES = ["success", "failure", "warning"]
+SCENE_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "mood": {"type": "string", "enum": MOODS},
+        "companion": {"type": "string", "enum": COMPANIONS},
+        "panel": {
+            "type": "object",
+            "properties": {
+                "kind": {"type": "string", "enum": PANEL_KINDS},
+                "title": {"type": "string"},
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "text": {"type": "string"},
+                            "state": {"type": "string", "enum": TASK_STATES},
+                        },
+                        "required": ["text", "state"],
+                        "additionalProperties": False,
+                    },
+                },
+                "lines": {"type": "array", "items": {"type": "string"}},
+                "outcome": {"type": "string", "enum": OUTCOMES},
+                "text": {"type": "string"},
+            },
+            "required": ["kind", "title", "items", "lines", "outcome", "text"],
+            "additionalProperties": False,
+        },
+    },
+    "required": ["mood", "companion", "panel"],
+    "additionalProperties": False,
+}
 # One moment of an illustrated beat: a sentence or two, the card that restates them, and the
-# scene that illustrates them. The beat is read as its moments' narrations, in order.
+# scene that shows them. The beat is read as its moments' narrations, in order.
 MOMENTS_SCHEMA = {
     "type": "array",
     "items": {
@@ -128,9 +171,9 @@ MOMENTS_SCHEMA = {
         "properties": {
             "narration": {"type": "string"},
             "card": CARD_SCHEMA,
-            "image_prompt": {"type": "string"},
+            "scene": SCENE_SCHEMA,
         },
-        "required": ["narration", "card", "image_prompt"],
+        "required": ["narration", "card", "scene"],
         "additionalProperties": False,
     },
 }
@@ -139,6 +182,8 @@ SCRIPT_SCHEMA = {
     "type": "object",
     "properties": {
         "opener": {"type": "string"},
+        # Named once, before the cycles, so every scene shows the same person.
+        "protagonist": {"type": "string", "enum": PROTAGONISTS},
         "cycles": {
             "type": "array",
             "minItems": 1,
@@ -190,7 +235,7 @@ SCRIPT_SCHEMA = {
         },
         "closing": {"type": "string"},
     },
-    "required": ["opener", "cycles", "closing"],
+    "required": ["opener", "protagonist", "cycles", "closing"],
     "additionalProperties": False,
 }
 

@@ -19,7 +19,7 @@ from botocore.config import Config
 
 from video_guide.cost import CostLedger
 from video_guide.extract import extract_text
-from video_guide.images import drawable_script, illustrate_script
+from video_guide.images import illustrate_script
 from video_guide.limits import Limits
 from video_guide.maps import MAP_BEATS, render_card, render_highlights, render_stages, stages_of
 from video_guide.narration import media_seconds, narrate_segment
@@ -155,9 +155,8 @@ def script(event: dict, _context: object) -> dict:
             total=video["total"],
         )
         verified = verify_quotes(client, ledger, video_id, text, written)
-        drawable = drawable_script(client, ledger, video_id, verified)
     script_key = f"videos/{video_id}/script.json"
-    _write_json(s3, script_key, drawable)
+    _write_json(s3, script_key, verified)
     return {**event, "script_key": script_key}
 
 
@@ -236,7 +235,8 @@ def render(event: dict, _context: object) -> dict:
     with tempfile.TemporaryDirectory() as directory:
         work = Path(directory)
         images = {}
-        for visual in {shot.visual for shot in timeline.shots}:
+        # Vector scenes have no stored image; render_video refuses them, and Remotion draws them.
+        for visual in {shot.visual for shot in timeline.shots} & set(event["visuals"]):
             images[visual] = work / f"{visual}.png"
             s3.download_file(_bucket(), event["visuals"][visual], str(images[visual]))
         audio = {}
