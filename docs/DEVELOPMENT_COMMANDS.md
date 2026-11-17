@@ -58,6 +58,9 @@ Verified on 2026-11-04 with one test per package and one end-to-end test.
 | Type-check one package | `pnpm --filter infra typecheck` | scoped |
 | Synthesize the stack | `pnpm --filter infra exec cdk synth` | full |
 | Run the web app | `pnpm --filter web dev` | full |
+| Test the video package | `pnpm --filter video exec vitest run` | scoped |
+| Render the video fixture and check it | `pnpm --filter video run check:fixture` | scoped |
+| Preview compositions in Remotion Studio | `pnpm --filter video run studio` | full |
 | End to end | `bash scripts/e2e-gate.sh --all` | full |
 | One end-to-end criterion | `bash scripts/e2e-gate.sh AC-toolchain-runs` | scoped |
 | Test the evidence gate | `bash scripts/test-e2e-gate.sh` | full |

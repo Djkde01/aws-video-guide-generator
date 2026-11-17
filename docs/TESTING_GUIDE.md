@@ -10,6 +10,8 @@ Use this guide to turn a task's touched surface into a validation gate. All comm
 | Pipeline lint | ruff | `pipeline/` | Project-wide |
 | Infrastructure | Vitest with CDK `Template` assertions | `infra/test/` | `*.test.ts` |
 | Web unit | Vitest | Next to the component | `*.test.tsx` |
+| Video | Vitest on presentational components, rendered to markup at chosen frames | `video/tests/` | `*.test.ts(x)` |
+| Video render | Remotion render of a recorded props fixture, checked with ffprobe | `video/scripts/check-fixture.mjs` | `check:fixture` |
 | End to end | Playwright with video | `web/e2e/` | `*.spec.ts`, title starts with `AC-*` |
 
 ### Commands
@@ -20,11 +22,12 @@ Use this guide to turn a task's touched surface into a validation gate. All comm
 | Pipeline tests | `uv run --directory pipeline pytest` | `uv run --directory pipeline pytest tests/test_smoke.py` | Repository root | A non-empty `collected` count; pytest exits 5 when it selects nothing |
 | Pipeline by name | Not applicable | `uv run --directory pipeline pytest -k smoke` | Repository root | Selected tests above zero |
 | Pipeline lint | `uv run --directory pipeline ruff check .` | `uv run --directory pipeline ruff check tests/test_smoke.py` | Repository root | Exit code 0 |
-| TypeScript tests | `pnpm --filter infra exec vitest run && pnpm --filter web exec vitest run` | `pnpm --filter web exec vitest run src/App.test.tsx` | Repository root | A non-empty test count; Vitest fails when it selects nothing |
+| TypeScript tests | `pnpm --filter infra exec vitest run && pnpm --filter web exec vitest run && pnpm --filter video exec vitest run` | `pnpm --filter web exec vitest run src/App.test.tsx` | Repository root | A non-empty test count; Vitest fails when it selects nothing |
 | Lint and types | `pnpm -r lint && pnpm -r typecheck` | `pnpm --filter infra typecheck` | Repository root | Exit code 0. Type-checking is project-wide per package |
 | Infrastructure | `pnpm --filter infra exec cdk synth` | None; the stack synthesizes as a whole | Repository root | Template written, no AWS call |
 | End to end | `bash scripts/e2e-gate.sh --all` | `bash scripts/e2e-gate.sh AC-toolchain-runs` | Repository root | Tests pass and each has its video |
 | Evidence gate | `bash scripts/test-e2e-gate.sh` | None | Repository root | Eight `ok` lines |
+| Video render | `pnpm --filter video run check:fixture` | None | Repository root | `OK:` with the fixture's frame count; the first run downloads Chrome Headless Shell |
 
 Do not use `pnpm -r test` as a gate. It exits 0 when a package has no test script.
 
@@ -42,7 +45,7 @@ export default defineConfig({
 
 ## Mapping
 
-- **Source to test:** `pipeline/src/video_guide/<module>.py` maps to `pipeline/tests/test_<module>.py`. A component in `web/src/` maps to the test file beside it. A construct in `infra/lib/` maps to `infra/test/`.
+- **Source to test:** `pipeline/src/video_guide/<module>.py` maps to `pipeline/tests/test_<module>.py`. A component in `web/src/` maps to the test file beside it. A construct in `infra/lib/` maps to `infra/test/`. A component in `video/src/` maps to `video/tests/`; a change to the composition or to `pipeline/src/video_guide/render_props.py` also runs `check:fixture`.
 - **Behavior criterion to test:** each `AC-*` behavior criterion maps to one Playwright test whose title starts with that id.
 - **Consumers:** no affected-tests tool is planned. A change to a shared pipeline module (cost tracking, model configuration, schemas) runs all pipeline tests. A change to an API contract runs the pipeline and web tests, then the end-to-end suite.
 
@@ -67,7 +70,7 @@ Run the full suite when any of these change:
 
 ## Fallback
 
-When a scoped gate cannot be derived with confidence, run `uv run --directory pipeline pytest && pnpm --filter infra exec vitest run && pnpm --filter web exec vitest run && pnpm --filter infra exec cdk synth`.
+When a scoped gate cannot be derived with confidence, run `uv run --directory pipeline pytest && pnpm --filter infra exec vitest run && pnpm --filter web exec vitest run && pnpm --filter video exec vitest run && pnpm --filter infra exec cdk synth`.
 
 Run the full end-to-end suite at the Final Review, and only the tests a task touches during that task.
 

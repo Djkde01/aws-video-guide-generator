@@ -83,11 +83,16 @@ pipeline/           # Python Lambdas, managed with uv
   tests/            # pytest, mirrors src/video_guide/
 infra/              # CDK stack in TypeScript
 web/                # React with Vite
+video/              # Remotion compositions in React, drawn from render props
   e2e/              # Playwright tests with video evidence
 scripts/            # Evidence gate and its test
 ```
 
-`pipeline/` is a Python project. `infra/` and `web/` form a pnpm workspace at the repository root.
+`pipeline/` is a Python project. `infra/`, `web/` and `video/` form a pnpm workspace at the repository root.
+
+### Render props
+
+The Remotion migration (contract revision 11) splits the render at one seam. `pipeline/src/video_guide/render_props.py` turns the planned segments and their recorded durations into a JSON of frames at 30 fps: every shot with its start and length, every card part with its reveal frame, every image with its key, and the narration audio in order. `video/` only draws those props, with the six card templates as presentational React components that take the frame as a prop, so tests render them to markup at any frame. Assets are bundle files or URLs; the Render Lambda resolves stored keys. Until `T-remotion-deploy` switches the state machine, the deployed Render step still uses ffmpeg.
 
 ## Design choices
 
@@ -100,6 +105,7 @@ scripts/            # Evidence gate and its test
 | Function URL for the API | One Lambda, no new service, and the access code is checked in code anyway | API Gateway: throttling and usage plans this demo does not need |
 | Secrets Manager for the access code | The stack generates the value, so nobody types it into a command. Costs about 0.40 USD a month | SSM SecureString: free, but CloudFormation cannot create one |
 | pypdf | Text PDFs need no paid extraction | Textract: unnecessary cost, and OCR is out of scope |
+| Remotion for the render, in our own Lambda | Animated cards and smooth motion in React, from one props JSON; the Lambda stays in CDK with the current IAM and permissions boundary, and private outputs | Remotion Lambda: faster through many parallel functions, but deployed outside CDK, public renders by default, and more Lambda concurrency than a new account has. Switching later only changes the caller |
 | A plain loop for the script step | The bench shows the rejections come from the schema and the rewrite, which a few lines fix and the bench measures | LangGraph subgraph: new dependencies in the Lambda image, cost hooks to rewire, and no rejection it would fix; revisited after the demo |
 
 The Graphviz figures come from a local test with 7 colored nodes. The render spike also ran Graphviz and ffmpeg on a container-image Lambda; its timings are in [PERFORMANCE.md](PERFORMANCE.md).
