@@ -55,6 +55,7 @@ The proposed layout for application code (`pipeline/`, `infra/`, `web/`) is in [
 ### Planning
 
 - The active DWP plan is the only planning document. Do not create `odd/tasks/` files, SDD artifacts or Superpowers plans.
+- The owner's Obsidian vault mirrors this repo under `projects/aws-video-guide-generator/` as a read model; the DWP plan stays the only planning document. When the `project-brain` skill is installed, run its sync after `/dwp-create`, when an execute or resume run stops, and after a merge.
 - For anything above a micro-tier plan, run grilling before `/dwp-create`.
 - `/grilling` may ask a full round of questions. Everywhere else, ask one question at a time.
 
