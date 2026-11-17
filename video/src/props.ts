@@ -14,7 +14,21 @@ export type Card = {
 
 export type CardShot = { kind: "card"; from: number; frames: number; card: Card; reveals: number[] };
 export type ImageShot = { kind: "image"; from: number; frames: number; image: string; zoom: boolean };
-export type Shot = CardShot | ImageShot;
+// A vector scene: the protagonist at the desk, an optional companion, and one panel.
+export type Character = "female" | "male" | "robot";
+export type Mood = "neutral" | "puzzled" | "focused" | "happy";
+export type Panel = {
+  kind: "tasks" | "code" | "result" | "message" | "review";
+  title: string;
+  items: { text: string; state: "done" | "failed" | "pending" }[];
+  lines: string[];
+  outcome: "success" | "failure" | "warning";
+  text: string;
+};
+// companion is "" when the protagonist is alone, so two characters at most share the screen.
+export type Scene = { protagonist: "female" | "male"; companion: Character | ""; mood: Mood; panel: Panel };
+export type SceneShot = { kind: "scene"; from: number; frames: number; scene: Scene };
+export type Shot = CardShot | ImageShot | SceneShot;
 export type AudioSlot = { src: string; from: number; frames: number };
 
 export type RenderProps = {

@@ -2,7 +2,8 @@ import { Audio } from "@remotion/media";
 import type { ReactNode } from "react";
 import { AbsoluteFill, Easing, Img, interpolate, Sequence, useCurrentFrame, useVideoConfig } from "remotion";
 import { CardView } from "./cards";
-import { assetSrc, type CardShot, type ImageShot, type RenderProps } from "./props";
+import { assetSrc, type CardShot, type ImageShot, type RenderProps, type SceneShot, type Shot } from "./props";
+import { SceneView } from "./scenes";
 import { COLORS, FADE_FRAMES, FONT } from "./theme";
 
 // A scene zooms in by this share over its shot, as the ffmpeg render did.
@@ -57,6 +58,22 @@ const ImageScene = ({ shot, length }: { shot: ImageShot; length: number }) => {
   );
 };
 
+const VectorScene = ({ shot }: { shot: SceneShot }) => {
+  const frame = useCurrentFrame();
+  const { fps } = useVideoConfig();
+  return (
+    <AbsoluteFill>
+      <SceneView scene={shot.scene} frame={frame} fps={fps} />
+    </AbsoluteFill>
+  );
+};
+
+const ShotView = ({ shot, length }: { shot: Shot; length: number }) => {
+  if (shot.kind === "card") return <CardScene shot={shot} />;
+  if (shot.kind === "scene") return <VectorScene shot={shot} />;
+  return <ImageScene shot={shot} length={length} />;
+};
+
 const FadeIn = ({ children }: { children: ReactNode }) => {
   const opacity = interpolate(useCurrentFrame(), [0, FADE_FRAMES], [0, 1], { extrapolateRight: "clamp" });
   return <AbsoluteFill style={{ opacity }}>{children}</AbsoluteFill>;
@@ -83,7 +100,7 @@ export const Video = ({ shots, audio, durationInFrames }: RenderProps) => (
       const length = shot.frames + (index < shots.length - 1 ? FADE_FRAMES : 0);
       return (
         <Sequence key={index} from={shot.from} durationInFrames={length}>
-          <FadeIn>{shot.kind === "card" ? <CardScene shot={shot} /> : <ImageScene shot={shot} length={length} />}</FadeIn>
+          <FadeIn><ShotView shot={shot} length={length} /></FadeIn>
         </Sequence>
       );
     })}
