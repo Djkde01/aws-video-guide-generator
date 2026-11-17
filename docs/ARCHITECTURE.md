@@ -94,11 +94,13 @@ scripts/            # Evidence gate and its test
 
 The Remotion migration (contract revision 11) splits the render at one seam. `pipeline/src/video_guide/render_props.py` turns the planned segments and their recorded durations into a JSON of frames at 30 fps: every shot with its start and length, every card part with its reveal frame, every image with its key, and the narration audio in order. `video/` only draws those props, with the six card templates as presentational React components that take the frame as a prop, so tests render them to markup at any frame. Assets are bundle files or URLs; the Render Lambda resolves stored keys. Until `T-remotion-deploy` switches the state machine, the deployed Render step still uses ffmpeg.
 
+Each concept or expansion beat is one `map` shot. It carries the script's visual as data, its quote as caption, the frame each node or table row shows from, and the parts marked in turn once all are shown. These frames are the zone starts the PNG stages used, so the reveal timing does not change. For a graph, `maps.map_layout` runs `dot -Tjson` on the same DOT the PNG stages came from and scales it to the frame, so node boxes, label lines, edge curves and the caption keep the positions and text sizes of the PNGs. Steps and tables need no layout engine: `video/src/maps.tsx` draws them as flex boxes and an HTML table, with text of 32 px or more. React animates what Graphviz placed: nodes fade in, edges draw once both ends show, and a marked node or row lights up. The PNG stages stay only for the ffmpeg render, until `T-remotion-deploy` removes it.
+
 ## Design choices
 
 | Choice | Why | Alternative rejected |
 |--------|-----|---------------------|
-| Graphviz for maps, steps and tables | About 0.06 s per stage and 50 MB, no browser, native 16:9, stable layout when hiding nodes | Mermaid: about 1.26 s per stage, 730 MB with a headless browser |
+| Graphviz to lay out maps, React to draw them | Graphviz takes about 0.06 s and 50 MB, needs no browser and keeps the layout stable when hiding nodes; React animates the positions it computes | Mermaid: about 1.26 s per stage, 730 MB with a headless browser. A JavaScript layout library: a new dependency for what Graphviz already solves |
 | Mistral Large 3 for scripts | Answered on this account, supports structured output, kept to the word target and verified its quotes in trials on 2026-11-04 | Claude Sonnet 5.5: account restriction returns 403. DeepSeek V3.2: 355 of 750 words, one quote not found |
 | Images with zoom | Keeps a 5-minute video near the 1 USD target | Generative video: cost |
 | Polly generative | AWS native, no endpoint to run | SageMaker speech models: endpoint cost |
