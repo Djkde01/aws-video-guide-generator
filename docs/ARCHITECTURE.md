@@ -46,7 +46,7 @@ Audio duration sets the timing: narration is synthesized one zone at a time, and
 
 - A Step Functions Standard workflow with an inline Map per scene, limited concurrency (about 5) and retries with backoff.
 - Lambdas pass S3 keys between steps, never media, because state payloads are limited in size.
-- Rendering uses a container-image Lambda, with up to 10 GB of memory and of `/tmp`, and a 15-minute limit.
+- Rendering uses a container-image Lambda, with 3008 MB of memory (this account's cap), 4 GB of `/tmp`, and a 15-minute limit.
 
 ## Web application
 

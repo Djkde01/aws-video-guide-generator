@@ -197,8 +197,8 @@ export class VideoGuideStack extends Stack {
           cmd: ["video/lambda/render.handler"],
         }),
         architecture: Architecture.X86_64,
-        // The most Lambda gives, and with it 6 vCPUs for Chrome's tabs and the encoder.
-        memorySize: 10240,
+        // The account caps Lambda at 3008 MB (about 2 vCPUs) until a quota increase; 10240 gives 6.
+        memorySize: 3008,
         ephemeralStorageSize: Size.gibibytes(4),
         timeout: renderStep.timeout,
         logGroup: new LogGroup(this, "RenderLogs", {

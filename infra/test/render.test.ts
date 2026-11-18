@@ -22,7 +22,7 @@ describe("AC-render-lambda-synth", () => {
   it("renders on a Node container Lambda with room for Chrome", () => {
     expect(render, "Render function").toBeDefined();
     expect(render.PackageType).toBe("Image");
-    expect(render.MemorySize).toBe(10240);
+    expect(render.MemorySize).toBe(3008);
     expect(render.Timeout).toBe(900);
     expect(render.Architectures).toEqual(["x86_64"]);
     expect(render.EphemeralStorage.Size).toBeGreaterThanOrEqual(4096);
