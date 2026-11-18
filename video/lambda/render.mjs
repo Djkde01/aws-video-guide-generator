@@ -65,6 +65,7 @@ const bestEffort = async (what, action) => {
  *   renderMedia?: (options: any) => Promise<unknown>,
  *   deadlineMarginMs?: number,
  *   site?: string,
+ *   concurrency?: number | null,
  * }} dependencies
  */
 export const makeHandler = ({
@@ -74,6 +75,8 @@ export const makeHandler = ({
   renderMedia: render = renderMedia,
   deadlineMarginMs = DEADLINE_MARGIN_MS,
   site = SITE,
+  // Chrome tabs rendering frames at once; null lets Remotion use half the vCPUs.
+  concurrency = null,
 }) => async (event, context) => {
   const started = firstInvocation ? performance.timeOrigin : Date.now();
   firstInvocation = false;
@@ -99,7 +102,7 @@ export const makeHandler = ({
 
     const composition = await select({ serveUrl, id: "Video", inputProps: props });
     const output = join(work, "video.mp4");
-    await render({ composition, serveUrl, codec: "h264", outputLocation: output, inputProps: props, cancelSignal });
+    await render({ composition, serveUrl, codec: "h264", outputLocation: output, inputProps: props, cancelSignal, concurrency });
     const videoKey = `videos/${videoId}/video.mp4`;
     await storage.put(videoKey, await readFile(output), "video/mp4");
     return { ...event, video_key: videoKey, duration_seconds: props.durationInFrames / props.fps };
@@ -114,6 +117,10 @@ export const makeHandler = ({
 
 let deployed;
 export const handler = (event, context) => {
-  deployed ??= makeHandler({ storage: s3Storage(process.env.BUCKET), spendLimitUsd: Number(process.env.SPEND_LIMIT_USD) });
+  deployed ??= makeHandler({
+    storage: s3Storage(process.env.BUCKET),
+    spendLimitUsd: Number(process.env.SPEND_LIMIT_USD),
+    concurrency: Number(process.env.RENDER_CONCURRENCY) || null,
+  });
   return deployed(event, context);
 };

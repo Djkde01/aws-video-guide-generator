@@ -205,7 +205,8 @@ export class VideoGuideStack extends Stack {
           retention: RetentionDays.ONE_WEEK,
           removalPolicy: RemovalPolicy.DESTROY,
         }),
-        environment: { BUCKET: bucket.bucketName, SPEND_LIMIT_USD: spendLimitUsd },
+        // Remotion's default, half the vCPUs, is one tab here; the first real render took 14 minutes with it.
+        environment: { BUCKET: bucket.bucketName, SPEND_LIMIT_USD: spendLimitUsd, RENDER_CONCURRENCY: "2" },
       }),
       bucket,
     );

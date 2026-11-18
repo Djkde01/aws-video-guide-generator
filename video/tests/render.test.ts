@@ -62,6 +62,25 @@ describe("Render handler", () => {
     expect(storage.reads).toContain("videos/v/audio/a.mp3");
   });
 
+  it("renders with the Chrome tabs it is given", async () => {
+    const storage = fakeStorage();
+    let concurrency: unknown;
+    const handler = makeHandler({
+      storage,
+      site: SITE,
+      spendLimitUsd: 50,
+      concurrency: 2,
+      selectComposition: async () => ({ id: "Video" }),
+      renderMedia: async (options: { concurrency?: number; outputLocation?: string | null }) => {
+        concurrency = options.concurrency;
+        await renders("ok").renderMedia(options);
+      },
+    });
+
+    await handler(EVENT, context());
+    expect(concurrency).toBe(2);
+  });
+
   it("records the cost of a failed render and rethrows the render's own error", async () => {
     const storage = fakeStorage();
     const handler = makeHandler({ storage, site: SITE, spendLimitUsd: 50, ...renders(new Error("Chrome crashed")) });

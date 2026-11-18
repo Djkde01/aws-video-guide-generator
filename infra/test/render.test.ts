@@ -81,8 +81,9 @@ describe("AC-render-lambda-synth", () => {
     expect(rest).toEqual([]);
   });
 
-  it("gives the render the spend limit and the bucket", () => {
-    expect(Object.keys(render.Environment.Variables).sort()).toEqual(["BUCKET", "SPEND_LIMIT_USD"]);
+  it("gives the render the spend limit, the bucket and its Chrome tabs", () => {
+    expect(Object.keys(render.Environment.Variables).sort()).toEqual(["BUCKET", "RENDER_CONCURRENCY", "SPEND_LIMIT_USD"]);
+    expect(render.Environment.Variables.RENDER_CONCURRENCY).toBe("2");
   });
 
   it("passes the render props from the step that plans them", () => {
