@@ -40,7 +40,9 @@ const fakeStorage = ({ costs = [] as string[], failCostWrite = false } = {}) => 
 const context = (remainingMs = 900_000) => ({ memoryLimitInMB: "10240", getRemainingTimeInMillis: () => remainingMs });
 const costKeys = (storage: ReturnType<typeof fakeStorage>) =>
   [...storage.objects.keys()].filter((key) => key.startsWith("costs/v/render/"));
+const fakeBrowser = () => ({ closed: false, close: async function () { this.closed = true; } });
 const renders = (outcome: "ok" | Error) => ({
+  openBrowser: async () => fakeBrowser(),
   selectComposition: async () => ({ id: "Video" }),
   renderMedia: async ({ outputLocation }: { outputLocation?: string | null }) => {
     if (outcome !== "ok") throw outcome;
@@ -70,6 +72,7 @@ describe("Render handler", () => {
       site: SITE,
       spendLimitUsd: 50,
       concurrency: 2,
+      openBrowser: async () => fakeBrowser(),
       selectComposition: async () => ({ id: "Video" }),
       renderMedia: async (options: { concurrency?: number; outputLocation?: string | null }) => {
         concurrency = options.concurrency;
@@ -79,6 +82,36 @@ describe("Render handler", () => {
 
     await handler(EVENT, context());
     expect(concurrency).toBe(2);
+  });
+
+  it("opens Chrome again when a cold container misses its launch timeout, and renders in that one browser", async () => {
+    const storage = fakeStorage();
+    const browser = fakeBrowser();
+    const used: unknown[] = [];
+    let launches = 0;
+    const handler = makeHandler({
+      storage,
+      site: SITE,
+      spendLimitUsd: 50,
+      openBrowser: async () => {
+        launches += 1;
+        if (launches === 1) throw new Error("Timed out after 25000 ms while trying to connect to the browser!");
+        return browser;
+      },
+      selectComposition: async ({ puppeteerInstance }: { puppeteerInstance?: unknown }) => {
+        used.push(puppeteerInstance);
+        return { id: "Video" };
+      },
+      renderMedia: async (options: { puppeteerInstance?: unknown; outputLocation?: string | null }) => {
+        used.push(options.puppeteerInstance);
+        await renders("ok").renderMedia(options);
+      },
+    });
+
+    await expect(handler(EVENT, context())).resolves.toMatchObject({ video_key: "videos/v/video.mp4" });
+    expect(launches).toBe(2);
+    expect(used).toEqual([browser, browser]);
+    expect(browser.closed).toBe(true);
   });
 
   it("records the cost of a failed render and rethrows the render's own error", async () => {
@@ -112,6 +145,7 @@ describe("Render handler", () => {
       site: SITE,
       spendLimitUsd: 50,
       deadlineMarginMs: 1_000,
+      openBrowser: async () => fakeBrowser(),
       selectComposition: async () => ({ id: "Video" }),
       renderMedia: ({ cancelSignal }: { cancelSignal?: (callback: () => void) => void }) =>
         new Promise<void>((_, reject) => cancelSignal?.(() => ((cancelled = true), reject(new Error("renderMedia() got cancelled"))))),
