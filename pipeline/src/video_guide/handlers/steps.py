@@ -19,7 +19,6 @@ from botocore.config import Config
 
 from video_guide.cost import CostLedger
 from video_guide.extract import extract_text
-from video_guide.images import illustrate_script
 from video_guide.limits import Limits
 from video_guide.maps import MAP_BEATS, render_card, render_highlights, render_stages, stages_of
 from video_guide.narration import media_seconds, narrate_segment
@@ -161,20 +160,10 @@ def script(event: dict, _context: object) -> dict:
     return {**event, "script_key": script_key}
 
 
-def illustrate(event: dict, _context: object) -> dict:
-    s3 = boto3.client("s3")
-    video_id = event["video"]["video_id"]
-    written = _read_json(s3, event["script_key"])
-    client = boto3.client("bedrock-runtime", config=BEDROCK_CONFIG)
-    with step_ledger(s3, video_id, "illustrate") as ledger:
-        visuals = illustrate_script(client, s3, ledger, video_id, _bucket(), written)
-    return {**event, "visuals": visuals}
-
-
 def maps(event: dict, _context: object) -> dict:
     s3 = boto3.client("s3")
     video_id = event["video"]["video_id"]
-    visuals = dict(event["visuals"])
+    visuals: dict[str, str] = {}
     written = _read_json(s3, event["script_key"])
 
     def upload(visual: str, image: Path) -> None:

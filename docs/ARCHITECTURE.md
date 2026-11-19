@@ -11,8 +11,7 @@ flowchart TD
     C --> D[Write script for each video]
     D --> E[Verify literal quotes, numbers and quotes on cards in code]
     E --> H[Synthesize narration per zone]
-    H --> F[Generate the illustrations the script shows]
-    F --> G[Render cards and visual stages: map, steps or table]
+    H --> G[Render cards and visual stages: map, steps or table]
     G --> P[Plan the render props in frames]
     P --> I[Render MP4 with Remotion]
     I --> J[Store video, transcript and real cost]
@@ -25,13 +24,12 @@ flowchart TD
 | Write script | Topic | Structured script with narrative beats | Mistral Large 3, structured output |
 | Verify quotes | Script and text | Accepted script, or one retry; cards checked against their templates and the text | Code on Lambda |
 | Narration | Script zones | Audio in S3, duration per zone | Amazon Polly generative |
-| Illustrations | Image prompts of scripts stored before vector scenes | None for a script with vector scenes; the step goes with `AC-no-image-step` | Stable Image Core on Bedrock |
 | Beat visuals | Map, steps or table JSON from the script | One image per reveal stage and per marked node or row | Graphviz on Lambda |
 | Cards | Cards of the moments that show one, the opener and the closing | One full-frame image per reveal step of each card | Graphviz on Lambda |
 | Render props | Script, timing and the keys of images and audio | `videos/<id>/render-props.json` | Code on Lambda |
 | Render | The render props | MP4 | Remotion and Chrome Headless Shell on a Node container-image Lambda |
 
-The workflow runs Script, Narrate, Illustrate, Maps, RenderProps and Render in that order. The script already says what each moment shows, so the images and cards do not depend on the narration; Render takes each frame's length from the recorded audio.
+The workflow runs Script, Narrate, Maps, RenderProps and Render in that order. The script already says what each moment shows, so the images and cards do not depend on the narration; Render takes each frame's length from the recorded audio.
 
 Audio duration sets the timing: narration is synthesized one zone at a time, and each zone's length decides how long its image, card or map stage stays on screen.
 
@@ -78,7 +76,7 @@ Single-tenant CDK stack in TypeScript, deployed to `us-west-2`. The Python Lambd
 | Video metadata | `videos/<video id>/metadata.json` in the media bucket | One tenant and a handful of videos need no database. Move to DynamoDB if listing by prefix gets slow |
 | Spend records | Empty objects at `costs/<owner>/<step>/<attempt>/<usd>` | Listing them gives the total in one call, and retries add to it instead of replacing it |
 
-Each video's metadata also holds `steps`: for the plan, script, illustrate and narrate steps, the model or voice, its parameters and a SHA-256 hash of the step's prompt templates (`step_config.py`). The hash names a configuration and holds no document text, so two runs can be compared step by step.
+Each video's metadata also holds `steps`: for the plan, script and narrate steps, the model or voice, its parameters and a SHA-256 hash of the step's prompt templates (`step_config.py`). The hash names a configuration and holds no document text, so two runs can be compared step by step.
 
 Steps running at once can read the same spend total, so the limit can be passed by a few cents. The code stops at 49 USD, and the 1 USD left covers the spikes, which spent before these records existed.
 

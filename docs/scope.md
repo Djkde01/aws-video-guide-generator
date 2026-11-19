@@ -58,7 +58,7 @@ Everything runs in `us-west-2`, the region verified for these models.
 |------|-----------------|
 | Text extraction | pypdf |
 | Script writing | Mistral Large 3 on Amazon Bedrock, with structured output |
-| Scenes | Animated vector scenes drawn by the `video/` package from fields the script model fills. They replaced Stable Image Core on 2026-11-16; its step and permission go with `AC-no-image-step`. |
+| Scenes | Animated vector scenes drawn by the `video/` package from fields the script model fills. They replaced Stable Image Core on 2026-11-16, and the image step and its permission are gone. |
 | Concept maps | Graphviz |
 | Narration | Amazon Polly generative, es-US, with the voice Pedro, chosen by the owner by ear over Andrés (es-MX), Lupe and Carlos. |
 | Rendering | ffmpeg on a container-image Lambda |

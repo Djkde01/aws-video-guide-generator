@@ -14,7 +14,6 @@ from video_guide.handlers import steps
 REPLAYABLE = {
     "script": steps.script,
     "narrate": steps.narrate,
-    "illustrate": steps.illustrate,
     "maps": steps.maps,
     "render": steps.render,
 }

@@ -41,7 +41,7 @@ def stored_run(aws, monkeypatch):
         "video": document["videos"][0],
     }
     inputs = {}
-    for name in ("Script", "Narrate", "Illustrate", "Maps", "Render"):
+    for name in ("Script", "Narrate", "Maps", "Render"):
         inputs[name] = state
         state = getattr(steps, name.lower())(state, None)
     return inputs

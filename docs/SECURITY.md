@@ -42,7 +42,6 @@ Each Lambda gets its own role with only what its step needs:
 | Extract | Read `uploads/`, write `documents/` |
 | Plan | Read `documents/`, invoke the script model, read and write spend records |
 | Script | Read `documents/`, write `videos/`, invoke the script model, read and write spend records |
-| Illustrate | Read and write `videos/`, invoke the image model, read and write spend records |
 | Maps | Read and write `videos/` |
 | Narrate | Read and write `videos/`, `polly:SynthesizeSpeech`, read and write spend records |
 | Render props | Read `videos/`, write `videos/*/render-props.json` |

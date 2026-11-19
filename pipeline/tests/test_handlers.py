@@ -14,7 +14,7 @@ from video_guide.cost import SpendLimitExceeded
 from video_guide.extract import DocumentRejected
 from video_guide.handlers import steps
 from video_guide.render import narrated_zones, plan_segments
-from video_guide.script import LINE_BEATS, transcript
+from video_guide.script import transcript
 
 FIXTURES = pathlib.Path(__file__).parent / "fixtures"
 BUCKET = "videoguide-test"
@@ -146,7 +146,7 @@ def test_every_step_finds_what_the_earlier_steps_left(aws, monkeypatch):
         "text_key": document["text_key"],
         "video": document["videos"][0],
     }
-    for step in (steps.script, steps.narrate, steps.illustrate, steps.maps, steps.render):
+    for step in (steps.script, steps.narrate, steps.maps, steps.render):
         state = step(state, None)
     result = steps.store_metadata(state, None)
 
@@ -257,31 +257,13 @@ def test_spend_is_recorded_even_when_the_step_fails_afterwards(aws):
     assert len(cost_keys(aws["s3"], "costs/doc1-1/")) == 1
 
 
-def test_illustrate_draws_no_image_for_vector_scenes(aws):
+def test_maps_starts_the_visuals_now_that_no_step_illustrates(aws):
     stored(aws["s3"], script_with_real_quote())
 
-    state = steps.illustrate(video_state(**STORED), None)
+    state = steps.maps(video_state(**STORED), None)
 
-    assert state["visuals"] == {}
-    assert aws["bedrock-runtime"].calls == 0
-
-
-def test_illustrate_still_draws_the_scenes_of_a_script_stored_before_vector_scenes(aws):
-    script = script_with_real_quote()
-    for cycle in script["cycles"]:
-        for beat in LINE_BEATS:
-            for moment in cycle[beat]["moments"]:
-                moment["image_prompt"] = moment.pop("scene") and "A developer at her desk"
-    stored(aws["s3"], script)
-
-    state = steps.illustrate(video_state(**STORED), None)
-
-    scenes = {s.visual for s in plan_segments(script) if s.zooms}
-    assert set(state["visuals"]) == scenes
-    assert len(scenes) > 4
-    first = "videos/doc1-1/images/illustration-1-anecdote-0.png"
-    assert state["visuals"]["illustration-1-anecdote-0"] == first
-    assert aws["s3"].objects[first] == b"png-bytes"
+    assert state["visuals"]["closing"] == "videos/doc1-1/maps/closing.png"
+    assert not hasattr(steps, "illustrate")
 
 
 def test_maps_shows_the_quote_only_on_the_concept_map(aws, monkeypatch):
@@ -296,7 +278,7 @@ def test_maps_shows_the_quote_only_on_the_concept_map(aws, monkeypatch):
 
     monkeypatch.setattr(steps, "render_stages", spy)
 
-    steps.maps(video_state(**STORED, visuals={}), None)
+    steps.maps(video_state(**STORED), None)
 
     expected = []
     for cycle in script["cycles"]:
@@ -309,13 +291,12 @@ def test_maps_adds_every_map_stage_and_card_under_the_visual_the_plan_names(aws)
     script["opener"] = "Este es el primer video de la serie."
     stored(aws["s3"], script)
 
-    state = steps.maps(video_state(**STORED, visuals={"illustration-1": "k"}), None)
+    state = steps.maps(video_state(**STORED), None)
 
     segments = plan_segments(script)
     needed = {s.visual for s in segments if not s.zooms}
     assert {visual.split("-")[0] for visual in needed} == {"card", "map", "closing", "opener"}
     assert needed <= set(state["visuals"])
-    assert state["visuals"]["illustration-1"] == "k"
     first = state["visuals"]["map-1-concept-1"]
     assert aws["s3"].objects[first].startswith(b"\x89PNG")
 
@@ -445,14 +426,13 @@ def stored_metadata(aws):
 def test_config_version_records_each_model_and_voice_step(aws):
     used = stored_metadata(aws)["steps"]
 
-    for step in ("plan", "script", "illustrate"):
+    assert "illustrate" not in used
+    for step in ("plan", "script"):
         assert used[step]["model_id"]
         assert len(used[step]["prompt_sha256"]) == 64
     assert used["script"]["model_id"] == config.SCRIPT_MODEL_ID
     assert used["script"]["temperature"] == config.SCRIPT_TEMPERATURE
     assert used["script"]["max_tokens"] == script_module.MAX_OUTPUT_TOKENS
-    assert used["illustrate"]["model_id"] == config.IMAGE_MODEL_ID
-    assert used["illustrate"]["option"] == config.IMAGE_OPTION
     assert used["narrate"] == {
         "voice": config.NARRATION_VOICE,
         "engine": config.NARRATION_ENGINE,
@@ -466,13 +446,13 @@ def test_config_version_hash_changes_with_the_prompt(aws, monkeypatch):
     after = stored_metadata(aws)["steps"]
 
     assert after["script"]["prompt_sha256"] != before["script"]["prompt_sha256"]
-    assert after["illustrate"]["prompt_sha256"] == before["illustrate"]["prompt_sha256"]
+    assert after["plan"]["prompt_sha256"] == before["plan"]["prompt_sha256"]
 
 
 def test_maps_adds_the_closing_card(aws):
     stored(aws["s3"], script_with_real_quote())
 
-    state = steps.maps(video_state(**STORED, visuals={}), None)
+    state = steps.maps(video_state(**STORED), None)
 
     assert state["visuals"]["closing"] == "videos/doc1-1/maps/closing.png"
     assert aws["s3"].objects[state["visuals"]["closing"]].startswith(b"\x89PNG")
