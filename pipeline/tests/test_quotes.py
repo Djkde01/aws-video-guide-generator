@@ -69,14 +69,15 @@ def test_real_quotes_are_accepted_without_calling_the_model(fake_bedrock, script
 def test_an_invented_quote_retries_once_and_uses_the_new_segment(fake_bedrock, script):
     script["cycles"][1]["concept"]["quote"] = "Invented."
     original_map = script["cycles"][1]["concept"]["map"]
-    client = fake_bedrock(rewrite("A criterion closes only when its gate passes."))
+    narration = "Un reporte no cierra un criterio: lo cierra su gate."
+    client = fake_bedrock(rewrite("A criterion closes only when its gate passes.", narration))
 
     result = verify_quotes(client, ledger(), "video", DOCUMENT, script)
 
     assert len(client.requests) == 1
     concept = result["cycles"][1]["concept"]
     assert concept["quote"] == "A criterion closes only when its gate passes."
-    assert concept["narration"] == "Narración corregida."
+    assert concept["narration"] == narration
     assert concept["map"] == original_map
 
 
@@ -124,7 +125,7 @@ def test_a_rewritten_narration_never_reads_its_markdown(fake_bedrock, script):
     narration = (
         "Esta etapa exige **'Grilling skill'** como dueño y deja como resultado "
         "**'Settled decisions, with nothing silently assumed'**, asegurando que no queden "
-        "suposiciones ocultas en el proceso."
+        "suposiciones ocultas en el proceso. Hay un dueño único para cada capa."
     )
     client = fake_bedrock(rewrite("Each layer has a single owner.", narration))
 
@@ -133,6 +134,32 @@ def test_a_rewritten_narration_never_reads_its_markdown(fake_bedrock, script):
     assert result["cycles"][0]["concept"]["narration"] == (
         "Esta etapa exige 'Grilling skill' como dueño y deja como resultado 'Settled decisions, "
         "with nothing silently assumed', asegurando que no queden suposiciones ocultas en el "
-        "proceso."
+        "proceso. Hay un dueño único para cada capa."
     )
     assert "*" not in transcript(result)
+
+
+def test_the_retry_asks_to_read_the_maps_anchors_in_stage_order(fake_bedrock, script):
+    script["cycles"][0]["concept"]["quote"] = "Invented."
+    narration = "Hay un dueño único para cada capa."
+    client = fake_bedrock(rewrite("Each layer has a single owner.", narration))
+
+    verify_quotes(client, ledger(), "video", DOCUMENT, script)
+
+    request = client.requests[0]
+    asked = request["messages"][0]["content"][0]["text"]
+    assert asked.index('"un dueño único"') < asked.index('"cada capa"')
+    assert "word for word" in request["system"][0]["text"]
+
+
+def test_a_rewrite_that_drops_an_anchor_keeps_the_synced_narration(fake_bedrock, script):
+    # A narration that never reads a map's anchors reveals every part at its end.
+    script["cycles"][0]["concept"]["quote"] = "Invented."
+    synced = script["cycles"][0]["concept"]["narration"]
+    client = fake_bedrock(rewrite("Each layer has a single owner.", "Cada capa tiene un dueño."))
+
+    result = verify_quotes(client, ledger(), "video", DOCUMENT, script)
+
+    concept = result["cycles"][0]["concept"]
+    assert concept["narration"] == synced
+    assert concept["quote"] == "Each layer has a single owner."
