@@ -25,7 +25,7 @@ describe("AC-infra-limits", () => {
 
   it("gives every step that spends the spend limit", () => {
     const functions = functionsByHandler(synthesize());
-    for (const step of ["plan", "script", "illustrate", "narrate"]) {
+    for (const step of ["plan", "script", "narrate"]) {
       const variables = functions[`video_guide.handlers.steps.${step}`].Environment.Variables;
       expect(variables.SPEND_LIMIT_USD, step).toBe("49");
     }

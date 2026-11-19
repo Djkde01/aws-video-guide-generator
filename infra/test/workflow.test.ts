@@ -23,7 +23,7 @@ describe("AC-infra-workflow", () => {
 
   it("gives every task bounded retries with backoff", () => {
     expect(allTasks.map(([name]) => name).sort()).toEqual(
-      ["Extract", "Illustrate", "Maps", "Narrate", "Plan", "Render", "RenderProps", "Script", "StoreMetadata"].sort(),
+      ["Extract", "Maps", "Narrate", "Plan", "Render", "RenderProps", "Script", "StoreMetadata"].sort(),
     );
     for (const [name, task] of allTasks) {
       const retrying = (task.Retry as Record<string, any>[]).filter((rule) => rule.MaxAttempts > 0);
@@ -84,6 +84,6 @@ describe("AC-infra-workflow", () => {
       order.push(current);
       current = map.ItemProcessor.States[current].Next;
     }
-    expect(order).toEqual(["Script", "Narrate", "Illustrate", "Maps", "RenderProps", "Render", "StoreMetadata"]);
+    expect(order).toEqual(["Script", "Narrate", "Maps", "RenderProps", "Render", "StoreMetadata"]);
   });
 });

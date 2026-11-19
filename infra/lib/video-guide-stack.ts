@@ -33,7 +33,6 @@ import type { Construct } from "constructs";
 export const REGION = "us-west-2";
 
 const SCRIPT_MODEL = "mistral.mistral-large-3-675b-instruct";
-const IMAGE_MODEL = "stability.stable-image-core-v1:1";
 const BUDGET_USD = 50;
 // The code stops 1 USD early, which covers what the spikes spent before these records existed.
 const DEFAULT_SPEND_LIMIT_USD = "49";
@@ -143,17 +142,6 @@ export class VideoGuideStack extends Stack {
       spends: true,
       models: [SCRIPT_MODEL],
     });
-    const illustrate = task({
-      name: "Illustrate",
-      handler: "illustrate",
-      // Up to about 12 scenes, drawn in turn. One took 5.4 seconds with its cold start, so this
-      // leaves room for a reworded retry or a slow call, but not for many stalled ones.
-      timeout: Duration.minutes(13),
-      reads: ["videos"],
-      writes: ["videos"],
-      spends: true,
-      models: [IMAGE_MODEL],
-    });
     const maps = task({
       name: "Maps",
       handler: "maps",
@@ -231,7 +219,6 @@ export class VideoGuideStack extends Stack {
     }).itemProcessor(
       Chain.start(script)
         .next(narrate)
-        .next(illustrate)
         .next(maps)
         .next(renderProps)
         .next(render)
