@@ -6,7 +6,14 @@ import pytest
 
 from video_guide import config
 from video_guide.cost import CostLedger, SpendLimitExceeded
-from video_guide.narration import MAX_ZONE_WORDS, narrate_segment, split_text, zones
+from video_guide.narration import (
+    MAX_ZONE_WORDS,
+    anchor_at,
+    anchor_zones,
+    narrate_segment,
+    split_text,
+    zones,
+)
 
 # Polly allows 3,000 characters per call. Stated here so a change to the code cannot pass.
 MAX_CHARACTERS = 3_000
@@ -174,3 +181,41 @@ def test_pacing_a_full_zone_read_at_the_slowest_measured_pace_fits_10_seconds():
     # Pedro read a zone full of acronyms such as DWP and RDD at 0.486 seconds a word in
     # demo-run-6, which held a 24-word zone for 11.2 seconds.
     assert MAX_ZONE_WORDS * 0.486 <= 10
+
+
+ANCHORED = (
+    "Primero hablamos del plan con calma, y luego de la prueba que falla. Al final, el commit."
+)
+
+
+def test_anchor_zones_are_cut_at_each_anchor_so_it_opens_its_own_zone():
+    # AC-anchor-reveal: case, spacing and punctuation do not matter to the match.
+    pieces = zones(ANCHORED, ["La  prueba", "el COMMIT."])
+
+    assert pieces == [
+        "Primero hablamos del plan con calma, y luego de",
+        "la prueba que falla. Al final,",
+        "el commit.",
+    ]
+    assert anchor_zones(ANCHORED, ["La  prueba", "el COMMIT."]) == [1, 2]
+
+
+def test_anchor_an_anchor_at_the_start_opens_the_first_zone():
+    assert anchor_zones(ANCHORED, ["primero hablamos"]) == [0]
+    assert zones(ANCHORED, ["primero hablamos"]) == zones(ANCHORED)
+
+
+def test_anchor_a_long_stretch_between_anchors_still_splits_at_the_word_limit():
+    text = " ".join(["palabra"] * 50) + " y al fin el cierre."
+
+    pieces = zones(text, ["el cierre"])
+
+    assert pieces[-1] == "el cierre."
+    assert max(len(piece.split()) for piece in pieces) <= MAX_ZONE_WORDS
+    assert " ".join(pieces).split() == text.split()
+
+
+def test_anchor_is_found_at_its_first_word_or_not_at_all():
+    assert anchor_at(ANCHORED, "prueba que falla") == 10
+    assert anchor_at(ANCHORED, "una prueba") is None
+    assert anchor_at(ANCHORED, "") is None

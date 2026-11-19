@@ -13,6 +13,7 @@
               "subtitle": "",
               "text": "Marta llega el lunes y encuentra",
               "bullets": [],
+              "anchors": [],
               "sections": [],
               "numbers": [],
               "source": ""
@@ -50,12 +51,14 @@
             {
               "id": "layer",
               "label": "Capa",
-              "stage": 1
+              "stage": 2,
+              "anchor": "cada capa"
             },
             {
               "id": "owner",
               "label": "Dueño",
-              "stage": 2
+              "stage": 1,
+              "anchor": "un dueño único"
             }
           ],
           "edges": [
@@ -78,6 +81,7 @@
               "subtitle": "",
               "text": "Con un dueño claro, Marta habría",
               "bullets": [],
+              "anchors": [],
               "sections": [],
               "numbers": [],
               "source": ""
@@ -106,7 +110,8 @@
             {
               "id": "ready",
               "label": "Lista",
-              "stage": 1
+              "stage": 1,
+              "anchor": "la capa está lista"
             }
           ],
           "edges": [],
@@ -127,6 +132,7 @@
               "subtitle": "",
               "text": "Marta recibe un reporte que dice",
               "bullets": [],
+              "anchors": [],
               "sections": [],
               "numbers": [],
               "source": ""
@@ -159,7 +165,8 @@
             {
               "id": "gate",
               "label": "Gate",
-              "stage": 1
+              "stage": 1,
+              "anchor": "no cierra un criterio"
             }
           ],
           "edges": [],
@@ -177,6 +184,7 @@
               "subtitle": "",
               "text": "Marta corre el gate y descubre",
               "bullets": [],
+              "anchors": [],
               "sections": [],
               "numbers": [],
               "source": ""
@@ -205,7 +213,8 @@
             {
               "id": "evidence",
               "label": "Evidencia",
-              "stage": 1
+              "stage": 1,
+              "anchor": "la evidencia"
             }
           ],
           "edges": [],

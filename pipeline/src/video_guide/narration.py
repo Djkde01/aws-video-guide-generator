@@ -7,7 +7,9 @@ import math
 import re
 import subprocess
 import tempfile
+from collections.abc import Iterable
 from dataclasses import dataclass
+from itertools import accumulate, pairwise
 from pathlib import Path
 from typing import Any
 
@@ -59,11 +61,8 @@ def _pieces(sentence: str) -> list[str]:
     return pieces
 
 
-def zones(text: str) -> list[str]:
-    """Split narration into pieces of at most MAX_ZONE_WORDS, each read under one visual.
-
-    Short sentences share a piece, so a beat needs no more visual changes than its length asks.
-    """
+def _packed(text: str) -> list[str]:
+    """Split text into pieces of at most MAX_ZONE_WORDS, short sentences sharing a piece."""
     result: list[str] = []
     current: list[str] = []
     for sentence in sentences(text):
@@ -74,6 +73,51 @@ def zones(text: str) -> list[str]:
                 current = []
             current += words
     return [*result, " ".join(current)] if current else result
+
+
+def _words(text: str) -> list[str]:
+    return re.findall(r"\w+", text.lower())
+
+
+def anchor_at(text: str, anchor: str) -> int | None:
+    """The word of text where anchor is first read, or None when it is not read.
+
+    Words are compared without case, spacing or punctuation, so "La prueba," matches "la prueba".
+    """
+    wanted = _words(anchor)
+    flat = [(word, index) for index, token in enumerate(text.split()) for word in _words(token)]
+    for start in range(len(flat) - len(wanted) + 1 if wanted else 0):
+        if [word for word, _ in flat[start : start + len(wanted)]] == wanted:
+            return flat[start][1]
+    return None
+
+
+def zones(text: str, anchors: Iterable[str] = ()) -> list[str]:
+    """Split narration into pieces of at most MAX_ZONE_WORDS, each read under one visual.
+
+    Each anchor read in the text opens a zone of its own, so what it names can appear as it is
+    read. Between anchors, short sentences share a piece, so a beat needs no more visual changes
+    than its length asks.
+    """
+    words = text.split()
+    cuts = {0, len(words)} | {
+        at for anchor in anchors if (at := anchor_at(text, anchor)) is not None
+    }
+    return [
+        zone
+        for start, end in pairwise(sorted(cuts))
+        for zone in _packed(" ".join(words[start:end]))
+    ]
+
+
+def anchor_zones(text: str, anchors: list[str]) -> list[int]:
+    """The zone of zones(text, anchors) each anchor opens. One never read opens the last zone."""
+    pieces = zones(text, anchors)
+    starts = list(accumulate((len(piece.split()) for piece in pieces), initial=0))
+    return [
+        starts.index(at) if (at := anchor_at(text, anchor)) is not None else len(pieces) - 1
+        for anchor in anchors
+    ]
 
 
 def split_text(text: str) -> list[str]:

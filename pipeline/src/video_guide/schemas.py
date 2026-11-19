@@ -27,6 +27,7 @@ SERIES_SCHEMA = {
 
 # One visual per concept and expansion beat. Every field is required, so the model always
 # states its kind, and the fields of the other kinds stay empty. maps.visual_problem checks that.
+# A node's or row's anchor is a phrase copied from the beat's narration, where it is named.
 VISUAL_KINDS = ["graph", "steps", "table"]
 VISUAL_SCHEMA = {
     "type": "object",
@@ -40,8 +41,9 @@ VISUAL_SCHEMA = {
                     "id": {"type": "string"},
                     "label": {"type": "string"},
                     "stage": {"type": "integer"},
+                    "anchor": {"type": "string"},
                 },
-                "required": ["id", "label", "stage"],
+                "required": ["id", "label", "stage", "anchor"],
                 "additionalProperties": False,
             },
         },
@@ -65,8 +67,9 @@ VISUAL_SCHEMA = {
                 "properties": {
                     "cells": {"type": "array", "items": {"type": "string"}},
                     "stage": {"type": "integer"},
+                    "anchor": {"type": "string"},
                 },
-                "required": ["cells", "stage"],
+                "required": ["cells", "stage", "anchor"],
                 "additionalProperties": False,
             },
         },
@@ -77,7 +80,7 @@ VISUAL_SCHEMA = {
 
 # The on-screen card of a moment. Every field is required, so the model always states its
 # template and leaves the fields of the others empty. script.shown_card checks it against its
-# template.
+# template. anchors holds one phrase per bullet, copied from the moment's narration that names it.
 CARD_TEMPLATES = ["statement", "hierarchy", "sections", "number", "comparison", "quote"]
 CARD_SCHEMA = {
     "type": "object",
@@ -87,6 +90,7 @@ CARD_SCHEMA = {
         "subtitle": {"type": "string"},
         "text": {"type": "string"},
         "bullets": {"type": "array", "items": {"type": "string"}},
+        "anchors": {"type": "array", "items": {"type": "string"}},
         "sections": {
             "type": "array",
             "items": {
@@ -113,6 +117,7 @@ CARD_SCHEMA = {
         "subtitle",
         "text",
         "bullets",
+        "anchors",
         "sections",
         "numbers",
         "source",

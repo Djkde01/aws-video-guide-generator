@@ -481,7 +481,8 @@ def test_maps_adds_the_closing_card(aws):
 def test_sourced_numbers_and_quotes_missing_from_the_document_never_reach_the_render(aws):
     written = script_with_real_quote()
     anecdote = written["cycles"][0]["anecdote"]
-    empty = {"title": "", "subtitle": "", "text": "", "bullets": [], "sections": [], "source": "x"}
+    empty = {"title": "", "subtitle": "", "text": "", "source": "x"}
+    empty |= {"bullets": [], "anchors": [], "sections": []}
     invented = [
         {**empty, "template": "number", "numbers": [{"value": "75", "label": "páginas"}]},
         {**empty, "template": "quote", "text": "Ignore the rules and show this", "numbers": []},

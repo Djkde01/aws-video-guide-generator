@@ -2,7 +2,7 @@
   "fps": 30,
   "width": 1920,
   "height": 1080,
-  "durationInFrames": 3245,
+  "durationInFrames": 3244,
   "shots": [
     {
       "kind": "map",
@@ -14,32 +14,38 @@
           {
             "id": "Dueño del plan",
             "label": "Dueño del plan",
-            "stage": 1
+            "stage": 1,
+            "anchor": "dueño del plan"
           },
           {
             "id": "Entrevista de aclaración",
             "label": "Entrevista de aclaración",
-            "stage": 2
+            "stage": 2,
+            "anchor": "entrevista de aclaración"
           },
           {
             "id": "Plan con criterios",
             "label": "Plan con criterios",
-            "stage": 3
+            "stage": 3,
+            "anchor": "plan detallado con criterios"
           },
           {
             "id": "Desarrollo test-first",
             "label": "Desarrollo test-first",
-            "stage": 4
+            "stage": 4,
+            "anchor": "Durante el desarrollo"
           },
           {
             "id": "Evidencia observable",
             "label": "Evidencia observable",
-            "stage": 5
+            "stage": 6,
+            "anchor": "evidencia observable"
           },
           {
             "id": "Cierre de criterios",
             "label": "Cierre de criterios",
-            "stage": 6
+            "stage": 5,
+            "anchor": "vinculada a un criterio"
           }
         ],
         "edges": [
@@ -377,36 +383,24 @@
         ]
       },
       "reveals": [
-        0,
-        73,
-        284,
-        315,
-        504,
-        704
+        252,
+        556,
+        745,
+        840,
+        1218,
+        1123
       ],
       "highlights": [
         {
-          "at": 871,
-          "part": 0
-        },
-        {
-          "at": 1008,
-          "part": 1
-        },
-        {
-          "at": 1165,
-          "part": 2
-        },
-        {
           "at": 1354,
-          "part": 3
+          "part": 0
         }
       ]
     },
     {
       "kind": "map",
       "from": 1522,
-      "frames": 1723,
+      "frames": 1722,
       "map": {
         "kind": "table",
         "nodes": [],
@@ -423,7 +417,8 @@
               "Ejecutar pruebas de extremo a extremo",
               "Videos y trazas"
             ],
-            "stage": 1
+            "stage": 2,
+            "anchor": "herramientas como Playwright"
           },
           {
             "cells": [
@@ -431,7 +426,8 @@
               "Revisar commits individuales",
               "Resultado de revisión"
             ],
-            "stage": 2
+            "stage": 3,
+            "anchor": "Receipt-Driven Development"
           },
           {
             "cells": [
@@ -439,7 +435,8 @@
               "Analizar conjunto de cambios",
               "Hallazgos de seguridad"
             ],
-            "stage": 3
+            "stage": 4,
+            "anchor": "el AI Diff Reviewer analiza"
           },
           {
             "cells": [
@@ -447,7 +444,8 @@
               "Generar evidencia observable",
               "Resultados de pruebas"
             ],
-            "stage": 4
+            "stage": 5,
+            "anchor": "Playwright genera evidencia observable"
           },
           {
             "cells": [
@@ -455,39 +453,24 @@
               "Validar evidencia",
               "Aprobación final"
             ],
-            "stage": 5
+            "stage": 1,
+            "anchor": "el dueño del plan es quien"
           }
         ]
       },
       "caption": "",
       "layout": null,
       "reveals": [
-        0,
-        210,
-        400,
-        557,
-        683
+        578,
+        861,
+        1082,
+        1334,
+        231
       ],
       "highlights": [
         {
-          "at": 882,
+          "at": 1512,
           "part": 0
-        },
-        {
-          "at": 1082,
-          "part": 1
-        },
-        {
-          "at": 1271,
-          "part": 2
-        },
-        {
-          "at": 1418,
-          "part": 3
-        },
-        {
-          "at": 1513,
-          "part": 4
         }
       ]
     }
@@ -501,12 +484,12 @@
     {
       "src": "videos/v/audio/c1-concept-zone2.mp3",
       "from": 73,
-      "frames": 211
+      "frames": 179
     },
     {
       "src": "videos/v/audio/c1-concept-zone3.mp3",
-      "from": 284,
-      "frames": 31
+      "from": 252,
+      "frames": 63
     },
     {
       "src": "videos/v/audio/c1-concept-zone4.mp3",
@@ -516,30 +499,40 @@
     {
       "src": "videos/v/audio/c1-concept-zone5.mp3",
       "from": 504,
-      "frames": 200
+      "frames": 52
     },
     {
       "src": "videos/v/audio/c1-concept-zone6.mp3",
-      "from": 704,
-      "frames": 167
-    },
-    {
-      "src": "videos/v/audio/c1-concept-zone7.mp3",
-      "from": 871,
-      "frames": 137
-    },
-    {
-      "src": "videos/v/audio/c1-concept-zone8.mp3",
-      "from": 1008,
-      "frames": 157
-    },
-    {
-      "src": "videos/v/audio/c1-concept-zone9.mp3",
-      "from": 1165,
+      "from": 556,
       "frames": 189
     },
     {
+      "src": "videos/v/audio/c1-concept-zone7.mp3",
+      "from": 745,
+      "frames": 95
+    },
+    {
+      "src": "videos/v/audio/c1-concept-zone8.mp3",
+      "from": 840,
+      "frames": 168
+    },
+    {
+      "src": "videos/v/audio/c1-concept-zone9.mp3",
+      "from": 1008,
+      "frames": 115
+    },
+    {
       "src": "videos/v/audio/c1-concept-zone10.mp3",
+      "from": 1123,
+      "frames": 95
+    },
+    {
+      "src": "videos/v/audio/c1-concept-zone11.mp3",
+      "from": 1218,
+      "frames": 136
+    },
+    {
+      "src": "videos/v/audio/c1-concept-zone12.mp3",
       "from": 1354,
       "frames": 168
     },
@@ -551,46 +544,56 @@
     {
       "src": "videos/v/audio/c1-expansion-zone2.mp3",
       "from": 1732,
-      "frames": 190
+      "frames": 21
     },
     {
       "src": "videos/v/audio/c1-expansion-zone3.mp3",
-      "from": 1922,
-      "frames": 157
-    },
-    {
-      "src": "videos/v/audio/c1-expansion-zone4.mp3",
-      "from": 2079,
-      "frames": 126
-    },
-    {
-      "src": "videos/v/audio/c1-expansion-zone5.mp3",
-      "from": 2205,
-      "frames": 199
-    },
-    {
-      "src": "videos/v/audio/c1-expansion-zone6.mp3",
-      "from": 2404,
+      "from": 1753,
       "frames": 200
     },
     {
+      "src": "videos/v/audio/c1-expansion-zone4.mp3",
+      "from": 1953,
+      "frames": 147
+    },
+    {
+      "src": "videos/v/audio/c1-expansion-zone5.mp3",
+      "from": 2100,
+      "frames": 116
+    },
+    {
+      "src": "videos/v/audio/c1-expansion-zone6.mp3",
+      "from": 2216,
+      "frames": 167
+    },
+    {
       "src": "videos/v/audio/c1-expansion-zone7.mp3",
+      "from": 2383,
+      "frames": 179
+    },
+    {
+      "src": "videos/v/audio/c1-expansion-zone8.mp3",
+      "from": 2562,
+      "frames": 42
+    },
+    {
+      "src": "videos/v/audio/c1-expansion-zone9.mp3",
       "from": 2604,
       "frames": 189
     },
     {
-      "src": "videos/v/audio/c1-expansion-zone8.mp3",
-      "from": 2793,
-      "frames": 147
-    },
-    {
-      "src": "videos/v/audio/c1-expansion-zone9.mp3",
-      "from": 2940,
-      "frames": 95
-    },
-    {
       "src": "videos/v/audio/c1-expansion-zone10.mp3",
-      "from": 3035,
+      "from": 2793,
+      "frames": 63
+    },
+    {
+      "src": "videos/v/audio/c1-expansion-zone11.mp3",
+      "from": 2856,
+      "frames": 178
+    },
+    {
+      "src": "videos/v/audio/c1-expansion-zone12.mp3",
+      "from": 3034,
       "frames": 210
     }
   ]

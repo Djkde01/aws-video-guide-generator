@@ -189,7 +189,7 @@ def maps(event: dict, _context: object) -> dict:
                 # The quote is read on screen in its own language, never aloud.
                 caption = cycle[beat].get("quote", "")
                 stages = render_stages(concept_map, Path(directory), caption)
-                for stage, image in zip(stages_of(concept_map), stages, strict=True):
+                for stage, image in zip([0, *stages_of(concept_map)], stages, strict=True):
                     upload(f"map-{number}-{beat}-{stage}", image)
                 for index, image in enumerate(
                     render_highlights(concept_map, Path(directory), caption)

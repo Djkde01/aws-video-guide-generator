@@ -395,13 +395,16 @@ def _checked_visual(visual: dict) -> None:
 
 
 def render_stages(visual: dict, directory: Path, caption: str = "") -> list[Path]:
-    """Write one PNG per distinct stage value, and return them in stage order."""
+    """Write one PNG per distinct stage value, and return them in stage order.
+
+    Stage 0 comes first: the frame before the narration names any part, with every part hidden.
+    """
     _checked_visual(visual)
     return [
         _render(
             dot_source(visual, stage, caption), directory / f"stage-{stage}.png", f"stage {stage}"
         )
-        for stage in stages_of(visual)
+        for stage in [0, *stages_of(visual)]
     ]
 
 

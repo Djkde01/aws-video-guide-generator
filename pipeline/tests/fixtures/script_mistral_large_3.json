@@ -13,6 +13,7 @@
               "subtitle": "",
               "text": "Imagina a Clara, una desarrolladora en",
               "bullets": [],
+              "anchors": [],
               "sections": [],
               "numbers": [],
               "source": ""
@@ -47,6 +48,7 @@
               "subtitle": "",
               "text": "",
               "bullets": [],
+              "anchors": [],
               "sections": [],
               "numbers": [],
               "source": ""
@@ -72,6 +74,7 @@
               "subtitle": "",
               "text": "Clara no tiene tiempo para grabarse,",
               "bullets": [],
+              "anchors": [],
               "sections": [],
               "numbers": [],
               "source": ""
@@ -101,6 +104,7 @@
               "subtitle": "",
               "text": "",
               "bullets": [],
+              "anchors": [],
               "sections": [],
               "numbers": [],
               "source": ""
@@ -129,27 +133,32 @@
             {
               "id": "MVP",
               "label": "MVP",
-              "stage": 1
+              "stage": 1,
+              "anchor": "es un MVP"
             },
             {
               "id": "documento",
               "label": "Documento (PDF/TXT/MD)",
-              "stage": 1
+              "stage": 1,
+              "anchor": "acepta documentos en PDF"
             },
             {
               "id": "videos",
               "label": "1-5 videos (3-10 min)",
-              "stage": 2
+              "stage": 2,
+              "anchor": "Genera entre uno y cinco videos"
             },
             {
               "id": "ciclo",
               "label": "Ciclo narrativo",
-              "stage": 3
+              "stage": 3,
+              "anchor": "un ciclo repetido"
             },
             {
               "id": "costo",
               "label": "<1 USD por 5 min",
-              "stage": 4
+              "stage": 4,
+              "anchor": "1 USD"
             }
           ],
           "edges": [
@@ -184,6 +193,7 @@
               "subtitle": "",
               "text": "Volvamos al momento en que Clara",
               "bullets": [],
+              "anchors": [],
               "sections": [],
               "numbers": [],
               "source": ""
@@ -212,6 +222,7 @@
               "subtitle": "",
               "text": "",
               "bullets": [],
+              "anchors": [],
               "sections": [],
               "numbers": [],
               "source": ""
@@ -237,6 +248,7 @@
               "subtitle": "",
               "text": "la anécdota de Clara sería la",
               "bullets": [],
+              "anchors": [],
               "sections": [],
               "numbers": [],
               "source": ""
@@ -271,6 +283,7 @@
               "subtitle": "",
               "text": "",
               "bullets": [],
+              "anchors": [],
               "sections": [],
               "numbers": [],
               "source": ""
@@ -299,22 +312,26 @@
             {
               "id": "alcance",
               "label": "Alcance definido",
-              "stage": 1
+              "stage": 1,
+              "anchor": "limitar el alcance"
             },
             {
               "id": "decisiones",
               "label": "Decisiones técnicas",
-              "stage": 2
+              "stage": 2,
+              "anchor": "cada decisión reduce complejidad"
             },
             {
               "id": "costo",
               "label": "Costo controlado",
-              "stage": 3
+              "stage": 3,
+              "anchor": "mantiene el presupuesto bajo"
             },
             {
               "id": "valor",
               "label": "Valor medible",
-              "stage": 4
+              "stage": 4,
+              "anchor": "valor rápido y medible"
             }
           ],
           "edges": [
@@ -348,6 +365,7 @@
               "subtitle": "",
               "text": "Ahora imagina a Mateo, un organizador",
               "bullets": [],
+              "anchors": [],
               "sections": [],
               "numbers": [],
               "source": ""
@@ -377,6 +395,7 @@
               "subtitle": "",
               "text": "",
               "bullets": [],
+              "anchors": [],
               "sections": [],
               "numbers": [],
               "source": ""
@@ -402,6 +421,7 @@
               "subtitle": "",
               "text": "El sistema debe estar listo para",
               "bullets": [],
+              "anchors": [],
               "sections": [],
               "numbers": [],
               "source": ""
@@ -430,6 +450,7 @@
               "subtitle": "",
               "text": "",
               "bullets": [],
+              "anchors": [],
               "sections": [],
               "numbers": [],
               "source": ""
@@ -458,22 +479,26 @@
             {
               "id": "demo",
               "label": "Demo en vivo",
-              "stage": 1
+              "stage": 1,
+              "anchor": "la demostración en vivo"
             },
             {
               "id": "límites",
               "label": "Límites (1 video, 3-4 min)",
-              "stage": 2
+              "stage": 2,
+              "anchor": "límites específicos"
             },
             {
               "id": "backup",
               "label": "Video de respaldo",
-              "stage": 3
+              "stage": 3,
+              "anchor": "el video de respaldo"
             },
             {
               "id": "orquestación",
               "label": "Step Functions",
-              "stage": 4
+              "stage": 4,
+              "anchor": "AWS Step Functions"
             }
           ],
           "edges": [
@@ -504,6 +529,7 @@
               "subtitle": "",
               "text": "Volvamos al momento en que Mateo",
               "bullets": [],
+              "anchors": [],
               "sections": [],
               "numbers": [],
               "source": ""
@@ -538,6 +564,7 @@
               "subtitle": "",
               "text": "",
               "bullets": [],
+              "anchors": [],
               "sections": [],
               "numbers": [],
               "source": ""
@@ -563,6 +590,7 @@
               "subtitle": "",
               "text": "Si el sistema falla, el respaldo",
               "bullets": [],
+              "anchors": [],
               "sections": [],
               "numbers": [],
               "source": ""
@@ -592,6 +620,7 @@
               "subtitle": "",
               "text": "Así, la demostración no depende",
               "bullets": [],
+              "anchors": [],
               "sections": [],
               "numbers": [],
               "source": ""
@@ -620,17 +649,20 @@
             {
               "id": "flujo",
               "label": "Flujo de trabajo",
-              "stage": 1
+              "stage": 1,
+              "anchor": "Este flujo de trabajo"
             },
             {
               "id": "métricas",
               "label": "Métricas medidas",
-              "stage": 2
+              "stage": 2,
+              "anchor": "cada métrica"
             },
             {
               "id": "validación",
               "label": "Tesis validada",
-              "stage": 3
+              "stage": 3,
+              "anchor": "validar la tesis"
             }
           ],
           "edges": [

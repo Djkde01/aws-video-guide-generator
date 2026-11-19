@@ -1,7 +1,8 @@
 """Plan what is read over which image, and compose it all into an MP4 with ffmpeg.
 
-Each beat is read in zones of a few seconds. A map beat shows the next stage or highlight of its
-visual in each zone. A beat read over illustrations is written as moments of about 7 to 10
+Each beat is read in zones of a few seconds, and each part's anchor, the phrase that names it,
+opens a zone of its own. A map beat shows a stage once the narration has named every part of it,
+then marks its parts in turn. A beat read over illustrations is written as moments of about 7 to 10
 seconds, and each moment is one full frame: its scene, or its card, for as long as it is read.
 Segment keys and visual ids are built here from counters, so model text never reaches ffmpeg.
 """
@@ -13,7 +14,7 @@ from itertools import groupby
 from pathlib import Path
 
 from video_guide.maps import card_steps, parts_of, stages_of
-from video_guide.narration import zones
+from video_guide.narration import anchor_zones, zones
 from video_guide.scenes import protagonist_of, scene_props
 from video_guide.script import LINE_BEATS, beat_text, shows_scene, statement
 
@@ -73,14 +74,24 @@ def _spread(index: int, count: int, total: int) -> int:
     return (index + 1) * total // count - 1 if total >= count else min(index, total - 1)
 
 
+def _bullet_anchors(index: int, moment: dict) -> list[str]:
+    """The anchors of the bullets a moment's card reveals, or none when it shows no bullets."""
+    shows_bullets = not shows_scene(index, moment) and moment["card"]["template"] == "hierarchy"
+    return moment["card"]["anchors"] if shows_bullets else []
+
+
+def _map_anchors(cycle: dict, beat: str) -> list[str]:
+    return [part["anchor"] for part in parts_of(cycle[beat]["map"])]
+
+
 def _moment_zones(number: int, beat: str, cycle: dict) -> list[list[tuple[str, str]]]:
     """The zones of each moment of an illustrated beat, numbered across the beat.
 
     Each moment is split on its own, so no zone is read across two frames.
     """
     result, count = [], 0
-    for moment in cycle[beat]["moments"]:
-        pieces = zones(moment["narration"])
+    for index, moment in enumerate(cycle[beat]["moments"]):
+        pieces = zones(moment["narration"], _bullet_anchors(index, moment))
         result.append(
             [(f"c{number}-{beat}-zone{count + i + 1}", piece) for i, piece in enumerate(pieces)]
         )
@@ -91,7 +102,7 @@ def _moment_zones(number: int, beat: str, cycle: dict) -> list[list[tuple[str, s
 def _beat_zones(number: int, beat: str, cycle: dict) -> list[tuple[str, str]]:
     if beat in LINE_BEATS:
         return [zone for moment in _moment_zones(number, beat, cycle) for zone in moment]
-    pieces = zones(beat_text(cycle, beat))
+    pieces = zones(beat_text(cycle, beat), _map_anchors(cycle, beat))
     return [(f"c{number}-{beat}-zone{index + 1}", piece) for index, piece in enumerate(pieces)]
 
 
@@ -108,22 +119,25 @@ def narrated_zones(script: dict) -> list[tuple[str, str]]:
 
 
 def _map_segments(number: int, beat: str, cycle: dict) -> list[Segment]:
-    """Stages come first. When a long beat runs out of them, its parts are marked in turn."""
+    """A stage shows from the zone where the last of its parts, or of an earlier stage's, is named.
+
+    Before the first part is named, stage 0 shows nothing. Once every stage shows, the zones left
+    mark the parts in turn.
+    """
     visual = cycle[beat]["map"]
     # The quote is read on screen in its own language, never aloud.
     caption = cycle[beat].get("quote", "")
-    stages = stages_of(visual)
-    parts = len(parts_of(visual))
-    pieces = _beat_zones(number, beat, cycle)
+    parts = parts_of(visual)
+    opens = anchor_zones(beat_text(cycle, beat), _map_anchors(cycle, beat))
+    named = {
+        stage: max(at for part, at in zip(parts, opens, strict=True) if part["stage"] <= stage)
+        for stage in stages_of(visual)
+    }
     segments = []
-    for index, (key, piece) in enumerate(pieces):
-        highlight = None
-        if len(pieces) <= len(stages):
-            stage = stages[_spread(index, len(pieces), len(stages))]
-        elif index < len(stages):
-            stage = stages[index]
-        else:
-            stage, highlight = stages[-1], (index - len(stages)) % parts
+    for index, (key, piece) in enumerate(_beat_zones(number, beat, cycle)):
+        stage = max((stage for stage, at in named.items() if at <= index), default=0)
+        past = index - max(named.values())
+        highlight = (past - 1) % len(parts) if past > 0 else None
         shown = stage if highlight is None else f"h{highlight}"
         shows = (visual, caption, stage, highlight)
         segments.append(Segment(key, piece, f"map-{number}-{beat}-{shown}", map=shows))
@@ -138,8 +152,9 @@ def scene_visual(number: int, beat: str, index: int) -> str:
 def _line_segments(number: int, beat: str, cycle: dict, protagonist: str) -> list[Segment]:
     """Show each moment of a beat as one full frame, while its zones are read.
 
-    A scene moment shows its illustration, zooming slowly. A card moment holds its card still,
-    and reveals the card's parts across its zones, ending on the full card.
+    A scene moment shows its illustration, zooming slowly. A card moment holds its card still.
+    Its bullets show from the zones their anchors open; other parts reveal across its zones,
+    ending on the full card.
     """
     segments: list[Segment] = []
     for index, (moment, pieces) in enumerate(
@@ -151,8 +166,10 @@ def _line_segments(number: int, beat: str, cycle: dict, protagonist: str) -> lis
             segments += [Segment(key, piece, scene, True, scene=drawn) for key, piece in pieces]
             continue
         card, total = moment["card"], card_steps(moment["card"])
+        anchors = _bullet_anchors(index, moment)
+        opens = anchor_zones(moment["narration"], anchors)
         for zone, (key, piece) in enumerate(pieces):
-            step = _spread(zone, len(pieces), total)
+            step = sum(at <= zone for at in opens) if anchors else _spread(zone, len(pieces), total)
             visual = f"card-{number}-{beat}-{index}-{step}"
             segments.append(Segment(key, piece, visual, card=(card, step)))
     return segments

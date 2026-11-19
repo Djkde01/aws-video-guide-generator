@@ -36,11 +36,11 @@ def graph(concept_map: dict) -> dict:
 PRODUCT_MAP = graph(
     {
         "nodes": [
-            {"id": "doc", "label": "Documento (≤50 págs)", "stage": 1},
-            {"id": "videos", "label": "1-5 videos", "stage": 1},
-            {"id": "minutos", "label": "3-10 min", "stage": 2},
-            {"id": "costo", "label": "<1 USD/5 min", "stage": 3},
-            {"id": "formato", "label": "Narrado + imágenes", "stage": 2},
+            {"id": "doc", "label": "Documento (≤50 págs)", "stage": 1, "anchor": ""},
+            {"id": "videos", "label": "1-5 videos", "stage": 1, "anchor": ""},
+            {"id": "minutos", "label": "3-10 min", "stage": 2, "anchor": ""},
+            {"id": "costo", "label": "<1 USD/5 min", "stage": 3, "anchor": ""},
+            {"id": "formato", "label": "Narrado + imágenes", "stage": 2, "anchor": ""},
         ],
         "edges": [
             {"source": "doc", "target": "videos"},
@@ -53,12 +53,12 @@ PRODUCT_MAP = graph(
 CYCLE_MAP = graph(
     {
         "nodes": [
-            {"id": "video", "label": "Video (1-5)", "stage": 1},
-            {"id": "ciclo", "label": "Ciclo (4 pasos)", "stage": 1},
-            {"id": "anécdota", "label": "Anécdota", "stage": 2},
-            {"id": "concepto", "label": "Concepto", "stage": 2},
-            {"id": "conexión", "label": "Conexión", "stage": 3},
-            {"id": "expansión", "label": "Expansión", "stage": 4},
+            {"id": "video", "label": "Video (1-5)", "stage": 1, "anchor": ""},
+            {"id": "ciclo", "label": "Ciclo (4 pasos)", "stage": 1, "anchor": ""},
+            {"id": "anécdota", "label": "Anécdota", "stage": 2, "anchor": ""},
+            {"id": "concepto", "label": "Concepto", "stage": 2, "anchor": ""},
+            {"id": "conexión", "label": "Conexión", "stage": 3, "anchor": ""},
+            {"id": "expansión", "label": "Expansión", "stage": 4, "anchor": ""},
         ],
         "edges": [
             {"source": "video", "target": "ciclo"},
@@ -72,12 +72,12 @@ CYCLE_MAP = graph(
 FLOW_MAP = graph(
     {
         "nodes": [
-            {"id": "flujo", "label": "Flujo de trabajo", "stage": 1},
-            {"id": "pasos", "label": "Pasos clave", "stage": 1},
-            {"id": "imágenes", "label": "Imágenes (Bedrock)", "stage": 2},
-            {"id": "voz", "label": "Voz (Polly)", "stage": 2},
-            {"id": "mapas", "label": "Mapas (Graphviz)", "stage": 3},
-            {"id": "orquestación", "label": "Step Functions", "stage": 4},
+            {"id": "flujo", "label": "Flujo de trabajo", "stage": 1, "anchor": ""},
+            {"id": "pasos", "label": "Pasos clave", "stage": 1, "anchor": ""},
+            {"id": "imágenes", "label": "Imágenes (Bedrock)", "stage": 2, "anchor": ""},
+            {"id": "voz", "label": "Voz (Polly)", "stage": 2, "anchor": ""},
+            {"id": "mapas", "label": "Mapas (Graphviz)", "stage": 3, "anchor": ""},
+            {"id": "orquestación", "label": "Step Functions", "stage": 4, "anchor": ""},
         ],
         "edges": [
             {"source": "flujo", "target": "pasos"},
@@ -91,10 +91,15 @@ FLOW_MAP = graph(
         ],
     }
 )
-SINGLE_NODE = graph({"nodes": [{"id": "a", "label": "Solo", "stage": 1}], "edges": []})
+SINGLE_NODE = graph(
+    {"nodes": [{"id": "a", "label": "Solo", "stage": 1, "anchor": ""}], "edges": []}
+)
 LARGE_MAP = graph(
     {
-        "nodes": [{"id": f"id{i}", "label": f"Etiqueta larga {i}", "stage": 1} for i in range(40)],
+        "nodes": [
+            {"id": f"id{i}", "label": f"Etiqueta larga {i}", "stage": 1, "anchor": ""}
+            for i in range(40)
+        ],
         "edges": [{"source": f"id{i // 3}", "target": f"id{i}"} for i in range(1, 40)],
     }
 )
@@ -133,8 +138,8 @@ def two_nodes(label: str) -> dict:
     return graph(
         {
             "nodes": [
-                {"id": "a", "label": label, "stage": 1},
-                {"id": "b", "label": "Otro", "stage": 1},
+                {"id": "a", "label": label, "stage": 1, "anchor": ""},
+                {"id": "b", "label": "Otro", "stage": 1, "anchor": ""},
             ],
             "edges": [{"source": "a", "target": "b"}],
         }
@@ -250,7 +255,10 @@ def test_ids_never_reach_the_dot_source():
     hostile_id = 'a"; injected; "'
     concept_map = graph(
         {
-            "nodes": [{"id": hostile_id, "label": "Uno", "stage": 1}, *CYCLE_MAP["nodes"]],
+            "nodes": [
+                {"id": hostile_id, "label": "Uno", "stage": 1, "anchor": ""},
+                *CYCLE_MAP["nodes"],
+            ],
             "edges": [{"source": hostile_id, "target": "anécdota"}],
         }
     )
@@ -277,8 +285,8 @@ def test_edge_is_shown_only_once_both_nodes_are_revealed():
     concept_map = graph(
         {
             "nodes": [
-                {"id": "early", "label": "Temprano", "stage": 1},
-                {"id": "late", "label": "Tardío", "stage": 2},
+                {"id": "early", "label": "Temprano", "stage": 1, "anchor": ""},
+                {"id": "late", "label": "Tardío", "stage": 2, "anchor": ""},
             ],
             # The source appears after the target, so checking one end is not enough.
             "edges": [{"source": "late", "target": "early"}],
@@ -292,18 +300,19 @@ def test_one_image_per_distinct_stage_in_ascending_order(tmp_path):
     concept_map = graph(
         {
             "nodes": [
-                {"id": "c", "label": "Tres", "stage": 7},
-                {"id": "a", "label": "Uno", "stage": 1},
-                {"id": "b", "label": "Dos", "stage": 3},
-                {"id": "d", "label": "Otro tres", "stage": 3},
+                {"id": "c", "label": "Tres", "stage": 7, "anchor": ""},
+                {"id": "a", "label": "Uno", "stage": 1, "anchor": ""},
+                {"id": "b", "label": "Dos", "stage": 3, "anchor": ""},
+                {"id": "d", "label": "Otro tres", "stage": 3, "anchor": ""},
             ],
             "edges": [],
         }
     )
     images = render_stages(concept_map, tmp_path)
-    assert [image.name for image in images] == ["stage-1.png", "stage-3.png", "stage-7.png"]
+    names = ["stage-0.png", "stage-1.png", "stage-3.png", "stage-7.png"]
+    assert [image.name for image in images] == names
     assert all(image.read_bytes().startswith(b"\x89PNG") for image in images)
-    assert len({image.read_bytes() for image in images}) == 3
+    assert len({image.read_bytes() for image in images}) == 4
 
 
 def test_nodes_and_background_have_color():
@@ -388,20 +397,20 @@ TABLE = {
     "edges": [],
     "columns": ["Etapa", "Quién decide", "Evidencia"],
     "rows": [
-        {"cells": ["Plan", "Dueño", "Contrato aprobado"], "stage": 1},
-        {"cells": ["Tarea", "Gate", "Prueba y video"], "stage": 2},
-        {"cells": ["Commit", "RDD", "Revisión acotada"], "stage": 2},
-        {"cells": ["Cierre", "Dueño", "Firma"], "stage": 3},
+        {"cells": ["Plan", "Dueño", "Contrato aprobado"], "stage": 1, "anchor": ""},
+        {"cells": ["Tarea", "Gate", "Prueba y video"], "stage": 2, "anchor": ""},
+        {"cells": ["Commit", "RDD", "Revisión acotada"], "stage": 2, "anchor": ""},
+        {"cells": ["Cierre", "Dueño", "Firma"], "stage": 3, "anchor": ""},
     ],
 }
 STEPS = {
     "kind": "steps",
     "nodes": [
-        {"id": "a", "label": "Entrevista", "stage": 1},
-        {"id": "b", "label": "Plan", "stage": 1},
-        {"id": "c", "label": "Prueba que falla", "stage": 2},
-        {"id": "d", "label": "Gate", "stage": 3},
-        {"id": "e", "label": "Commit", "stage": 3},
+        {"id": "a", "label": "Entrevista", "stage": 1, "anchor": ""},
+        {"id": "b", "label": "Plan", "stage": 1, "anchor": ""},
+        {"id": "c", "label": "Prueba que falla", "stage": 2, "anchor": ""},
+        {"id": "d", "label": "Gate", "stage": 3, "anchor": ""},
+        {"id": "e", "label": "Commit", "stage": 3, "anchor": ""},
     ],
     "edges": [],
     "columns": [],
@@ -419,7 +428,7 @@ def drawn_cells(visual: dict, stage: int) -> list[tuple[str, str, str, str | Non
 
 
 def one_row_table(cell: str) -> dict:
-    return {**TABLE, "rows": [{"cells": [cell, "Otro", "Más"], "stage": 1}]}
+    return {**TABLE, "rows": [{"cells": [cell, "Otro", "Más"], "stage": 1, "anchor": ""}]}
 
 
 def test_table_keeps_every_cell_in_place_across_stages():
@@ -441,9 +450,10 @@ def test_table_shows_its_header_and_only_the_rows_revealed_so_far():
 def test_table_renders_one_full_frame_per_row_stage(tmp_path):
     images = render_stages(TABLE, tmp_path, "Tests come first in this guide")
 
-    assert [image.name for image in images] == ["stage-1.png", "stage-2.png", "stage-3.png"]
+    names = ["stage-0.png", "stage-1.png", "stage-2.png", "stage-3.png"]
+    assert [image.name for image in images] == names
     assert {png_size(image) for image in images} == {(WIDTH, HEIGHT)}
-    assert len({image.read_bytes() for image in images}) == 3
+    assert len({image.read_bytes() for image in images}) == 4
 
 
 @pytest.mark.parametrize(
@@ -517,7 +527,7 @@ def test_six_steps_with_long_labels_stay_large_enough_to_read():
     steps = {
         **STEPS,
         "nodes": [
-            {"id": str(index), "label": label, "stage": 1}
+            {"id": str(index), "label": label, "stage": 1, "anchor": ""}
             for index, label in enumerate(long_labels)
         ],
     }
@@ -533,11 +543,14 @@ def test_steps_render_one_full_frame_per_stage(tmp_path):
     images = render_stages(STEPS, tmp_path)
 
     assert {png_size(image) for image in images} == {(WIDTH, HEIGHT)}
-    assert len(images) == 3
+    assert len(images) == 4
 
 
 def test_steps_out_of_stage_order_are_rejected(tmp_path):
-    steps = {**STEPS, "nodes": [{**STEPS["nodes"][0], "stage": 2}, *STEPS["nodes"][1:]]}
+    steps = {
+        **STEPS,
+        "nodes": [{**STEPS["nodes"][0], "stage": 2, "anchor": ""}, *STEPS["nodes"][1:]],
+    }
 
     assert "order" in visual_problem(steps)
     with pytest.raises(MapError, match="order"):
@@ -567,6 +580,7 @@ EVIDENCE_TABLE = {
                 "Ruta de evidencia del gate",
             ],
             "stage": 1,
+            "anchor": "",
         },
         {
             "cells": [
@@ -576,6 +590,7 @@ EVIDENCE_TABLE = {
                 "Ruta de evidencia del gate",
             ],
             "stage": 2,
+            "anchor": "",
         },
         {
             "cells": [
@@ -585,6 +600,7 @@ EVIDENCE_TABLE = {
                 "Resultados de análisis del plan, por criterio",
             ],
             "stage": 3,
+            "anchor": "",
         },
         {
             "cells": [
@@ -594,6 +610,7 @@ EVIDENCE_TABLE = {
                 "Diario, citando el archivo y su resumen",
             ],
             "stage": 4,
+            "anchor": "",
         },
         {
             "cells": [
@@ -603,6 +620,7 @@ EVIDENCE_TABLE = {
                 "Resultados de análisis del plan",
             ],
             "stage": 5,
+            "anchor": "",
         },
         {
             "cells": [
@@ -612,6 +630,7 @@ EVIDENCE_TABLE = {
                 "Resultados de análisis del plan",
             ],
             "stage": 6,
+            "anchor": "",
         },
     ],
 }
@@ -637,13 +656,13 @@ def test_table_breaks_a_long_cell_into_lines():
     "change, problem",
     [
         ({"columns": ["a", "b", "c", "d", "e"]}, "columns"),
-        ({"rows": [{"cells": ["a", "b", "c"], "stage": 1}] * 7}, "rows"),
+        ({"rows": [{"cells": ["a", "b", "c"], "stage": 1, "anchor": ""}] * 7}, "rows"),
     ],
 )
 def test_table_too_large_for_the_frame_is_rejected(change, problem):
     table = {**TABLE, **change}
     if "columns" in change:
-        table["rows"] = [{"cells": ["x"] * 5, "stage": 1}]
+        table["rows"] = [{"cells": ["x"] * 5, "stage": 1, "anchor": ""}]
 
     assert problem in visual_problem(table)
 
@@ -651,7 +670,9 @@ def test_table_too_large_for_the_frame_is_rejected(change, problem):
 def test_steps_beyond_six_are_rejected():
     steps = {
         **STEPS,
-        "nodes": [{"id": str(index), "label": "Paso", "stage": 1} for index in range(7)],
+        "nodes": [
+            {"id": str(index), "label": "Paso", "stage": 1, "anchor": ""} for index in range(7)
+        ],
     }
 
     assert "6" in visual_problem(steps)
@@ -914,7 +935,7 @@ def test_highlight_keeps_every_node_in_place():
 CHAIN_MAP = graph(
     {
         "nodes": [
-            {"id": f"n{index}", "label": label, "stage": index + 1}
+            {"id": f"n{index}", "label": label, "stage": index + 1, "anchor": ""}
             for index, label in enumerate(
                 [
                     "Competencia de planes",
@@ -955,8 +976,11 @@ def test_a_long_chain_map_runs_across_the_frame_and_grows_to_fill_it(tmp_path):
 
 WIDE_MAP = graph(
     {
-        "nodes": [{"id": "root", "label": "Plan", "stage": 1}]
-        + [{"id": f"leaf{index}", "label": f"Parte {index}", "stage": 2} for index in range(4)],
+        "nodes": [{"id": "root", "label": "Plan", "stage": 1, "anchor": ""}]
+        + [
+            {"id": f"leaf{index}", "label": f"Parte {index}", "stage": 2, "anchor": ""}
+            for index in range(4)
+        ],
         "edges": [{"source": "root", "target": f"leaf{index}"} for index in range(4)],
     }
 )

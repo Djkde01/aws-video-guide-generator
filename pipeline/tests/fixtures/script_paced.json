@@ -13,6 +13,7 @@
               "subtitle": "",
               "text": "Clara y su proyecto",
               "bullets": [],
+              "anchors": [],
               "sections": [],
               "numbers": [],
               "source": ""
@@ -47,6 +48,7 @@
               "subtitle": "",
               "text": "",
               "bullets": [],
+              "anchors": [],
               "sections": [],
               "numbers": [],
               "source": ""
@@ -72,6 +74,7 @@
               "subtitle": "",
               "text": "Errores pasan desapercibidos",
               "bullets": [],
+              "anchors": [],
               "sections": [],
               "numbers": [],
               "source": ""
@@ -101,6 +104,7 @@
               "subtitle": "",
               "text": "",
               "bullets": [],
+              "anchors": [],
               "sections": [],
               "numbers": [],
               "source": ""
@@ -126,6 +130,7 @@
               "subtitle": "",
               "text": "El compañero sugiere un método",
               "bullets": [],
+              "anchors": [],
               "sections": [],
               "numbers": [],
               "source": ""
@@ -154,6 +159,7 @@
               "subtitle": "",
               "text": "",
               "bullets": [],
+              "anchors": [],
               "sections": [],
               "numbers": [],
               "source": ""
@@ -182,32 +188,38 @@
             {
               "id": "Dueño del plan",
               "label": "Dueño del plan",
-              "stage": 1
+              "stage": 1,
+              "anchor": "dueño del plan"
             },
             {
               "id": "Entrevista de aclaración",
               "label": "Entrevista de aclaración",
-              "stage": 2
+              "stage": 2,
+              "anchor": "entrevista de aclaración"
             },
             {
               "id": "Plan con criterios",
               "label": "Plan con criterios",
-              "stage": 3
+              "stage": 3,
+              "anchor": "plan detallado con criterios"
             },
             {
               "id": "Desarrollo test-first",
               "label": "Desarrollo test-first",
-              "stage": 4
+              "stage": 4,
+              "anchor": "Durante el desarrollo"
             },
             {
               "id": "Evidencia observable",
               "label": "Evidencia observable",
-              "stage": 5
+              "stage": 6,
+              "anchor": "evidencia observable"
             },
             {
               "id": "Cierre de criterios",
               "label": "Cierre de criterios",
-              "stage": 6
+              "stage": 5,
+              "anchor": "vinculada a un criterio"
             }
           ],
           "edges": [
@@ -246,6 +258,7 @@
               "subtitle": "",
               "text": "Clara sin proceso claro",
               "bullets": [],
+              "anchors": [],
               "sections": [],
               "numbers": [],
               "source": ""
@@ -280,6 +293,7 @@
               "subtitle": "",
               "text": "",
               "bullets": [],
+              "anchors": [],
               "sections": [],
               "numbers": [],
               "source": ""
@@ -305,6 +319,7 @@
               "subtitle": "",
               "text": "Entrevista de aclaración primero",
               "bullets": [],
+              "anchors": [],
               "sections": [],
               "numbers": [],
               "source": ""
@@ -334,6 +349,7 @@
               "subtitle": "",
               "text": "",
               "bullets": [],
+              "anchors": [],
               "sections": [],
               "numbers": [],
               "source": ""
@@ -359,6 +375,7 @@
               "subtitle": "",
               "text": "Pruebas automatizadas vinculadas",
               "bullets": [],
+              "anchors": [],
               "sections": [],
               "numbers": [],
               "source": ""
@@ -387,6 +404,7 @@
               "subtitle": "",
               "text": "",
               "bullets": [],
+              "anchors": [],
               "sections": [],
               "numbers": [],
               "source": ""
@@ -412,6 +430,7 @@
               "subtitle": "",
               "text": "Videos de pruebas como prueba",
               "bullets": [],
+              "anchors": [],
               "sections": [],
               "numbers": [],
               "source": ""
@@ -459,7 +478,8 @@
                 "Ejecutar pruebas de extremo a extremo",
                 "Videos y trazas"
               ],
-              "stage": 1
+              "stage": 2,
+              "anchor": "herramientas como Playwright"
             },
             {
               "cells": [
@@ -467,7 +487,8 @@
                 "Revisar commits individuales",
                 "Resultado de revisión"
               ],
-              "stage": 2
+              "stage": 3,
+              "anchor": "Receipt-Driven Development"
             },
             {
               "cells": [
@@ -475,7 +496,8 @@
                 "Analizar conjunto de cambios",
                 "Hallazgos de seguridad"
               ],
-              "stage": 3
+              "stage": 4,
+              "anchor": "el AI Diff Reviewer analiza"
             },
             {
               "cells": [
@@ -483,7 +505,8 @@
                 "Generar evidencia observable",
                 "Resultados de pruebas"
               ],
-              "stage": 4
+              "stage": 5,
+              "anchor": "Playwright genera evidencia observable"
             },
             {
               "cells": [
@@ -491,7 +514,8 @@
                 "Validar evidencia",
                 "Aprobación final"
               ],
-              "stage": 5
+              "stage": 1,
+              "anchor": "el dueño del plan es quien"
             }
           ]
         },

@@ -107,9 +107,9 @@ def spoken_script():
             "map": {
                 "kind": "graph",
                 "nodes": [
-                    {"id": "a", "label": "A", "stage": 1},
-                    {"id": "b", "label": "B", "stage": 2},
-                    {"id": "c", "label": "C", "stage": 3},
+                    {"id": "a", "label": "A", "stage": 1, "anchor": "Primero leemos"},
+                    {"id": "b", "label": "B", "stage": 2, "anchor": "Luego probamos"},
+                    {"id": "c", "label": "C", "stage": 3, "anchor": "Al final medimos"},
                 ],
                 "edges": [],
                 "columns": [],
@@ -128,8 +128,8 @@ def spoken_script():
             "map": {
                 "kind": "graph",
                 "nodes": [
-                    {"id": "a", "label": "A", "stage": 1},
-                    {"id": "b", "label": "B", "stage": 2},
+                    {"id": "a", "label": "A", "stage": 1, "anchor": "Esto se extiende"},
+                    {"id": "b", "label": "B", "stage": 2, "anchor": "Y se repite"},
                 ],
                 "edges": [],
                 "columns": [],
@@ -148,7 +148,8 @@ def spoken_script():
 def card(template, **fields):
     """A card with every field the schema requires, and only these filled."""
     empty = {"title": "", "subtitle": "", "text": "", "source": ""}
-    return {"template": template, **empty, "bullets": [], "sections": [], "numbers": [], **fields}
+    lists = {"bullets": [], "anchors": [], "sections": [], "numbers": []}
+    return {"template": template, **empty, **lists, **fields}
 
 
 def moment(narration, shown_card, image_prompt="A scene"):
@@ -276,7 +277,10 @@ def test_a_table_reveals_its_row_stages_as_the_narration_goes():
         "nodes": [],
         "edges": [],
         "columns": ["Uno", "Dos"],
-        "rows": [{"cells": ["a", "b"], "stage": 1}, {"cells": ["c", "d"], "stage": 2}],
+        "rows": [
+            {"cells": ["a", "b"], "stage": 1, "anchor": "Primero leemos"},
+            {"cells": ["c", "d"], "stage": 2, "anchor": "Luego probamos"},
+        ],
     }
 
     assert beat_visuals(plan(script), "concept") == [
@@ -490,8 +494,9 @@ def real_timing(script):
 
 def test_pacing_a_map_beat_highlights_its_parts_once_its_stages_run_out():
     script = spoken_script()
+    starts = ["Primero leemos", "Luego probamos", "Al final medimos", "Y", "Y"]
     script["cycles"][0]["concept"]["narration"] = " ".join(
-        ["Una frase de quince palabras " * 3 + "."] * 5
+        f"{start} {'una frase de quince palabras ' * 2}." for start in starts
     )
 
     visuals = beat_visuals(plan(script), "concept")
@@ -564,7 +569,8 @@ SECTIONS = card(
 )
 VARIED = [
     card("statement", text="Ana abre el documento"),
-    card("hierarchy", title="Tres dudas", bullets=["Una", "Dos"]),
+    # Both bullets are named as the moment starts, so they add no zone.
+    card("hierarchy", title="Tres dudas", bullets=["Una", "Dos"], anchors=["Una frase"] * 2),
     card("number", numbers=[{"value": "50", "label": "páginas"}]),
     card("quote", text="Tests come first", source="La guía"),
     card("comparison", numbers=[{"value": "1", "label": "a"}, {"value": "5", "label": "b"}]),
@@ -637,7 +643,16 @@ def test_rhythm_scenes_zoom_and_cards_hold_still():
 @pytest.mark.parametrize(
     "shown_card, steps",
     [
-        (card("hierarchy", title="Tres dudas", bullets=["Una", "Dos"]), [0, 2]),
+        # Bullets follow their anchors: one opens the moment, the other its second zone.
+        (
+            card(
+                "hierarchy",
+                title="Tres dudas",
+                bullets=["Una", "Dos"],
+                anchors=["Una frase", "ninguna otra frase"],
+            ),
+            [1, 2],
+        ),
         (SECTIONS, [0, 2]),
         (VARIED[4], [0, 1]),
         (VARIED[0], [0, 0]),
@@ -712,3 +727,60 @@ def test_follow_a_beat_reads_every_word_of_its_moments_in_order(recorded):
     spoken = " ".join(s.text for s in plan_segments(script) if s.key.startswith("c1-anecdote-"))
 
     assert spoken == " ".join(m["narration"] for m in script["cycles"][0]["anecdote"]["moments"])
+
+
+ANCHORED_CONCEPT = (
+    "Todo empieza con una entrevista corta. Después escribimos una prueba que falla, "
+    "y solo al final hacemos el commit."
+)
+
+
+def anchored_script(stages=(1, 2, 3)):
+    """A concept map whose nodes are named mid-sentence, each by its anchor."""
+    script = spoken_script()
+    concept = script["cycles"][0]["concept"]
+    concept["narration"] = ANCHORED_CONCEPT
+    anchors = ["una entrevista", "una prueba que falla", "el commit"]
+    for node, stage, anchor in zip(concept["map"]["nodes"], stages, anchors, strict=True):
+        node.update(stage=stage, anchor=anchor)
+    return script
+
+
+def test_anchor_each_map_stage_starts_at_the_zone_its_anchor_opens():
+    # AC-anchor-reveal: nothing shows before the narration names the first node.
+    zones = [s for s in plan(anchored_script()) if s.key.startswith("c1-concept-")]
+
+    assert [(s.text, s.map[2]) for s in zones] == [
+        ("Todo empieza con", 0),
+        ("una entrevista corta. Después escribimos", 1),
+        ("una prueba que falla, y solo al final hacemos", 2),
+        ("el commit.", 3),
+    ]
+
+
+def test_anchor_a_stage_shared_by_two_nodes_shows_once_both_are_named():
+    zones = [s for s in plan(anchored_script((1, 2, 2))) if s.key.startswith("c1-concept-")]
+
+    assert [s.map[2] for s in zones] == [0, 1, 1, 2]
+
+
+def test_anchor_each_card_bullet_shows_from_the_zone_its_anchor_opens():
+    narration = (
+        "Hoy revisamos el plan. Primero miramos los criterios con cuidado. "
+        "Después escribimos las tareas."
+    )
+    bullets = card("hierarchy", title="Plan", bullets=["Criterios", "Tareas"])
+    bullets["anchors"] = ["los criterios", "las tareas"]
+    script = spoken_script()
+    script["cycles"][0]["anecdote"]["moments"] = [
+        moment(LONG_SENTENCE, None),
+        moment(narration, bullets),
+    ]
+
+    zones = [s for s in plan(script) if s.key.startswith("c1-anecdote-") and s.card]
+
+    assert [(s.text, s.card[1]) for s in zones] == [
+        ("Hoy revisamos el plan. Primero miramos", 0),
+        ("los criterios con cuidado. Después escribimos", 1),
+        ("las tareas.", 2),
+    ]

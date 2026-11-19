@@ -119,9 +119,9 @@ def map_segment(stage, highlight=None, number=1):
     visual = {
         "kind": "graph",
         "nodes": [
-            {"id": "a", "label": "Uno", "stage": 1},
-            {"id": "b", "label": "Dos", "stage": 2},
-            {"id": "c", "label": "Tres", "stage": 2},
+            {"id": "a", "label": "Uno", "stage": 1, "anchor": "Uno"},
+            {"id": "b", "label": "Dos", "stage": 2, "anchor": "Dos"},
+            {"id": "c", "label": "Tres", "stage": 2, "anchor": "Tres"},
         ],
         "edges": [{"source": "a", "target": "b"}],
         "columns": [],
@@ -239,3 +239,75 @@ def test_the_video_maps_fixture_is_what_the_pipeline_plans_for_a_recorded_cycle(
     stored = json.loads(fixture.read_text())
     assert without_layout(stored) == without_layout(planned)
     assert stored["audio"] == planned["audio"]
+
+
+def anchored_script():
+    """One cycle whose concept nodes and card bullets are named mid-sentence by their anchors."""
+    nodes = [
+        {"id": "a", "label": "Entrevista", "stage": 1, "anchor": "una entrevista"},
+        {"id": "b", "label": "Prueba", "stage": 2, "anchor": "una prueba que falla"},
+        {"id": "c", "label": "Commit", "stage": 3, "anchor": "el commit"},
+    ]
+    visual = {"kind": "steps", "nodes": nodes, "edges": [], "columns": [], "rows": []}
+    card = {
+        **statement(""),
+        "template": "hierarchy",
+        "title": "Plan",
+        "bullets": ["Criterios", "Tareas"],
+        "anchors": ["los criterios", "las tareas"],
+    }
+    scene = {"narration": "Ana abre el documento del cliente.", "card": None, "scene": None}
+    said = "Hoy revisamos el plan. Primero miramos los criterios con cuidado. Después las tareas."
+    concept = (
+        "Todo empieza con una entrevista corta. Después escribimos una prueba que falla, "
+        "y solo al final hacemos el commit."
+    )
+    cycle = {
+        "anecdote": {"moments": [scene, {"narration": said, "card": card, "scene": None}]},
+        "concept": {"narration": concept, "quote": "", "map": visual},
+        "connection": {"moments": [scene], "anecdote_callback": "the desk"},
+        "expansion": {
+            "narration": "Y se repite.",
+            "map": {**visual, "nodes": [{**nodes[0], "anchor": "se repite"}]},
+            "next_link": "",
+        },
+    }
+    return {"opener": "", "protagonist": "female", "cycles": [cycle], "closing": "Fin."}
+
+
+def anchor_frames(segments, durations, beat):
+    """The frame each zone of a beat starts at, keyed by its text."""
+    frames, seconds = {}, 0.0
+    for segment in segments:
+        if segment.key.startswith(f"c1-{beat}-"):
+            frames[segment.text] = round(seconds * FPS)
+        seconds += durations[segment.key]
+    return frames
+
+
+def test_props_reveal_each_part_on_the_frame_its_anchor_zone_starts():
+    # AC-anchor-reveal: a row, node or bullet appears when the narration names it, never before.
+    script = anchored_script()
+    segments = plan_segments(script)
+    durations = timing(script)
+
+    props = render_props(segments, durations, visuals_of(segments), "a")
+
+    concept = anchor_frames(segments, durations, "concept")
+    steps = next(shot for shot in props["shots"] if shot["kind"] == "map")
+    named = [
+        "una entrevista corta. Después escribimos",
+        "una prueba que falla, y solo al final hacemos",
+        "el commit.",
+    ]
+    assert [steps["from"] + at for at in steps["reveals"]] == [concept[text] for text in named]
+    anecdote = anchor_frames(segments, durations, "anecdote")
+    [bullets] = [
+        shot for shot in props["shots"] if shot["kind"] == "card" and shot["card"]["bullets"]
+    ]
+    first, then = "los criterios con cuidado. Después", "las tareas."
+    assert [bullets["from"] + at for at in bullets["reveals"][1:]] == [
+        anecdote[first],
+        anecdote[then],
+    ]
+    assert bullets["reveals"][0] == 0

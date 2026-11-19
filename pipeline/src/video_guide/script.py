@@ -21,7 +21,7 @@ from video_guide.maps import (
     visual_problem,
 )
 from video_guide.model_call import call_structured, data_block, document_block
-from video_guide.narration import MAX_ZONE_WORDS, sentences, zones
+from video_guide.narration import MAX_ZONE_WORDS, anchor_at, sentences, zones
 from video_guide.quotes import quote_in_document, text_in_document
 from video_guide.scenes import (
     MAX_CODE_CHARS,
@@ -135,13 +135,15 @@ Rules:
 - Each card picks a template and fills only its fields, leaving the others empty:
   statement: text, one idea in at most 14 words.
   hierarchy: a title of at most 8 words, an optional subtitle of at most 8 words, an optional
-  text of at most 15 words, and 0 to 3 bullets of at most 8 words each.
+  text of at most 15 words, and 0 to 3 bullets of at most 8 words each. anchors holds one anchor
+  per bullet, in the same order, from the moment's narration.
   sections: a title of at most 8 words and 2 to 3 sections, each a heading of at most 8 words
   and a text of at most 15 words.
   number: one entry in numbers, a value and a label of at most 8 words.
   comparison: two entries in numbers, each a value and a label of at most 8 words.
   quote: text is a passage copied literally from the document, in its original language, and
   source names its author or the document's title.
+  Leave anchors empty on every other template.
   Use number, comparison and quote only with values or passages copied exactly from the
   document. Use statement for one strong idea, hierarchy for an idea and its details, sections
   for the parts of one idea, and number or comparison for figures. Across each beat's cards
@@ -176,6 +178,10 @@ Rules:
   columns for its headers and rows with one cell per column. Leave the other fields empty.
 - Steps hold 2 to 6 nodes. A table holds 2 to 4 columns and at most 6 rows.
 - stage says when a node or a row appears, starting at 1. Use short Spanish labels and cells.
+- Every node, row and bullet has an anchor: a short phrase copied exactly from the narration that
+  names it, the beat's narration for a node or row and the moment's narration for a bullet. It
+  appears on screen when that phrase is read, so the narration names every one of them, in stage
+  order for nodes and rows and in their order for bullets.
 - Give every node or row of a visual its own stage.
   Use {beat_parts} to {max_parts} nodes or rows in each visual, never more than {max_parts}.
   Each one appears, and is then marked, as the beat is read.
@@ -214,6 +220,7 @@ def statement(text: str) -> dict:
         "subtitle": "",
         "source": "",
         "bullets": [],
+        "anchors": [],
         "sections": [],
         "numbers": [],
     }
@@ -529,7 +536,8 @@ def _check_pacing(number: int, cycle: dict) -> None:
             )
     for beat in MAP_BEATS:
         visual = cycle[beat]["map"]
-        pieces = len(zones(beat_text(cycle, beat)))
+        anchors = [part["anchor"] for part in parts_of(visual)]
+        pieces = len(zones(beat_text(cycle, beat), anchors))
         needed = math.ceil(pieces / 2)
         parts = len(parts_of(visual))
         reveals = len(stages_of(visual)) + parts
@@ -551,6 +559,57 @@ def _unspoken(text: str) -> str:
     if not found:
         return ""
     return f': "{text[max(0, found.start() - 40) : found.end() + 40].strip()}"'
+
+
+def _misnamed(read: str, parts: list[tuple[str, str, int]]) -> list[str]:
+    """How parts fail to be named in what is read, as (name, anchor, rank) in rank order.
+
+    Each part needs an anchor read in the text, and no part may be named before a part of an
+    earlier rank, so each appears as its anchor is read, in its order.
+    """
+    problems, named = [], []
+    for name, anchor, rank in parts:
+        at = anchor_at(read, anchor)
+        if not anchor.strip():
+            problems.append(f"{name} has no anchor")
+        elif at is None:
+            problems.append(f'{name} anchor "{anchor}" is not in the narration')
+        elif any(earlier < rank and at < seen for earlier, seen in named):
+            problems.append(f"{name} is named before a part of an earlier stage")
+        if at is not None:
+            named.append((rank, at))
+    return problems
+
+
+def _anchor_problems(number: int, cycle: dict) -> list[str]:
+    """Every node, row and shown bullet of a cycle that its narration does not name in order."""
+    problems = []
+    for beat in MAP_BEATS:
+        visual = cycle[beat]["map"]
+        table = visual["kind"] == "table"
+        parts = [
+            (
+                f"cycle {number} {beat} {'row' if table else 'node'} {place} "
+                f'"{part["cells"][0] if table else part["label"]}"',
+                part["anchor"],
+                part["stage"],
+            )
+            for place, part in enumerate(parts_of(visual), start=1)
+        ]
+        problems += _misnamed(cycle[beat]["narration"], sorted(parts, key=lambda part: part[2]))
+    for beat in LINE_BEATS:
+        for place, moment in enumerate(cycle[beat]["moments"], start=1):
+            card = moment["card"]
+            # Only a hierarchy card shown as written reveals its bullets; a broken one falls back.
+            if shows_scene(place - 1, moment) or card["template"] != "hierarchy" or not _fits(card):
+                continue
+            anchors = card["anchors"] + [""] * len(card["bullets"])
+            parts = [
+                (f'cycle {number} {beat} moment {place} bullet "{bullet}"', anchor, rank)
+                for rank, (bullet, anchor) in enumerate(zip(card["bullets"], anchors, strict=False))
+            ]
+            problems += _misnamed(moment["narration"], parts)
+    return problems
 
 
 def _check_rules(script: dict, cycles: int, total: int, target_words: int) -> None:
@@ -598,6 +657,15 @@ def _check_rules(script: dict, cycles: int, total: int, target_words: int) -> No
                 rule="next_link_unspoken",
             )
         _check_pacing(number, cycle)
+    # Every part at once, so one rewrite can fix them all.
+    if problems := [
+        p for n, c in enumerate(script["cycles"], start=1) for p in _anchor_problems(n, c)
+    ]:
+        raise ScriptRejected(
+            "Each node, row and bullet needs an anchor copied from the narration that names it, "
+            f"in stage order: {'; '.join(problems)}",
+            rule="anchor_invalid",
+        )
     closing = script["closing"]
     unspoken = _unspoken(closing)
     if not closing.strip() or unspoken:

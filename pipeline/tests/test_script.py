@@ -68,7 +68,8 @@ LINE_BEATS = ("anecdote", "connection")
 def card(template, **fields):
     """A card with every field the schema requires, and only these filled."""
     empty = {"title": "", "subtitle": "", "text": "", "source": ""}
-    return {"template": template, **empty, "bullets": [], "sections": [], "numbers": [], **fields}
+    lists = {"bullets": [], "anchors": [], "sections": [], "numbers": []}
+    return {"template": template, **empty, **lists, **fields}
 
 
 FILLER_IDS = itertools.count()
@@ -145,8 +146,10 @@ def paced(response):
             visual = cycle[beat]["map"]
             if visual["kind"] == "graph" and 2 * len(visual["nodes"]) < needed:
                 count = (needed + 1) // 2
+                # Each node is named where the beat starts, so the anchors stay in stage order.
+                anchor = " ".join(text.split()[:2])
                 visual["nodes"] = [
-                    {"id": f"n{index}", "label": f"Idea {index}", "stage": index}
+                    {"id": f"n{index}", "label": f"Idea {index}", "stage": index, "anchor": anchor}
                     for index in range(1, count + 1)
                 ]
                 visual["edges"] = []
@@ -665,17 +668,17 @@ TABLE_VISUAL = {
     "edges": [],
     "columns": ["Etapa", "Evidencia"],
     "rows": [
-        {"cells": ["Plan", "Contrato"], "stage": 1},
-        {"cells": ["Tarea", "Prueba"], "stage": 2},
-        {"cells": ["Cierre", "Firma"], "stage": 3},
+        {"cells": ["Plan", "Contrato"], "stage": 1, "anchor": "El documento"},
+        {"cells": ["Tarea", "Prueba"], "stage": 2, "anchor": "un dueño"},
+        {"cells": ["Cierre", "Firma"], "stage": 3, "anchor": "cada capa"},
     ],
 }
 STEPS_VISUAL = {
     "kind": "steps",
     "nodes": [
-        {"id": "a", "label": "Planear", "stage": 1},
-        {"id": "b", "label": "Probar", "stage": 2},
-        {"id": "c", "label": "Cerrar", "stage": 3},
+        {"id": "a", "label": "Planear", "stage": 1, "anchor": "El documento"},
+        {"id": "b", "label": "Probar", "stage": 2, "anchor": "un dueño"},
+        {"id": "c", "label": "Cerrar", "stage": 3, "anchor": "cada capa"},
     ],
     "edges": [],
     "columns": [],
@@ -717,8 +720,8 @@ def test_a_table_or_steps_visual_is_accepted(fake_bedrock, script, visual):
         {"kind": "table"},
         {"rows": TABLE_VISUAL["rows"]},
         {"columns": ["Uno", "Dos"]},
-        {**TABLE_VISUAL, "rows": [{"cells": ["Solo una"], "stage": 1}]},
-        {**TABLE_VISUAL, "columns": ["Una"], "rows": [{"cells": ["x"], "stage": 1}]},
+        {**TABLE_VISUAL, "rows": [{"cells": ["Solo una"], "stage": 1, "anchor": ""}]},
+        {**TABLE_VISUAL, "columns": ["Una"], "rows": [{"cells": ["x"], "stage": 1, "anchor": ""}]},
         {**TABLE_VISUAL, "rows": []},
         {**STEPS_VISUAL, "nodes": []},
         {**STEPS_VISUAL, "nodes": STEPS_VISUAL["nodes"][::-1]},
@@ -851,7 +854,9 @@ def test_pacing_a_moment_too_long_to_follow_is_rejected(fake_bedrock, script, be
 
 
 def test_pacing_a_visual_with_too_few_reveals_is_rejected(fake_bedrock, script):
-    script["cycles"][0]["concept"]["map"]["nodes"] = [{"id": "a", "label": "Sola", "stage": 1}]
+    script["cycles"][0]["concept"]["map"]["nodes"] = [
+        {"id": "a", "label": "Sola", "stage": 1, "anchor": "El documento"}
+    ]
     script["cycles"][0]["concept"]["map"]["edges"] = []
 
     with pytest.raises(ScriptRejected, match="Cycle 1 concept visual needs"):
@@ -885,7 +890,7 @@ def test_pacing_a_closing_longer_than_one_zone_is_rejected(fake_bedrock, script)
 def test_pacing_a_single_part_visual_that_would_repeat_its_mark_is_rejected(fake_bedrock, script):
     script["cycles"][0]["concept"]["map"] = {
         **TABLE_VISUAL,
-        "rows": [{"cells": ["Plan", "Contrato"], "stage": index} for index in range(1, 2)],
+        "rows": [{"cells": ["Plan", "Contrato"], "stage": 1, "anchor": "Una frase"}],
     }
     script["cycles"][0]["concept"]["narration"] = " ".join(
         ["Una frase de unas quince palabras que no comparte zona con ninguna otra frase."] * 3
@@ -924,7 +929,10 @@ def with_cards(script, cards, beat="anecdote"):
             else card("statement", text=f"Una idea {n}")
         )
     for position, placed_card in zip(positions, placed, strict=True):
-        moments[position]["card"] = placed_card
+        # Each bullet is named as its moment starts, so the anchors stay in order.
+        opening = " ".join(moments[position]["narration"].split()[:2])
+        anchors = placed_card["anchors"] or [opening] * len(placed_card["bullets"])
+        moments[position]["card"] = {**placed_card, "anchors": anchors}
     return script
 
 
@@ -975,7 +983,9 @@ VALID_CARDS = [
 def test_templates_a_card_within_its_limits_is_kept(fake_bedrock, script, valid):
     written = write(fake_bedrock, with_cards(script, [valid]))
 
-    assert shown(written)[0] == valid
+    kept = shown(written)[0]
+    assert kept == {**valid, "anchors": kept["anchors"]}
+    assert len(kept["anchors"]) == len(valid["bullets"])
 
 
 TOO_LONG = "Una idea que se alarga mucho más de lo que una tarjeta puede mostrar bien hoy"
@@ -1088,6 +1098,7 @@ def test_templates_the_schema_asks_each_card_for_one_of_six_templates_and_every_
             "subtitle",
             "text",
             "bullets",
+            "anchors",
             "sections",
             "numbers",
             "source",
@@ -1389,3 +1400,96 @@ def test_rules_a_rejection_logs_its_rule_but_not_its_message(
     assert record.video_id == "video"
     assert "word_total" in record.getMessage()
     assert "target of 850" not in caplog.text
+
+
+def test_anchor_the_schema_asks_every_row_node_and_bullet_for_its_anchor(fake_bedrock, script):
+    # AC-anchor-script
+    cycle = SCRIPT_SCHEMA["properties"]["cycles"]["items"]["properties"]
+    visual = cycle["concept"]["properties"]["map"]["properties"]
+    shown_card = cycle["anecdote"]["properties"]["moments"]["items"]["properties"]["card"]
+    system = prompt_sent(fake_bedrock, script, position=2, total=3)["system"][0]["text"]
+
+    assert "anchor" in visual["nodes"]["items"]["required"]
+    assert "anchor" in visual["rows"]["items"]["required"]
+    assert shown_card["properties"]["anchors"] == {"type": "array", "items": {"type": "string"}}
+    assert "a short phrase copied exactly from the narration that\n  names it" in system
+
+
+def rejected_twice(fake_bedrock, response):
+    """The rejection of a script the model writes the same twice, once asked to rewrite it."""
+    client = fake_bedrock(json.dumps(response), json.dumps(response))
+    with pytest.raises(ScriptRejected) as rejection:
+        write_script(
+            client,
+            CostLedger(limit_usd=Decimal("50")),
+            "video",
+            DOCUMENT,
+            video(5),
+            position=2,
+            total=3,
+        )
+    assert len(client.requests) == 2
+    feedback = client.requests[1]["messages"][2]["content"][0]["text"]
+    assert str(rejection.value) in feedback
+    return rejection.value
+
+
+def anchored_table(script, *anchors):
+    """Cycle 1's concept shows a table whose rows carry these anchors."""
+    rows = [
+        {**row, "anchor": anchor} for row, anchor in zip(TABLE_VISUAL["rows"], anchors, strict=True)
+    ]
+    script["cycles"][0]["concept"]["map"] = {**TABLE_VISUAL, "rows": rows}
+    return script
+
+
+def test_anchor_a_script_whose_parts_are_named_in_stage_order_passes(fake_bedrock, script):
+    anchored_table(script, "El documento", "un DUEÑO", "cada capa.")
+
+    written = write(fake_bedrock, script)
+
+    assert written["cycles"][0]["concept"]["map"]["rows"][1]["anchor"] == "un DUEÑO"
+
+
+def test_anchor_a_missing_anchor_is_rejected_and_asked_again(fake_bedrock, script):
+    anchored_table(script, "El documento", " ", "cada capa")
+
+    rejection = rejected_twice(fake_bedrock, script)
+
+    assert rejection.rule == "anchor_invalid"
+    assert 'cycle 1 concept row 2 "Tarea" has no anchor' in str(rejection)
+
+
+def test_anchor_an_anchor_not_in_the_narration_is_rejected_and_asked_again(fake_bedrock, script):
+    anchored_table(script, "El documento", "un dueño", "una frase que nadie dijo")
+
+    rejection = rejected_twice(fake_bedrock, script)
+
+    assert rejection.rule == "anchor_invalid"
+    assert 'row 3 "Cierre" anchor "una frase que nadie dijo" is not in the narration' in str(
+        rejection
+    )
+
+
+def test_anchor_anchors_out_of_stage_order_are_rejected_and_asked_again(fake_bedrock, script):
+    anchored_table(script, "cada capa", "un dueño", "El documento")
+
+    rejection = rejected_twice(fake_bedrock, script)
+
+    assert rejection.rule == "anchor_invalid"
+    assert 'row 2 "Tarea" is named before a part of an earlier stage' in str(rejection)
+    assert 'row 3 "Cierre" is named before a part of an earlier stage' in str(rejection)
+
+
+def test_anchor_a_shown_card_bullet_without_its_anchor_is_rejected(fake_bedrock, script):
+    # The third moment shows a card between a statement and a scene, so no template repeats.
+    moment = script["cycles"][0]["anecdote"]["moments"][2]
+    words = moment["narration"].split()
+    moment["card"] = card(
+        "hierarchy", title="Dos dudas", bullets=["Una", "Otra"], anchors=[" ".join(words[:2])]
+    )
+
+    rejection = rejected_twice(fake_bedrock, script)
+
+    assert rejection.rule == "anchor_invalid"
+    assert 'cycle 1 anecdote moment 3 bullet "Otra" has no anchor' in str(rejection)
