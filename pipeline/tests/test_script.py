@@ -759,13 +759,9 @@ def test_a_table_or_steps_visual_is_accepted(fake_bedrock, script, visual):
     "change",
     [
         {"kind": "table"},
-        {"rows": TABLE_VISUAL["rows"]},
-        {"columns": ["Uno", "Dos"]},
-        {**TABLE_VISUAL, "rows": [{"cells": ["Solo una"], "stage": 1, "anchor": ""}]},
         {**TABLE_VISUAL, "columns": ["Una"], "rows": [{"cells": ["x"], "stage": 1, "anchor": ""}]},
         {**TABLE_VISUAL, "rows": []},
         {**STEPS_VISUAL, "nodes": []},
-        {**STEPS_VISUAL, "nodes": STEPS_VISUAL["nodes"][::-1]},
     ],
 )
 def test_a_visual_that_does_not_match_its_kind_is_rejected(fake_bedrock, script, change):
@@ -773,6 +769,15 @@ def test_a_visual_that_does_not_match_its_kind_is_rejected(fake_bedrock, script,
 
     with pytest.raises(ScriptRejected, match="Cycle 2 expansion visual"):
         write(fake_bedrock, script)
+
+
+@pytest.mark.parametrize("change", [{"rows": TABLE_VISUAL["rows"]}, {"columns": ["Uno", "Dos"]}])
+def test_a_graph_drops_the_rows_and_columns_only_a_table_shows(fake_bedrock, script, change):
+    script["cycles"][1]["expansion"]["map"].update(change)
+
+    visual = written_once(fake_bedrock, script)["cycles"][1]["expansion"]["map"]
+
+    assert (visual["columns"], visual["rows"]) == ([], [])
 
 
 def test_the_prompt_asks_for_a_closing_question_or_action(fake_bedrock, script):
@@ -1496,48 +1501,123 @@ def test_anchor_a_script_whose_parts_are_named_in_stage_order_passes(fake_bedroc
     assert written["cycles"][0]["concept"]["map"]["rows"][1]["anchor"] == "un DUEÑO"
 
 
-def test_anchor_a_missing_anchor_is_rejected_and_asked_again(fake_bedrock, script):
-    anchored_table(script, "El documento", " ", "cada capa")
-
-    rejection = rejected_twice(fake_bedrock, script)
-
-    assert rejection.rule == "anchor_invalid"
-    assert 'cycle 1 concept row 2 "Tarea" has no anchor' in str(rejection)
-
-
-def test_anchor_an_anchor_not_in_the_narration_is_rejected_and_asked_again(fake_bedrock, script):
-    anchored_table(script, "El documento", "un dueño", "una frase que nadie dijo")
-
-    rejection = rejected_twice(fake_bedrock, script)
-
-    assert rejection.rule == "anchor_invalid"
-    assert 'row 3 "Cierre" anchor "una frase que nadie dijo" is not in the narration' in str(
-        rejection
+def written_once(fake_bedrock, response):
+    """The script written from one answer, with no rewrite asked."""
+    client = fake_bedrock(json.dumps(response))
+    written = write_script(
+        client,
+        CostLedger(limit_usd=Decimal("50")),
+        "video",
+        DOCUMENT,
+        video(5),
+        position=2,
+        total=3,
     )
+    assert len(client.requests) == 1
+    return written
 
 
-def test_anchor_anchors_out_of_stage_order_are_rejected_and_asked_again(fake_bedrock, script):
+def test_anchor_parts_named_out_of_stage_order_reveal_in_reading_order(fake_bedrock, script):
+    # The real model named a part before an earlier stage's in 2 of 10 bench scripts.
     anchored_table(script, "cada capa", "un dueño", "El documento")
 
-    rejection = rejected_twice(fake_bedrock, script)
+    rows = written_once(fake_bedrock, script)["cycles"][0]["concept"]["map"]["rows"]
 
-    assert rejection.rule == "anchor_invalid"
-    assert 'row 2 "Tarea" is named before a part of an earlier stage' in str(rejection)
-    assert 'row 3 "Cierre" is named before a part of an earlier stage' in str(rejection)
+    assert [row["stage"] for row in rows] == [3, 2, 1]
 
 
-def test_anchor_a_shown_card_bullet_without_its_anchor_is_rejected(fake_bedrock, script):
+@pytest.mark.parametrize("missing", [" ", "una frase que nadie dijo"])
+def test_anchor_a_part_whose_anchor_is_not_read_reveals_with_the_part_before_it(
+    fake_bedrock, script, missing
+):
+    anchored_table(script, "El documento", missing, "cada capa")
+
+    rows = written_once(fake_bedrock, script)["cycles"][0]["concept"]["map"]["rows"]
+
+    assert [(row["anchor"], row["stage"]) for row in rows] == [
+        ("El documento", 1),
+        ("El documento", 1),
+        ("cada capa", 2),
+    ]
+
+
+def test_anchor_a_first_part_not_read_reveals_from_the_first_word(fake_bedrock, script):
+    first = script["cycles"][0]["concept"]["narration"].split()[0]
+    anchored_table(script, "una frase que nadie dijo", "un dueño", "cada capa")
+
+    rows = written_once(fake_bedrock, script)["cycles"][0]["concept"]["map"]["rows"]
+
+    assert [(row["anchor"], row["stage"]) for row in rows] == [
+        (first, 1),
+        ("un dueño", 2),
+        ("cada capa", 3),
+    ]
+
+
+def test_anchor_a_step_named_before_the_step_before_it_reveals_with_it(fake_bedrock, script):
+    anchors = ["un dueño", "El documento", "cada capa"]
+    nodes = [{**node, "anchor": a} for node, a in zip(STEPS_VISUAL["nodes"], anchors, strict=True)]
+    script["cycles"][0]["concept"]["map"] = {**STEPS_VISUAL, "nodes": nodes}
+
+    nodes = written_once(fake_bedrock, script)["cycles"][0]["concept"]["map"]["nodes"]
+
+    assert [(node["anchor"], node["stage"]) for node in nodes] == [
+        ("un dueño", 1),
+        ("un dueño", 1),
+        ("cada capa", 2),
+    ]
+
+
+def test_anchor_a_bullet_without_its_anchor_reveals_with_the_bullet_before_it(fake_bedrock, script):
     # The third moment shows a card between a statement and a scene, so no template repeats.
     moment = script["cycles"][0]["anecdote"]["moments"][2]
-    words = moment["narration"].split()
-    moment["card"] = card(
-        "hierarchy", title="Dos dudas", bullets=["Una", "Otra"], anchors=[" ".join(words[:2])]
-    )
+    first = " ".join(moment["narration"].split()[:2])
+    moment["card"] = card("hierarchy", title="Dos dudas", bullets=["Una", "Otra"], anchors=[first])
 
-    rejection = rejected_twice(fake_bedrock, script)
+    written = written_once(fake_bedrock, script)
 
-    assert rejection.rule == "anchor_invalid"
-    assert 'cycle 1 anecdote moment 3 bullet "Otra" has no anchor' in str(rejection)
+    assert written["cycles"][0]["anecdote"]["moments"][2]["card"]["anchors"] == [first, first]
+
+
+def test_visual_steps_past_the_most_keep_their_first_nodes_and_edges(fake_bedrock, script):
+    # The real model wrote more than 6 steps in 2 of 10 bench scripts.
+    nodes = [
+        {"id": f"n{i}", "label": f"Paso {i}", "stage": i, "anchor": "El documento"}
+        for i in range(1, MAX_STEPS + 3)
+    ]
+    edges = [{"source": f"n{i}", "target": f"n{i + 1}"} for i in range(1, MAX_STEPS + 2)]
+    script["cycles"][0]["concept"]["map"] = {**STEPS_VISUAL, "nodes": nodes, "edges": edges}
+
+    visual = written_once(fake_bedrock, script)["cycles"][0]["concept"]["map"]
+
+    assert [node["id"] for node in visual["nodes"]] == [f"n{i}" for i in range(1, MAX_STEPS + 1)]
+    assert visual["edges"] == edges[: MAX_STEPS - 1]
+
+
+def test_visual_steps_whose_stages_go_back_reveal_as_each_is_read(fake_bedrock, script):
+    stages = [1, 3, 2]
+    nodes = [{**node, "stage": n} for node, n in zip(STEPS_VISUAL["nodes"], stages, strict=True)]
+    script["cycles"][0]["concept"]["map"] = {**STEPS_VISUAL, "nodes": nodes}
+
+    nodes = written_once(fake_bedrock, script)["cycles"][0]["concept"]["map"]["nodes"]
+
+    assert [node["stage"] for node in nodes] == [1, 2, 3]
+
+
+def test_visual_a_table_past_its_rows_keeps_its_first_rows_with_a_cell_per_column(
+    fake_bedrock, script
+):
+    rows = [
+        {"cells": [f"Fila {i}"], "stage": i, "anchor": "El documento"}
+        for i in range(1, MAX_TABLE_ROWS + 3)
+    ]
+    script["cycles"][0]["concept"]["map"] = {**TABLE_VISUAL, "rows": rows}
+
+    visual = written_once(fake_bedrock, script)["cycles"][0]["concept"]["map"]
+
+    assert [row["cells"] for row in visual["rows"]] == [
+        [f"Fila {i}", ""] for i in range(1, MAX_TABLE_ROWS + 1)
+    ]
 
 
 @pytest.mark.parametrize("total", [1, 3])
@@ -1621,7 +1701,66 @@ def test_payoff_a_connection_retelling_its_anecdote_is_rejected_and_asked_again(
     reason = client.requests[1]["messages"][2]["content"][0]["text"]
     assert "Cycle 1 connection retells its anecdote" in reason
     assert "pay off the anecdote's conflict" in reason
-    assert "Write the whole script again" in reason
+    assert "fix this in cycle 1 anecdote and cycle 1 connection." in reason
+
+
+def test_payoff_a_rewrite_replaces_only_the_rejected_beat(fake_bedrock, script):
+    # Asked for the whole script again, the real model wrote it short in 2 of 10 bench runs.
+    clean = copy.deepcopy(script)
+    rewrite = copy.deepcopy(script)
+    rewrite["closing"] = "¿Y vos, qué vas a probar primero?"
+    client = fake_bedrock(
+        json.dumps(retold(script, 1, "¡MARTA recibe, un reporte que dice que todo!")),
+        json.dumps(rewrite),
+    )
+
+    written = write_script(
+        client,
+        CostLedger(limit_usd=Decimal("50")),
+        "video",
+        DOCUMENT,
+        video(5),
+        position=2,
+        total=3,
+    )
+
+    assert written["closing"] == clean["closing"]
+    assert spoken(written["cycles"][1]["connection"]) == spoken(clean["cycles"][1]["connection"])
+    reason = client.requests[1]["messages"][2]["content"][0]["text"]
+    assert "fix this in cycle 2 anecdote and cycle 2 connection." in reason
+
+
+def test_payoff_a_rewrite_also_lengthens_a_beat_far_under_its_words(fake_bedrock, script):
+    # The real model wrote a concept and an expansion of 60 words, asked for 276, in 1 of 2 runs.
+    first = retold(copy.deepcopy(script), 1, "¡MARTA recibe, un reporte que dice que todo!")
+    expansion = first["cycles"][1]["expansion"]
+    expansion["narration"] = " ".join(expansion["narration"].split()[:20])
+    client = fake_bedrock(json.dumps(first), json.dumps(script))
+
+    ledger = CostLedger(limit_usd=Decimal("50"))
+    written = write_script(client, ledger, "video", DOCUMENT, video(5), position=2, total=3)
+
+    reason = client.requests[1]["messages"][2]["content"][0]["text"]
+    assert "; and lengthen cycle 2 expansion to about" in reason
+    assert "words, from 20." in reason
+    expected = script["cycles"][1]["expansion"]["narration"]
+    assert written["cycles"][1]["expansion"]["narration"] == expected
+
+
+def test_payoff_a_retelling_takes_the_anecdote_from_the_rewrite_too(fake_bedrock, script):
+    # The real model's anecdote told its own payoff, so a new connection alone still retold it.
+    first = copy.deepcopy(script)
+    first_anecdote = first["cycles"][1]["anecdote"]["moments"][0]
+    first_anecdote["narration"] += (
+        " Al final Marta lo resolvió y entregó todo a tiempo sin problemas."
+    )
+    retold(first, 1, "Al final Marta lo resolvió y entregó todo a tiempo sin problemas.")
+    client = fake_bedrock(json.dumps(first), json.dumps(script))
+
+    ledger = CostLedger(limit_usd=Decimal("50"))
+    written = write_script(client, ledger, "video", DOCUMENT, video(5), position=2, total=3)
+
+    assert spoken(written["cycles"][1]["anecdote"]) == spoken(script["cycles"][1]["anecdote"])
 
 
 def test_payoff_a_connection_sharing_4_five_word_sequences_is_rejected(fake_bedrock, script):

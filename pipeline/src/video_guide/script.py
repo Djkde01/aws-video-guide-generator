@@ -3,6 +3,7 @@
 The script stays a plain validated dict, because it travels as JSON between pipeline steps.
 """
 
+import contextlib
 import copy
 import json
 import logging
@@ -18,6 +19,7 @@ from video_guide.maps import (
     MAX_TABLE_ROWS,
     parts_of,
     stages_of,
+    trim_visual,
     visual_problem,
 )
 from video_guide.model_call import call_structured, data_block, document_block
@@ -100,8 +102,9 @@ The video block holds its title and summary. This is video {position} of {total}
 Write exactly {cycles} cycle(s), about {words} words of narration in total.
 Each cycle has four beats, in this order:
 - anecdote: a short story with a conflict and its stakes: a problem, a dilemma or something that
-  goes wrong, which the concept will resolve. It is never a chronological list of tasks. It has
-  a scene for each of its moments.
+  goes wrong, which the concept will resolve. It stops at the conflict, unresolved: the
+  connection tells how it ends. It is never a chronological list of tasks. It has a scene for
+  each of its moments.
 - concept: explains the concept with new content from the document, with a concept map and a
   quote.
 - connection: a payoff in at most half the anecdote's words. It shows how the concept resolves
@@ -207,6 +210,12 @@ SERIES_OPENER_RULE = f"{OPENER_RULE} It can also place this video in the set."
 REWRITE_REQUEST = (
     "This script breaks a rule. Write the whole script again, following every rule, and fix this:"
 )
+# Asked for the whole script again, the real model wrote it short in most bench rewrites.
+BEAT_REWRITE_REQUEST = (
+    "Write the script again, keeping every beat not named here as it is, and fix this in"
+)
+# A beat this far under its asked words kept a script short after a rewrite that fixed a rule.
+SHORT_BEAT_SHARE = 0.5
 # Asked for the whole script again, the model wrote it short again in most real rewrites.
 SHORT_BEATS_REQUEST = (
     "Write the script again, keeping every beat not named here as it is, and lengthen each named "
@@ -218,11 +227,14 @@ class ScriptRejected(Exception):
     """The script matches the schema but breaks the narrative rules.
 
     rule names the broken rule in a stable way, so rejections can be counted per rule.
+    beat names the one beat to rewrite, when the rule is broken inside it.
     """
 
-    def __init__(self, message: str, *, rule: str):
+    def __init__(self, message: str, *, rule: str, beat: tuple[int, str] | None = None):
         super().__init__(message)
         self.rule = rule
+        # The cycle number and beat that break the rule, when no other beat does.
+        self.beat = beat
 
 
 def statement(text: str) -> dict:
@@ -325,16 +337,29 @@ def write_script(
             rejection.rule,
             extra={"rule": rejection.rule, "video_id": video_id},
         )
-        short = _short_beats(answer, asked) if rejection.rule == "word_total" else ""
-        reply = (
-            f"{rejection}. {SHORT_BEATS_REQUEST} {short}."
-            if short
-            else f"{REWRITE_REQUEST} {rejection}."
+        fix = _beats_to_rewrite(rejection.beat) if rejection.beat else []
+        if rejection.rule == "word_total":
+            short = _short_beats(answer, asked)
+        else:
+            # Only a beat far under its words: lengthening every beat risks breaking new rules.
+            short = _short_beats(answer, asked, under=SHORT_BEAT_SHARE) if fix else []
+        lengthen = "; ".join(
+            f"cycle {number} {beat} to about {asked[beat]} words, from {said}"
+            for number, beat, said in short
         )
-        answer = call_structured(
+        if fix:
+            named = " and ".join(f"cycle {number} {beat}" for number, beat in fix)
+            also = f"; and lengthen {lengthen}" if short else ""
+            reply = f"{rejection}. {BEAT_REWRITE_REQUEST} {named}{also}."
+        elif short:
+            reply = f"{rejection}. {SHORT_BEATS_REQUEST} {lengthen}."
+        else:
+            reply = f"{REWRITE_REQUEST} {rejection}."
+        rewrite = call_structured(
             client, ledger, video_id, **request, history=((json.dumps(answer), reply),)
         )
-        script = _checked(answer, cycles, video.minutes)
+        replaced = [*fix, *((number, beat) for number, beat, _ in short)]
+        script = _rewritten(answer, rewrite, replaced, cycles, video.minutes)
     script["protagonist"] = protagonist_of(script)
     seen: set[str] = set()
     for cycle in script["cycles"]:
@@ -351,21 +376,55 @@ def _checked(script: dict, cycles: int, minutes: int) -> dict:
     # No cycle follows the last one, so a link there would point at nothing.
     script["cycles"][-1]["expansion"]["next_link"] = ""
     _clean_spoken_text(script)
+    for cycle in script["cycles"]:
+        _align_anchors(cycle)
     _check_rules(script, cycles, minutes * WORDS_PER_MINUTE)
     return script
 
 
-def _short_beats(answer: dict, asked: dict[str, int]) -> str:
-    """The beats a short script reads under their planned words, or "" when the script is long."""
+def _beats_to_rewrite(beat: tuple[int, str]) -> list[tuple[int, str]]:
+    """The beats a rewrite replaces to fix a rule broken in this one, as (cycle, beat).
+
+    The connection is checked against its anecdote, and the real model's anecdote often told the
+    payoff itself, so both are rewritten together.
+    """
+    number, name = beat
+    return [(number, name) for name in (LINE_BEATS if name == "connection" else (name,))]
+
+
+def _rewritten(
+    first: dict, rewrite: dict, replaced: list[tuple[int, str]], cycles: int, minutes: int
+) -> dict:
+    """The first script with only the named beats taken from the rewrite, or the whole rewrite.
+
+    Asked for the whole script again, the real model wrote it short, so a rewrite asked for some
+    beats keeps every other beat of the first script while that still passes the rules.
+    """
+    if replaced:
+        spliced = copy.deepcopy(first)
+        for number, beat in replaced:
+            spliced["cycles"][number - 1][beat] = copy.deepcopy(rewrite["cycles"][number - 1][beat])
+        with contextlib.suppress(ScriptRejected):
+            return _checked(spliced, cycles, minutes)
+    return _checked(rewrite, cycles, minutes)
+
+
+def _short_beats(
+    answer: dict, asked: dict[str, int], *, under: float = 1.0
+) -> list[tuple[int, str, int]]:
+    """The beats a short script reads under this share of their planned words, with their words.
+
+    None when the script is long.
+    """
     words = sum(len(segment.split()) for segment in narrated_segments(answer))
     if words >= len(answer["cycles"]) * sum(asked.values()):
-        return ""
-    return "; ".join(
-        f"cycle {number} {beat} to about {asked[beat]} words, from {said}"
+        return []
+    return [
+        (number, beat, said)
         for number, cycle in enumerate(answer["cycles"], start=1)
         for beat in cycle
-        if (said := len(beat_text(cycle, beat).split())) < asked[beat]
-    )
+        if (said := len(beat_text(cycle, beat).split())) < asked[beat] * under
+    ]
 
 
 def _script_schema(cycles: int, target: dict[str, int], asked: dict[str, int]) -> dict:
@@ -524,15 +583,20 @@ def _check_pacing(number: int, cycle: dict) -> None:
                 f"Cycle {number} {beat} reads {round(average)} words per moment; keep each moment "
                 f"between {MIN_WORDS_PER_MOMENT} and {MAX_WORDS_PER_MOMENT} words",
                 rule="moment_count",
+                beat=(number, beat),
             )
         for place, moment in enumerate(moments, start=1):
             if not moment["narration"].strip():
                 raise ScriptRejected(
-                    f"Cycle {number} {beat} has a blank narration", rule="moment_blank"
+                    f"Cycle {number} {beat} has a blank narration",
+                    rule="moment_blank",
+                    beat=(number, beat),
                 )
             if len(moment["narration"].split()) > MAX_MOMENT_WORDS:
                 raise ScriptRejected(
-                    f"Cycle {number} {beat} moment {place} is too long", rule="moment_too_long"
+                    f"Cycle {number} {beat} moment {place} is too long",
+                    rule="moment_too_long",
+                    beat=(number, beat),
                 )
         # Only the moments that show their card follow one another as card frames.
         shown = [(i, m["card"]) for i, m in enumerate(moments) if i % SCENE_EVERY]
@@ -543,6 +607,7 @@ def _check_pacing(number: int, cycle: dict) -> None:
             raise ScriptRejected(
                 f"Cycle {number} {beat} repeats a card template back to back",
                 rule="card_template_repeated",
+                beat=(number, beat),
             )
     for beat in MAP_BEATS:
         visual = cycle[beat]["map"]
@@ -557,6 +622,7 @@ def _check_pacing(number: int, cycle: dict) -> None:
                 f"Cycle {number} {beat} visual needs {needed} reveals for its narration, "
                 f"and has {reveals}",
                 rule="map_reveals",
+                beat=(number, beat),
             )
 
 
@@ -583,55 +649,57 @@ def _unspoken(text: str) -> str:
     return f': "{text[max(0, found.start() - 40) : found.end() + 40].strip()}"'
 
 
-def _misnamed(read: str, parts: list[tuple[str, str, int]]) -> list[str]:
-    """How parts fail to be named in what is read, as (name, anchor, rank) in rank order.
+def _aligned(read: str, anchors: list[str], *, in_order: bool) -> tuple[list[str], list[int]]:
+    """Each anchor with the word where it is read, borrowing the one before it when it is not read.
 
-    Each part needs an anchor read in the text, and no part may be named before a part of an
-    earlier rank, so each appears as its anchor is read, in its order.
+    In order, an anchor read before the one before it borrows it too, so no part shows early. An
+    unread first anchor becomes the first word read, so its part shows from the start.
     """
-    problems, named = [], []
-    for name, anchor, rank in parts:
-        at = anchor_at(read, anchor)
-        if not anchor.strip():
-            problems.append(f"{name} has no anchor")
-        elif at is None:
-            problems.append(f'{name} anchor "{anchor}" is not in the narration')
-        elif any(earlier < rank and at < seen for earlier, seen in named):
-            problems.append(f"{name} is named before a part of an earlier stage")
-        if at is not None:
-            named.append((rank, at))
-    return problems
+    fixed: list[str] = []
+    at: list[int] = []
+    for anchor in anchors:
+        found = anchor_at(read, anchor) if anchor.strip() else None
+        if found is None or (in_order and at and found < at[-1]):
+            if fixed:
+                anchor, found = fixed[-1], at[-1]
+            else:
+                anchor = next(
+                    (word for word in read.split() if anchor_at(read, word) is not None), ""
+                )
+                found = anchor_at(read, anchor) or 0
+        fixed.append(anchor)
+        at.append(found)
+    return fixed, at
 
 
-def _anchor_problems(number: int, cycle: dict) -> list[str]:
-    """Every node, row and shown bullet of a cycle that its narration does not name in order."""
-    problems = []
+def _align_anchors(cycle: dict) -> None:
+    """Time every part of a cycle by where its narration reads it, repairing what it cannot.
+
+    The real model named parts out of their stage order, or by a phrase it never read, in 3 of 10
+    bench scripts, and a rewrite asked for the whole script came back short. So a map's stages
+    follow the reading instead: steps and bullets keep their order, and the rest show as read.
+    """
     for beat in MAP_BEATS:
         visual = cycle[beat]["map"]
-        table = visual["kind"] == "table"
-        parts = [
-            (
-                f"cycle {number} {beat} {'row' if table else 'node'} {place} "
-                f'"{part["cells"][0] if table else part["label"]}"',
-                part["anchor"],
-                part["stage"],
-            )
-            for place, part in enumerate(parts_of(visual), start=1)
-        ]
-        problems += _misnamed(cycle[beat]["narration"], sorted(parts, key=lambda part: part[2]))
+        trim_visual(visual)
+        parts = parts_of(visual)
+        steps = visual["kind"] == "steps"
+        order = list(range(len(parts)))
+        if not steps:
+            order.sort(key=lambda index: parts[index]["stage"])
+        anchors, at = _aligned(
+            beat_text(cycle, beat), [parts[index]["anchor"] for index in order], in_order=steps
+        )
+        read = sorted(set(at))
+        for index, anchor, word in zip(order, anchors, at, strict=True):
+            parts[index]["anchor"], parts[index]["stage"] = anchor, read.index(word) + 1
     for beat in LINE_BEATS:
-        for place, moment in enumerate(cycle[beat]["moments"], start=1):
+        for moment in cycle[beat]["moments"]:
             card = moment["card"]
-            # Only a hierarchy card shown as written reveals its bullets; a broken one falls back.
-            if shows_scene(place - 1, moment) or card["template"] != "hierarchy" or not _fits(card):
-                continue
-            anchors = card["anchors"] + [""] * len(card["bullets"])
-            parts = [
-                (f'cycle {number} {beat} moment {place} bullet "{bullet}"', anchor, rank)
-                for rank, (bullet, anchor) in enumerate(zip(card["bullets"], anchors, strict=False))
-            ]
-            problems += _misnamed(moment["narration"], parts)
-    return problems
+            if card["template"] == "hierarchy":
+                count = len(card["bullets"])
+                padded = (card["anchors"] + [""] * count)[:count]
+                card["anchors"], _ = _aligned(moment["narration"], padded, in_order=True)
 
 
 def _check_rules(script: dict, cycles: int, target_words: int) -> None:
@@ -657,26 +725,36 @@ def _check_rules(script: dict, cycles: int, target_words: int) -> None:
             raise ScriptRejected(f"Cycle {number} has a blank narration", rule="beat_blank")
         if number < cycles and not cycle["expansion"]["next_link"].strip():
             raise ScriptRejected(
-                f"Cycle {number} has no link to the next cycle", rule="next_link_missing"
+                f"Cycle {number} has no link to the next cycle",
+                rule="next_link_missing",
+                beat=(number, "expansion"),
             )
         for beat in cycle:
             if unspoken := _unspoken(narration_of(cycle[beat])):
                 raise ScriptRejected(
                     f"Cycle {number} {beat} narration holds text not meant to be read{unspoken}",
                     rule="narration_unspoken",
+                    beat=(number, beat),
                 )
         for beat in MAP_BEATS:
             problem = visual_problem(cycle[beat]["map"])
             if problem:
-                raise ScriptRejected(f"Cycle {number} {beat} visual: {problem}", rule="map_invalid")
+                raise ScriptRejected(
+                    f"Cycle {number} {beat} visual: {problem}",
+                    rule="map_invalid",
+                    beat=(number, beat),
+                )
         if len(cycle["concept"]["quote"].split()) > MAX_QUOTE_WORDS:
             raise ScriptRejected(
-                f"Cycle {number} quote is too long to read on screen", rule="quote_too_long"
+                f"Cycle {number} quote is too long to read on screen",
+                rule="quote_too_long",
+                beat=(number, "concept"),
             )
         if unspoken := _unspoken(cycle["expansion"]["next_link"]):
             raise ScriptRejected(
                 f"Cycle {number} next_link holds text not meant to be read{unspoken}",
                 rule="next_link_unspoken",
+                beat=(number, "expansion"),
             )
         if (retold := _retold(cycle)) > MAX_RETOLD_SEQUENCES:
             raise ScriptRejected(
@@ -684,17 +762,9 @@ def _check_rules(script: dict, cycles: int, target_words: int) -> None:
                 f"{RETOLD_WORDS}-word sequences; pay off the anecdote's conflict instead, showing "
                 "how the concept resolves it, and return to at most 2 of its moments",
                 rule="connection_retells",
+                beat=(number, "connection"),
             )
         _check_pacing(number, cycle)
-    # Every part at once, so one rewrite can fix them all.
-    if problems := [
-        p for n, c in enumerate(script["cycles"], start=1) for p in _anchor_problems(n, c)
-    ]:
-        raise ScriptRejected(
-            "Each node, row and bullet needs an anchor copied from the narration that names it, "
-            f"in stage order: {'; '.join(problems)}",
-            rule="anchor_invalid",
-        )
     closing = script["closing"]
     unspoken = _unspoken(closing)
     if not closing.strip() or unspoken:

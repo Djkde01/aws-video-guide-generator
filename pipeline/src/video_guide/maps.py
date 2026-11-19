@@ -88,6 +88,25 @@ def stages_of(visual: dict) -> list[int]:
     return sorted({part["stage"] for part in parts_of(visual)})
 
 
+def trim_visual(visual: dict) -> None:
+    """Cut a visual to what its kind shows: the real model writes past the limits it is asked."""
+    if visual["kind"] == "table":
+        visual["nodes"], visual["edges"] = [], []
+        visual["columns"] = visual["columns"][:MAX_TABLE_COLUMNS]
+        width = len(visual["columns"])
+        visual["rows"] = visual["rows"][:MAX_TABLE_ROWS]
+        for row in visual["rows"]:
+            row["cells"] = (row["cells"] + [""] * width)[:width]
+        return
+    visual["columns"], visual["rows"] = [], []
+    if visual["kind"] == "steps":
+        visual["nodes"] = visual["nodes"][:MAX_STEPS]
+        kept = {node["id"] for node in visual["nodes"]}
+        visual["edges"] = [
+            edge for edge in visual["edges"] if edge["source"] in kept and edge["target"] in kept
+        ]
+
+
 def visual_problem(visual: dict) -> str | None:
     """Say how a visual's fields fail to match its kind, or None when they match."""
     if visual["kind"] == "table":
