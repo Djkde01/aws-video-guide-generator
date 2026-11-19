@@ -296,8 +296,13 @@ def write_script(
 ) -> dict:
     cycles = cycles_for(video.minutes)
     target = beat_words(video.minutes * WORDS_PER_MINUTE // (cycles * BEATS_PER_CYCLE))
-    words = video.minutes * WORDS_PER_MINUTE * WORDS_ASKED_PERCENT // 100
-    asked = beat_words(words // (cycles * BEATS_PER_CYCLE))
+    asked = beat_words(
+        video.minutes * WORDS_PER_MINUTE * WORDS_ASKED_PERCENT // 100 // (cycles * BEATS_PER_CYCLE)
+    )
+    # Written as moments, a map beat reached the words asked of it, which an illustrated beat does
+    # not: the real run of 2026-11-19 read 5:08 for a 4-minute video. So it is asked its target.
+    asked |= {beat: target[beat] for beat in MAP_BEATS}
+    words = sum(asked.values()) * cycles
     most = {beat: count * 6 // 5 for beat, count in asked.items()}
     # About one zone a sentence. The model asked for one part per zone wrote too few in 4 of 4
     # real scripts, because its long sentences read as two zones; a count by words leaves room.

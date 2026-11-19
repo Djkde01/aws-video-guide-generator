@@ -619,14 +619,17 @@ def test_rhythm_the_schema_sent_caps_the_moments_of_each_beat(fake_bedrock, scri
         assert moments["minItems"] == fewest
 
 
-def test_rules_the_prompt_asks_for_30_percent_more_words_than_the_target(fake_bedrock, script):
+def test_rules_the_prompt_asks_illustrated_beats_for_30_percent_more_words(fake_bedrock, script):
     system = prompt_sent(fake_bedrock, script, position=2, total=3)["system"][0]["text"]
 
-    # The model writes about a quarter short (benches of 2026-11-13 and 2026-11-17), so a
-    # 5-minute target of 850 words is asked as 1105: 138 for an anecdote, read in 7 moments.
-    assert "about 1105 words of narration in total" in system
-    assert "between 138 and 165" in system
-    assert "Write 7 moments in the anecdote, 8 in the concept, 3 in the connection" in flat(system)
+    # The model writes an illustrated beat about a quarter short (benches of 2026-11-13 and
+    # 2026-11-17), so a 5-minute video asks its anecdote 138 words, read in 7 moments, for 106.
+    # Written as moments, a map beat reached the words asked: the real run of 2026-11-19 read
+    # 5:08 for 4 minutes. So it is asked its target, 132 words in 6 moments, and the video 942.
+    assert "about 942 words of narration in total" in system
+    assert "the anecdote between 138 and 165" in system
+    assert "the concept between 132 and 158" in system
+    assert "Write 7 moments in the anecdote, 6 in the concept, 3 in the connection" in flat(system)
 
 
 def test_rules_use_the_script_schema_with_a_token_limit(fake_bedrock, script):
@@ -838,11 +841,11 @@ def test_pacing_the_prompt_asks_for_moments_and_enough_reveals(fake_bedrock, scr
     # A 5-minute video of 2 cycles asks an anecdote for 138 words, so 7 moments of about 21 words,
     # each about 8 seconds at 0.38 seconds a word, and its connection for half, in 3 moments.
     assert "moments holds each beat in the order it is read" in flat(system)
-    assert "Write 7 moments in the anecdote, 8 in the concept, 3 in the connection" in flat(system)
+    assert "Write 7 moments in the anecdote, 6 in the concept, 3 in the connection" in flat(system)
     assert "two Spanish sentences, about 20 to 25 words together" in system
     assert f"Keep every sentence under {MAX_ZONE_WORDS} words" in system
     assert "its own stage" in system
-    assert "Use 4 to 6 nodes or rows in each visual, never more than 6" in system
+    assert "Use 3 to 6 nodes or rows in each visual, never more than 6" in system
 
 
 def regroup(script, beat, sentences_read, count):
@@ -1406,7 +1409,7 @@ def test_rules_a_short_script_is_rewritten_asking_only_its_short_beats_for_words
     assert "Write the whole script again" not in reason
     assert "keeping every beat not named here as it is" in reason
     # A 5-minute video of 2 cycles asks 1105 // 8 = 138 words of an equal beat, 30% over its 850,
-    # and each beat its own share of it.
+    # and each illustrated beat its own share of it; a map beat is asked its target.
     named = re.findall(r"cycle (\d) (\w+) to about (\d+) words", reason)
     expected = {
         (str(number), beat)
@@ -1415,7 +1418,7 @@ def test_rules_a_short_script_is_rewritten_asking_only_its_short_beats_for_words
         if (number, beat) != (1, "concept")
     }
     assert {(number, beat) for number, beat, _ in named} == expected
-    asked = {"anecdote": "138", "concept": "172", "connection": "69", "expansion": "172"}
+    asked = {"anecdote": "138", "concept": "132", "connection": "69", "expansion": "132"}
     assert all(words == asked[beat] for _, beat, words in named)
 
 
@@ -1802,14 +1805,14 @@ def test_payoff_each_beat_is_asked_for_its_own_words(fake_bedrock, script):
     system = flat(prompt_sent(fake_bedrock, script, position=2, total=3)["system"][0]["text"])
 
     # 138 words of an equal beat, weighted 1, 1.25, 0.5 and 1.25: the connection pays off in half
-    # the anecdote's words, and concept and expansion get the words it frees.
+    # the anecdote's words, and concept and expansion get the words it frees, at their target.
     assert "the anecdote between 138 and 165 words, in at least 7 full sentences" in system
-    assert "the concept between 172 and 206 words, in at least 9 full sentences" in system
+    assert "the concept between 132 and 158 words, in at least 7 full sentences" in system
     assert "the connection between 69 and 82 words, in at least 3 full sentences" in system
-    assert "the expansion between 172 and 206 words, in at least 9 full sentences" in system
+    assert "the expansion between 132 and 158 words, in at least 7 full sentences" in system
 
 
-@pytest.mark.parametrize("minutes, words", [(4, 884), (5, 1105)])
+@pytest.mark.parametrize("minutes, words", [(4, 755), (5, 942)])
 def test_payoff_the_beats_words_keep_the_video_target(fake_bedrock, script, minutes, words):
     client = fake_bedrock(json.dumps(script))
     with contextlib.suppress(ModelResponseInvalid):
