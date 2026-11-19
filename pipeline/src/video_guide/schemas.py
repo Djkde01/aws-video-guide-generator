@@ -4,6 +4,8 @@ Bedrock structured output requires additionalProperties: false on every object, 
 does not support numeric or length constraints, so limits are checked in code.
 """
 
+import copy
+
 SERIES_SCHEMA = {
     "type": "object",
     "properties": {
@@ -183,6 +185,28 @@ MOMENTS_SCHEMA = {
     },
 }
 
+# The visual as the model writes it: each part is timed by the moment that names it, so the
+# script step adds its anchor. Asked for an anchor phrase, the real model named few parts aloud.
+SCRIPT_VISUAL_SCHEMA = copy.deepcopy(VISUAL_SCHEMA)
+for _parts in ("nodes", "rows"):
+    _part = SCRIPT_VISUAL_SCHEMA["properties"][_parts]["items"]
+    del _part["properties"]["anchor"]
+    _part["required"].remove("anchor")
+# One moment of a map beat: the map part it introduces, or "" when it says more about one
+# introduced already, then what is read while that part is on screen.
+MAP_MOMENTS_SCHEMA = {
+    "type": "array",
+    "items": {
+        "type": "object",
+        "properties": {
+            "part": {"type": "string"},
+            "narration": {"type": "string"},
+        },
+        "required": ["part", "narration"],
+        "additionalProperties": False,
+    },
+}
+
 SCRIPT_SCHEMA = {
     "type": "object",
     "properties": {
@@ -201,14 +225,15 @@ SCRIPT_SCHEMA = {
                         "required": ["moments"],
                         "additionalProperties": False,
                     },
+                    # The map first, so each moment can name a part of it.
                     "concept": {
                         "type": "object",
                         "properties": {
-                            "narration": {"type": "string"},
+                            "map": SCRIPT_VISUAL_SCHEMA,
+                            "moments": MAP_MOMENTS_SCHEMA,
                             "quote": {"type": "string"},
-                            "map": VISUAL_SCHEMA,
                         },
-                        "required": ["narration", "quote", "map"],
+                        "required": ["map", "moments", "quote"],
                         "additionalProperties": False,
                     },
                     # With narration as the only field, Mistral Large 3 often kept writing
@@ -226,11 +251,11 @@ SCRIPT_SCHEMA = {
                     "expansion": {
                         "type": "object",
                         "properties": {
-                            "narration": {"type": "string"},
-                            "map": VISUAL_SCHEMA,
+                            "map": SCRIPT_VISUAL_SCHEMA,
+                            "moments": MAP_MOMENTS_SCHEMA,
                             "next_link": {"type": "string"},
                         },
-                        "required": ["narration", "map", "next_link"],
+                        "required": ["map", "moments", "next_link"],
                         "additionalProperties": False,
                     },
                 },
@@ -247,9 +272,8 @@ SCRIPT_SCHEMA = {
 QUOTE_RETRY_SCHEMA = {
     "type": "object",
     "properties": {
-        "narration": {"type": "string"},
         "quote": {"type": "string"},
     },
-    "required": ["narration", "quote"],
+    "required": ["quote"],
     "additionalProperties": False,
 }

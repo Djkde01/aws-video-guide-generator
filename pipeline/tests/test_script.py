@@ -7,6 +7,7 @@ from decimal import Decimal
 from itertools import accumulate, pairwise
 
 import pytest
+from conftest import as_answer
 
 from video_guide import config
 from video_guide.cost import CostLedger
@@ -57,7 +58,7 @@ def write(fake_bedrock, response, *, minutes=5, position=2, total=3, document=DO
 def spoken(beat):
     """What a beat reads aloud: its narration, or its moments' narrations in order."""
     if "moments" in beat:
-        return " ".join(moment["narration"] for moment in beat["moments"])
+        return " ".join(m["narration"] for m in beat["moments"] if m["narration"].strip())
     return beat["narration"]
 
 
@@ -360,7 +361,7 @@ def test_emphasis_marks_are_removed_because_they_are_never_read_aloud(fake_bedro
 
     written = write(fake_bedrock, script)
 
-    assert written["cycles"][0]["concept"]["narration"].endswith("Se llama grilling y es clave.")
+    assert spoken(written["cycles"][0]["concept"]).endswith("Se llama grilling y es clave.")
     assert written["cycles"][0]["expansion"]["next_link"] == "Sigamos con el review."
 
 
@@ -388,7 +389,7 @@ def test_a_passage_in_another_language_is_removed_from_the_narration(
 
     written = write(fake_bedrock, script)
 
-    assert written["cycles"][1]["expansion"]["narration"] == before
+    assert spoken(written["cycles"][1]["expansion"]) == before
 
 
 def test_a_narration_only_in_another_language_is_rejected_as_blank(fake_bedrock, script):
@@ -606,7 +607,7 @@ def test_rhythm_the_schema_sent_caps_the_moments_of_each_beat(fake_bedrock, scri
 
     sent = json.loads(request["outputConfig"]["textFormat"]["structure"]["jsonSchema"]["schema"])
     asked = re.search(
-        r"Write (\d+) moments in the anecdote and (\d+) in the connection",
+        r"Write (\d+) moments in the anecdote, \d+ in the concept, (\d+) in the connection",
         flat(request["system"][0]["text"]),
     )
     beats = sent["properties"]["cycles"]["items"]["properties"]
@@ -625,7 +626,7 @@ def test_rules_the_prompt_asks_for_30_percent_more_words_than_the_target(fake_be
     # 5-minute target of 850 words is asked as 1105: 138 for an anecdote, read in 7 moments.
     assert "about 1105 words of narration in total" in system
     assert "between 138 and 165" in system
-    assert "Write 7 moments in the anecdote and 3 in the connection" in flat(system)
+    assert "Write 7 moments in the anecdote, 8 in the concept, 3 in the connection" in flat(system)
 
 
 def test_rules_use_the_script_schema_with_a_token_limit(fake_bedrock, script):
@@ -637,9 +638,10 @@ def test_rules_use_the_script_schema_with_a_token_limit(fake_bedrock, script):
         sent["properties"]["cycles"].pop("minItems"),
         sent["properties"]["cycles"].pop("maxItems"),
     ) == (2, 2)
-    for beat in ("anecdote", "connection"):
+    for beat in ("anecdote", "concept", "connection", "expansion"):
         moments = sent["properties"]["cycles"]["items"]["properties"][beat]["properties"]["moments"]
-        del moments["maxItems"], moments["minItems"]
+        moments.pop("maxItems", None)
+        del moments["minItems"]
     expected = copy.deepcopy(SCRIPT_SCHEMA)
     del expected["properties"]["cycles"]["minItems"]
     assert sent == expected
@@ -763,7 +765,9 @@ def test_the_visual_kind_sent_to_the_model_is_one_of_three(fake_bedrock, script)
 def test_a_table_or_steps_visual_is_accepted(fake_bedrock, script, visual):
     script["cycles"][0]["concept"]["map"] = visual
 
-    assert write(fake_bedrock, script)["cycles"][0]["concept"]["map"] == visual
+    written = write(fake_bedrock, script)["cycles"][0]["concept"]["map"]
+    # The script step anchors each part at the moment that names it.
+    assert unanchored(written) == unanchored(visual)
 
 
 @pytest.mark.parametrize(
@@ -833,8 +837,8 @@ def test_pacing_the_prompt_asks_for_moments_and_enough_reveals(fake_bedrock, scr
 
     # A 5-minute video of 2 cycles asks an anecdote for 138 words, so 7 moments of about 21 words,
     # each about 8 seconds at 0.38 seconds a word, and its connection for half, in 3 moments.
-    assert "moments holds an anecdote or connection beat, in the order it is read" in system
-    assert "Write 7 moments in the anecdote and 3 in the connection" in flat(system)
+    assert "moments holds each beat in the order it is read" in flat(system)
+    assert "Write 7 moments in the anecdote, 8 in the concept, 3 in the connection" in flat(system)
     assert "two Spanish sentences, about 20 to 25 words together" in system
     assert f"Keep every sentence under {MAX_ZONE_WORDS} words" in system
     assert "its own stage" in system
@@ -1372,7 +1376,7 @@ def test_rules_a_rejected_script_is_rewritten_once_with_the_reason(fake_bedrock,
     assert rewrite["system"] == first["system"]
     asked, answered, feedback = rewrite["messages"]
     assert asked == first["messages"][0]
-    assert answered == {"role": "assistant", "content": [{"text": json.dumps(long)}]}
+    assert answered == {"role": "assistant", "content": [{"text": as_answer(json.dumps(long))}]}
     reason = feedback["content"][0]["text"]
     assert "far from the target of 850" in reason
     assert "Write the whole script again" in reason
@@ -1490,17 +1494,87 @@ def test_rules_a_rejection_logs_its_rule_but_not_its_message(
     assert "target of 850" not in caplog.text
 
 
-def test_anchor_the_schema_asks_every_row_node_and_bullet_for_its_anchor(fake_bedrock, script):
+def test_anchor_the_schema_asks_every_bullet_for_its_anchor(fake_bedrock, script):
     # AC-anchor-script
     cycle = SCRIPT_SCHEMA["properties"]["cycles"]["items"]["properties"]
-    visual = cycle["concept"]["properties"]["map"]["properties"]
     shown_card = cycle["anecdote"]["properties"]["moments"]["items"]["properties"]["card"]
     system = prompt_sent(fake_bedrock, script, position=2, total=3)["system"][0]["text"]
 
-    assert "anchor" in visual["nodes"]["items"]["required"]
-    assert "anchor" in visual["rows"]["items"]["required"]
     assert shown_card["properties"]["anchors"] == {"type": "array", "items": {"type": "string"}}
-    assert "a short phrase copied exactly from the narration that\n  names it" in system
+    assert "a short phrase copied exactly from its moment's narration" in flat(system)
+
+
+@pytest.mark.parametrize("beat", ["concept", "expansion"])
+def test_moments_the_schema_asks_a_map_beat_for_moments_that_name_its_parts(
+    fake_bedrock, script, beat
+):
+    # The real run of 2026-11-19 read 36 words over a 7-part map and named few of its parts.
+    properties = SCRIPT_SCHEMA["properties"]["cycles"]["items"]["properties"][beat]["properties"]
+    request = prompt_sent(fake_bedrock, script, position=2, total=3)
+    sent = json.loads(request["outputConfig"]["textFormat"]["structure"]["jsonSchema"]["schema"])
+    moments = sent["properties"]["cycles"]["items"]["properties"][beat]["properties"]["moments"]
+
+    assert list(properties)[:2] == ["map", "moments"]
+    assert properties["moments"]["items"]["required"] == ["part", "narration"]
+    assert "anchor" not in properties["map"]["properties"]["nodes"]["items"]["properties"]
+    assert "anchor" not in properties["map"]["properties"]["rows"]["items"]["properties"]
+    # One under the moments of the beat's real target, 132 words: 6.
+    assert moments["minItems"] == 5
+    assert "maxItems" not in moments
+    assert re.search(rf"\d+ in the {beat}", flat(request["system"][0]["text"]))
+    assert "the first cell of the map row, that this moment introduces" in flat(
+        request["system"][0]["text"]
+    )
+
+
+def map_moments(*parts):
+    """A map beat's moments, each naming the part given or none, read in words of their own.
+
+    Six of them, of 22 words each, read as long as a concept of a 5-minute video.
+    """
+    words = itertools.count()
+    return [
+        {"part": part, "narration": " ".join(f"w{next(words)}" for _ in range(22))}
+        for part in parts
+    ]
+
+
+def unanchored(visual):
+    """The visual as the model writes it, with no anchor on its parts."""
+    return visual | {
+        key: [{k: v for k, v in part.items() if k != "anchor"} for part in visual[key]]
+        for key in ("nodes", "rows")
+    }
+
+
+def test_moments_a_map_part_shows_when_the_moment_naming_it_is_read(fake_bedrock, script):
+    concept = script["cycles"][0]["concept"]
+    del concept["narration"]
+    concept["map"] = unanchored(TABLE_VISUAL)
+    concept["moments"] = map_moments("", "Cierre", "", " plan.", "", "Tarea")
+
+    written = written_once(fake_bedrock, script)["cycles"][0]["concept"]
+
+    rows = {row["cells"][0]: row for row in written["map"]["rows"]}
+    read = spoken(written)
+    assert [anchor_at(read, rows[name]["anchor"]) for name in ("Cierre", "Plan", "Tarea")] == [
+        22,
+        66,
+        110,
+    ]
+    assert [rows[name]["stage"] for name in ("Cierre", "Plan", "Tarea")] == [1, 2, 3]
+    assert "w0 w1" in transcript(written_once(fake_bedrock, script))
+
+
+def test_moments_a_part_no_moment_names_is_dropped(fake_bedrock, script):
+    concept = script["cycles"][0]["concept"]
+    del concept["narration"]
+    concept["map"] = unanchored(TABLE_VISUAL)
+    concept["moments"] = map_moments("Plan", "", "Un paso que no existe", "", "Cierre", "")
+
+    rows = written_once(fake_bedrock, script)["cycles"][0]["concept"]["map"]["rows"]
+
+    assert [(row["cells"][0], row["stage"]) for row in rows] == [("Plan", 1), ("Cierre", 2)]
 
 
 def rejected_twice(fake_bedrock, response):
@@ -1534,9 +1608,10 @@ def anchored_table(script, *anchors):
 def test_anchor_a_script_whose_parts_are_named_in_stage_order_passes(fake_bedrock, script):
     anchored_table(script, "El documento", "un DUEÑO", "cada capa.")
 
-    written = write(fake_bedrock, script)
+    concept = write(fake_bedrock, script)["cycles"][0]["concept"]
 
-    assert written["cycles"][0]["concept"]["map"]["rows"][1]["anchor"] == "un DUEÑO"
+    read = spoken(concept)
+    assert anchor_at(read, concept["map"]["rows"][1]["anchor"]) == anchor_at(read, "un DUEÑO")
 
 
 def written_once(fake_bedrock, response):
@@ -1626,7 +1701,7 @@ def test_anchor_parts_whose_anchors_are_never_read_spread_across_the_narration(
 
     concept = written_once(fake_bedrock, script)["cycles"][0]["concept"]
 
-    at = read_at(concept["narration"], concept["map"]["rows"])
+    at = read_at(spoken(concept), concept["map"]["rows"])
     assert at[0] == 0
     assert at == sorted(set(at))
     assert [row["stage"] for row in concept["map"]["rows"]] == [1, 2, 3]
@@ -1639,8 +1714,8 @@ def test_anchor_a_step_named_before_the_step_before_it_reveals_after_it(fake_bed
 
     concept = written_once(fake_bedrock, script)["cycles"][0]["concept"]
 
-    first, middle, last = read_at(concept["narration"], concept["map"]["nodes"])
-    assert concept["map"]["nodes"][0]["anchor"] == "un dueño"
+    first, middle, last = read_at(spoken(concept), concept["map"]["nodes"])
+    assert first == anchor_at(spoken(concept), "un dueño")
     assert first < middle <= last
     assert [node["stage"] for node in concept["map"]["nodes"]][0] == 1
 
@@ -1829,7 +1904,7 @@ def test_payoff_a_rewrite_also_lengthens_a_beat_far_under_its_words(fake_bedrock
     assert "; and lengthen cycle 2 expansion to about" in reason
     assert "words, from 20." in reason
     expected = script["cycles"][1]["expansion"]["narration"]
-    assert written["cycles"][1]["expansion"]["narration"] == expected
+    assert spoken(written["cycles"][1]["expansion"]) == expected
 
 
 def test_payoff_a_retelling_takes_the_anecdote_from_the_rewrite_too(fake_bedrock, script):
@@ -1884,7 +1959,7 @@ def test_markdown_the_real_emphasis_never_reaches_the_narration(fake_bedrock, sc
 
     written = write(fake_bedrock, script)
 
-    assert written["cycles"][0]["concept"]["narration"].endswith(
+    assert spoken(written["cycles"][0]["concept"]).endswith(
         "Esta etapa exige 'Grilling skill' como dueño y deja como resultado 'Settled decisions, "
         "with nothing silently assumed', asegurando que no queden suposiciones ocultas en el "
         "proceso."

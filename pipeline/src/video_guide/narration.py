@@ -196,3 +196,13 @@ def narrate_segment(
         audio += response["AudioStream"].read()
     s3.put_object(Bucket=bucket, Key=key, Body=audio, ContentType="audio/mpeg")
     return NarratedSegment(key, _duration_seconds(audio), characters)
+
+
+def narration_of(beat: dict) -> str:
+    """What a beat reads aloud: its moments' narrations in order, or its one narration.
+
+    Scripts stored before every beat had moments read a map beat as one narration.
+    """
+    if "moments" in beat:
+        return " ".join(m["narration"] for m in beat["moments"] if m["narration"].strip())
+    return beat["narration"]

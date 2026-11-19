@@ -7,6 +7,7 @@ from decimal import Decimal
 
 import boto3
 import pytest
+from conftest import as_answer
 
 from video_guide import config
 from video_guide import script as script_module
@@ -54,8 +55,9 @@ class FakeBedrock:
 
     def converse(self, **_request):
         self.calls += 1
+        text = as_answer(self.texts.pop(0))
         return {
-            "output": {"message": {"role": "assistant", "content": [{"text": self.texts.pop(0)}]}},
+            "output": {"message": {"role": "assistant", "content": [{"text": text}]}},
             "stopReason": "end_turn",
             "usage": {"inputTokens": 1_000, "outputTokens": 500},
         }

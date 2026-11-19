@@ -24,7 +24,7 @@ from video_guide.maps import (
     visual_problem,
 )
 from video_guide.model_call import call_structured, data_block, document_block
-from video_guide.narration import MAX_ZONE_WORDS, anchor_at, spoken, zones
+from video_guide.narration import MAX_ZONE_WORDS, anchor_at, narration_of, spoken, zones
 from video_guide.quotes import quote_in_document, text_in_document
 from video_guide.scenes import (
     MAX_CODE_CHARS,
@@ -113,14 +113,14 @@ Each cycle has four beats, in this order:
   goes wrong, which the concept will resolve. It stops at the conflict, unresolved: the
   connection tells how it ends. It is never a chronological list of tasks. It has a scene for
   each of its moments.
-- concept: explains the concept with new content from the document, with a concept map and a
-  quote.
+- concept: explains the concept with new content from the document, walking through its concept
+  map one part at a time, with a quote.
 - connection: a payoff in at most half the anecdote's words. It shows how the concept resolves
   the anecdote's conflict, returning to at most 2 moments of the anecdote, and never retells the
   anecdote or its steps in order. It has a scene for each of its moments, and anecdote_callback
   names in a few English words the moment of the anecdote it returns to.
 - expansion: deepens the concept or connects it to a new one with new content from the document,
-  with a concept map.
+  walking through its own concept map one part at a time.
 
 Rules:
 - narration holds only the words read aloud: plain text, with no Markdown, lists,
@@ -129,9 +129,15 @@ Rules:
   never describe a picture or a map, and never name a field such as scene, panel or
   anecdote_callback.
 - opener and next_link follow the same rule: only the words read aloud.
-- moments holds an anecdote or connection beat, in the order it is read, so the viewer follows
-  the thread. Write {anecdote_moments} moments in the anecdote and {connection_moments} in the
-  connection. Each moment has:
+- moments holds each beat in the order it is read, so the viewer follows the thread. Write
+  {anecdote_moments} moments in the anecdote, {concept_moments} in the concept,
+  {connection_moments} in the connection and {expansion_moments} in the expansion.
+- Each moment of a concept or expansion has:
+  part: the label of the map node, or the first cell of the map row, that this moment introduces,
+  copied exactly, or empty when the moment says more about a part introduced already.
+  narration: two Spanish sentences, about 20 to 25 words together, read aloud while that part is
+  on screen. Introduce every part of the beat's map in a moment of its own, in stage order.
+- Each moment of an anecdote or connection has:
   narration: two Spanish sentences, about 20 to 25 words together, read aloud. The beat is read
   as its moments' narrations, one after another.
   card: the on-screen card shown while that narration is read. It restates what its moment's
@@ -197,10 +203,9 @@ Rules:
   columns for its headers and rows with one cell per column. Leave the other fields empty.
 - Steps hold 2 to 6 nodes. A table holds 2 to 4 columns and at most 6 rows.
 - stage says when a node or a row appears, starting at 1. Use short Spanish labels and cells.
-- Every node, row and bullet has an anchor: a short phrase copied exactly from the narration that
-  names it, the beat's narration for a node or row and the moment's narration for a bullet. It
-  appears on screen when that phrase is read, so the narration names every one of them, in stage
-  order for nodes and rows and in their order for bullets.
+- Every bullet has an anchor: a short phrase copied exactly from its moment's narration that names
+  it. It appears on screen when that phrase is read, so the narration names every bullet, in
+  their order.
 - Give every node or row of a visual its own stage.
   Use {beat_parts} to {max_parts} nodes or rows in each visual, never more than {max_parts}.
   Each one appears, and is then marked, as the beat is read.
@@ -308,8 +313,7 @@ def write_script(
                 f"{count // WORDS_PER_SENTENCE} full sentences"
                 for beat, count in asked.items()
             ),
-            anecdote_moments=moments_for(asked["anecdote"]),
-            connection_moments=moments_for(asked["connection"]),
+            **{f"{beat}_moments": moments_for(count) for beat, count in asked.items()},
             # A part shows twice, when its stage appears and when it is marked. Asked for half the
             # zones, the model wrote tables past their 6 rows in 3 of 4 real scripts.
             beat_parts=math.ceil(map_zones / 3),
@@ -502,14 +506,16 @@ def _script_schema(cycles: int, target: dict[str, int], asked: dict[str, int]) -
     """
     schema = copy.deepcopy(SCRIPT_SCHEMA)
     schema["properties"]["cycles"].update(minItems=cycles, maxItems=cycles)
-    for beat in LINE_BEATS:
+    for beat in BEAT_WEIGHTS:
         moments = schema["properties"]["cycles"]["items"]["properties"][beat]["properties"]
-        # Both beats share one moments schema, which deepcopy keeps shared; each gets its own.
+        # Beats share a moments schema, which deepcopy keeps shared; each gets its own.
         moments["moments"] = {
             **moments["moments"],
             "minItems": max(1, moments_for(target[beat]) - 1),
-            "maxItems": moments_for(asked[beat]) + 1,
         }
+        # A map beat's moments show no frame of their own, so more of them only read longer.
+        if beat in LINE_BEATS:
+            moments["moments"]["maxItems"] = moments_for(asked[beat]) + 1
     return schema
 
 
@@ -616,13 +622,6 @@ def _clean_spoken_text(script: dict) -> None:
                 read["narration"] = spoken(FIELD_LEAK.sub("", read["narration"]))
         cycle["expansion"]["next_link"] = spoken(cycle["expansion"]["next_link"])
     script["closing"] = spoken(script["closing"])
-
-
-def narration_of(beat: dict) -> str:
-    """What a beat reads aloud. An illustrated beat reads its moments' narrations in order."""
-    if "moments" in beat:
-        return " ".join(moment["narration"] for moment in beat["moments"])
-    return beat["narration"]
 
 
 def beat_text(cycle: dict, beat: str) -> str:
@@ -798,6 +797,28 @@ def _stage_by_reading(visual: dict, read: str) -> None:
         parts[index]["anchor"], parts[index]["stage"] = anchor, words.index(word) + 1
 
 
+def _label_key(text: str) -> str:
+    """A part's label as compared: without case, spacing or punctuation."""
+    return " ".join(re.findall(r"\w+", text.casefold()))
+
+
+def _anchor_moments(beat: dict, read: str) -> None:
+    """Anchor each map part where the first moment naming it starts, or nowhere if none does.
+
+    read is what the beat reads aloud, its link to the next cycle included.
+    """
+    starts, word = {}, 0
+    for moment in beat["moments"]:
+        length = len(moment["narration"].split())
+        starts.setdefault(_label_key(moment["part"]), (word, word + length))
+        word += length
+    for part in parts_of(beat["map"]):
+        label = part["cells"][0] if "cells" in part and part["cells"] else part.get("label", "")
+        start, end = starts.get(_label_key(label), (0, 0)) if _label_key(label) else (0, 0)
+        found = _phrase_at(read, start, start, end) if end > start else None
+        part["anchor"] = found[0] if found else ""
+
+
 def _align_anchors(cycle: dict) -> None:
     """Time every part of a cycle by where its narration reads it, repairing what it cannot.
 
@@ -807,6 +828,8 @@ def _align_anchors(cycle: dict) -> None:
     """
     for beat in MAP_BEATS:
         trim_visual(cycle[beat]["map"])
+        if "moments" in cycle[beat]:
+            _anchor_moments(cycle[beat], beat_text(cycle, beat))
         whole = copy.deepcopy(cycle[beat]["map"])
         read = beat_text(cycle, beat)
         named = [
@@ -913,9 +936,9 @@ def narrated_segments(script: dict) -> list[str]:
     for cycle in script["cycles"]:
         segments += [
             narration_of(cycle["anecdote"]),
-            cycle["concept"]["narration"],
+            narration_of(cycle["concept"]),
             narration_of(cycle["connection"]),
-            cycle["expansion"]["narration"],
+            narration_of(cycle["expansion"]),
             cycle["expansion"]["next_link"],
         ]
     segments.append(script["closing"])
@@ -928,10 +951,10 @@ def transcript(script: dict) -> str:
     for cycle in script["cycles"]:
         parts += [
             narration_of(cycle["anecdote"]),
-            cycle["concept"]["narration"],
+            narration_of(cycle["concept"]),
             cycle["concept"]["quote"],
             narration_of(cycle["connection"]),
-            cycle["expansion"]["narration"],
+            narration_of(cycle["expansion"]),
             cycle["expansion"]["next_link"],
         ]
     parts.append(script["closing"])
