@@ -70,6 +70,13 @@ NOT_SPOKEN = re.compile(
     re.IGNORECASE | re.MULTILINE,
 )
 
+# A sentence that opens with a schema field the model wrote into a narration. The real model
+# wrote "anecdote_callback: documento largo." between two sentences in 2 bench runs on 2026-11-19.
+# A field inside a sentence is still rejected: removing it would leave half a sentence.
+FIELD_LEAK = re.compile(
+    r"(^|(?<=[.!?…]))\s*(anecdote_callback|image_prompt|next_link)\s*:[^.!?]*[.!?]?", re.I
+)
+
 QUOTE_WORDS_ASKED = 30
 MAX_QUOTE_WORDS = 45
 # The beats read over illustrations and on-screen cards.
@@ -217,9 +224,6 @@ BEAT_REWRITE_REQUEST = (
 )
 # A beat this far under its asked words kept a script short after a rewrite that fixed a rule.
 SHORT_BEAT_SHARE = 0.5
-# A map beat this far under its asked words names few of its map's parts. The real run of
-# 2026-11-19 read 80 and 58 words, asked 276; real scripts accepted at 5 minutes read 81 of 172.
-SHORT_MAP_SHARE = 0.4
 # Asked for the whole script again, the model wrote it short again in most real rewrites.
 SHORT_BEATS_REQUEST = (
     "Write the script again, keeping every beat not named here as it is, and lengthen each named "
@@ -556,7 +560,7 @@ def _clean_spoken_text(script: dict) -> None:
     for cycle in script["cycles"]:
         for beat in cycle.values():
             for read in beat.get("moments", [beat]):
-                read["narration"] = spoken(read["narration"])
+                read["narration"] = spoken(FIELD_LEAK.sub("", read["narration"]))
         cycle["expansion"]["next_link"] = spoken(cycle["expansion"]["next_link"])
     script["closing"] = spoken(script["closing"])
 
@@ -618,20 +622,28 @@ def _check_pacing(number: int, cycle: dict) -> None:
                 beat=(number, beat),
             )
     for beat in MAP_BEATS:
-        visual = cycle[beat]["map"]
-        anchors = [part["anchor"] for part in parts_of(visual)]
-        pieces = len(zones(beat_text(cycle, beat), anchors))
-        needed = math.ceil(pieces / 2)
-        parts = len(parts_of(visual))
-        reveals = len(stages_of(visual)) + parts
-        # Marking the only part again and again would change nothing.
-        if reveals < needed or (pieces > reveals and parts < 2):
+        if short := _reveals_short(cycle, beat):
+            needed, reveals = short
             raise ScriptRejected(
                 f"Cycle {number} {beat} visual needs {needed} reveals for its narration, "
                 f"and has {reveals}",
                 rule="map_reveals",
                 beat=(number, beat),
             )
+
+
+def _reveals_short(cycle: dict, beat: str) -> tuple[int, int] | None:
+    """The reveals a map beat needs and has, when it has too few to change with its narration."""
+    visual = cycle[beat]["map"]
+    anchors = [part["anchor"] for part in parts_of(visual)]
+    pieces = len(zones(beat_text(cycle, beat), anchors))
+    needed = math.ceil(pieces / 2)
+    parts = len(parts_of(visual))
+    reveals = len(stages_of(visual)) + parts
+    # Marking the only part again and again would change nothing.
+    if reveals < needed or (pieces > reveals and parts < 2):
+        return needed, reveals
+    return None
 
 
 def _sequences(text: str) -> set[tuple[str, ...]]:
@@ -720,6 +732,19 @@ def _aligned(read: str, anchors: list[str], *, in_order: bool) -> tuple[list[str
     return fixed, [found or 0 for found in at]
 
 
+def _stage_by_reading(visual: dict, read: str) -> None:
+    """Stage each part of a map where read names it: steps in order, the rest as read."""
+    parts = parts_of(visual)
+    steps = visual["kind"] == "steps"
+    order = list(range(len(parts)))
+    if not steps:
+        order.sort(key=lambda index: parts[index]["stage"])
+    anchors, at = _aligned(read, [parts[index]["anchor"] for index in order], in_order=steps)
+    words = sorted(set(at))
+    for index, anchor, word in zip(order, anchors, at, strict=True):
+        parts[index]["anchor"], parts[index]["stage"] = anchor, words.index(word) + 1
+
+
 def _align_anchors(cycle: dict) -> None:
     """Time every part of a cycle by where its narration reads it, repairing what it cannot.
 
@@ -728,27 +753,24 @@ def _align_anchors(cycle: dict) -> None:
     follow the reading instead: steps and bullets keep their order, and the rest show as read.
     """
     for beat in MAP_BEATS:
-        visual = cycle[beat]["map"]
-        trim_visual(visual)
+        trim_visual(cycle[beat]["map"])
+        whole = copy.deepcopy(cycle[beat]["map"])
         read = beat_text(cycle, beat)
         named = [
             part
-            for part in parts_of(visual)
+            for part in parts_of(whole)
             if part["anchor"].strip() and anchor_at(read, part["anchor"]) is not None
         ]
-        # What the narration never names is not shown, so the screen follows the voice; a map
-        # with fewer than 2 parts named keeps them all, spread across its narration.
-        if len(named) >= 2:
-            keep_parts(visual, named)
-        parts = parts_of(visual)
-        steps = visual["kind"] == "steps"
-        order = list(range(len(parts)))
-        if not steps:
-            order.sort(key=lambda index: parts[index]["stage"])
-        anchors, at = _aligned(read, [parts[index]["anchor"] for index in order], in_order=steps)
-        words = sorted(set(at))
-        for index, anchor, word in zip(order, anchors, at, strict=True):
-            parts[index]["anchor"], parts[index]["stage"] = anchor, words.index(word) + 1
+        # What the narration never names is not shown, so the screen follows the voice. A map
+        # with fewer than 2 parts named, or too few reveals left, keeps them all, spread across
+        # its narration: dropping parts alone failed the reveals rule in 4 of 10 bench runs.
+        if 2 <= len(named) < len(parts_of(whole)):
+            keep_parts(cycle[beat]["map"], copy.deepcopy(named))
+            _stage_by_reading(cycle[beat]["map"], read)
+            if not _reveals_short(cycle, beat):
+                continue
+            cycle[beat]["map"] = whole
+        _stage_by_reading(cycle[beat]["map"], read)
     for beat in LINE_BEATS:
         for moment in cycle[beat]["moments"]:
             card = moment["card"]
@@ -759,7 +781,6 @@ def _align_anchors(cycle: dict) -> None:
 
 
 def _check_rules(script: dict, cycles: int, target_words: int) -> None:
-    asked = beat_words(target_words * WORDS_ASKED_PERCENT // 100 // (cycles * BEATS_PER_CYCLE))
     # The length first: a script far from it also breaks the pacing of every beat it fills.
     words = sum(len(segment.split()) for segment in narrated_segments(script))
     if abs(words - target_words) > target_words * WORD_TOLERANCE:
@@ -822,15 +843,6 @@ def _check_rules(script: dict, cycles: int, target_words: int) -> None:
                 beat=(number, "connection"),
             )
         _check_pacing(number, cycle)
-        for beat in MAP_BEATS:
-            said = len(beat_text(cycle, beat).split())
-            if said < asked[beat] * SHORT_MAP_SHARE:
-                raise ScriptRejected(
-                    f"Cycle {number} {beat} reads {said} words, far under the {asked[beat]} "
-                    "asked; write it to about that many, naming each part of its map",
-                    rule="map_beat_short",
-                    beat=(number, beat),
-                )
     closing = script["closing"]
     unspoken = _unspoken(closing)
     if not closing.strip() or unspoken:

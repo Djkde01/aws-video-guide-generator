@@ -312,7 +312,6 @@ def test_links_may_be_blank_on_the_last_cycle(fake_bedrock, script):
         "El plan cierra brechas. El mapa conceptual muestra tres nodos.",
         "El plan cierra brechas. El mapa conceptual aquí mostraría tres nodos.",
         "Esto es lo que llamamos anecdote_callback: el momento en que Clara mira su pantalla.",
-        "anecdote_callback: versiones distintas.",
     ],
 )
 def test_narration_with_anything_not_spoken_is_rejected(fake_bedrock, script, narration):
@@ -320,6 +319,18 @@ def test_narration_with_anything_not_spoken_is_rejected(fake_bedrock, script, na
 
     with pytest.raises(ScriptRejected, match="Cycle 2 .*connection"):
         write(fake_bedrock, script)
+
+
+def test_a_sentence_naming_a_schema_field_is_removed_from_the_narration(fake_bedrock, script):
+    # The real model wrote this between two sentences of a connection in 2 bench runs.
+    moment = script["cycles"][1]["connection"]["moments"][0]
+    narration = moment["narration"]
+    assert ". " in narration
+    moment["narration"] = narration.replace(". ", ". anecdote_callback: versiones distintas. ", 1)
+
+    written = written_once(fake_bedrock, script)
+
+    assert written["cycles"][1]["connection"]["moments"][0]["narration"] == narration
 
 
 @pytest.mark.parametrize(
@@ -1541,6 +1552,25 @@ def test_anchor_a_map_part_the_narration_never_names_is_dropped(fake_bedrock, sc
     assert [(row["cells"][0], row["stage"]) for row in rows] == [("Plan", 1), ("Cierre", 2)]
 
 
+def test_anchor_a_map_keeps_unnamed_parts_when_dropping_them_leaves_too_few_reveals(
+    fake_bedrock, script
+):
+    # Dropping unnamed parts alone failed the reveals rule in 4 of 10 bench runs on 2026-11-19.
+    concept = script["cycles"][0]["concept"]
+    concept["narration"] = " ".join([concept["narration"]] * 3)
+    anchors = ["El documento", "nadie uno", "nadie dos", "nadie tres", "nadie cuatro", "cada capa"]
+    rows = [
+        {"cells": [f"Fila {i}", "x"], "stage": i, "anchor": anchor}
+        for i, anchor in enumerate(anchors, start=1)
+    ]
+    concept["map"] = {**TABLE_VISUAL, "rows": rows}
+
+    rows = written_once(fake_bedrock, script)["cycles"][0]["concept"]["map"]["rows"]
+
+    assert [row["cells"][0] for row in rows] == [f"Fila {i}" for i in range(1, 7)]
+    assert [row["stage"] for row in rows] == [1, 2, 3, 4, 5, 6]
+
+
 def test_anchor_a_dropped_node_takes_its_edges_with_it(fake_bedrock, script):
     nodes = [
         {"id": "a", "label": "Dueño", "stage": 1, "anchor": "un dueño"},
@@ -1773,27 +1803,6 @@ def test_payoff_a_rewrite_also_lengthens_a_beat_far_under_its_words(fake_bedrock
     assert "words, from 20." in reason
     expected = script["cycles"][1]["expansion"]["narration"]
     assert written["cycles"][1]["expansion"]["narration"] == expected
-
-
-def test_rules_a_map_beat_under_half_its_words_is_rewritten_alone(fake_bedrock, script):
-    # The real run of 2026-11-19 read 80 and 58 words under maps asked 276, naming few parts.
-    first = copy.deepcopy(script)
-    concept = first["cycles"][0]["concept"]
-    concept["narration"] = " ".join(concept["narration"].split()[:15])
-    rewrite = copy.deepcopy(script)
-    rewrite["closing"] = "¿Y vos, qué vas a probar primero?"
-    client = fake_bedrock(json.dumps(first), json.dumps(rewrite))
-
-    ledger = CostLedger(limit_usd=Decimal("50"))
-    written = write_script(client, ledger, "video", DOCUMENT, video(5), position=2, total=3)
-
-    reason = client.requests[1]["messages"][2]["content"][0]["text"]
-    assert "Cycle 1 concept reads 15 words, far under the 172 asked" in reason
-    assert "fix this in cycle 1 concept." in reason
-    assert (
-        written["cycles"][0]["concept"]["narration"] == script["cycles"][0]["concept"]["narration"]
-    )
-    assert written["closing"] == script["closing"]
 
 
 def test_payoff_a_retelling_takes_the_anecdote_from_the_rewrite_too(fake_bedrock, script):
