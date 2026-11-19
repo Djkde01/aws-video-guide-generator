@@ -5,6 +5,7 @@ from typing import Any
 
 from video_guide.cost import CostLedger
 from video_guide.model_call import call_structured, data_block, document_block
+from video_guide.narration import spoken
 from video_guide.schemas import QUOTE_RETRY_SCHEMA
 
 MAX_OUTPUT_TOKENS = 1_000
@@ -67,6 +68,8 @@ def verify_quotes(
             schema_name="concept_segment",
             max_tokens=MAX_OUTPUT_TOKENS,
         )
+        # The rewrite is read aloud as written, so it is cleaned like the script's own narration.
+        rewritten["narration"] = spoken(rewritten["narration"])
         if not rewritten["narration"].strip() or not quote_in_document(
             rewritten["quote"], document_text
         ):

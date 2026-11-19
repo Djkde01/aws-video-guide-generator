@@ -6,6 +6,7 @@ import pytest
 
 from video_guide.cost import CostLedger
 from video_guide.quotes import QuoteNotFound, quote_in_document, verify_quotes
+from video_guide.script import transcript
 
 DOCUMENT = """Each layer   has a
 single owner.
@@ -115,3 +116,23 @@ def test_the_retry_treats_the_document_as_data_and_records_its_cost(fake_bedrock
     assert "Invented." not in request["system"][0]["text"]
     assert "Invented." in request["messages"][0]["content"][0]["text"]
     assert costs.video_total("video") > 0
+
+
+def test_a_rewritten_narration_never_reads_its_markdown(fake_bedrock, script):
+    # The owner's real run of 2026-11-19 read this rewritten narration aloud with its marks.
+    script["cycles"][0]["concept"]["quote"] = "Invented."
+    narration = (
+        "Esta etapa exige **'Grilling skill'** como dueño y deja como resultado "
+        "**'Settled decisions, with nothing silently assumed'**, asegurando que no queden "
+        "suposiciones ocultas en el proceso."
+    )
+    client = fake_bedrock(rewrite("Each layer has a single owner.", narration))
+
+    result = verify_quotes(client, ledger(), "video", DOCUMENT, script)
+
+    assert result["cycles"][0]["concept"]["narration"] == (
+        "Esta etapa exige 'Grilling skill' como dueño y deja como resultado 'Settled decisions, "
+        "with nothing silently assumed', asegurando que no queden suposiciones ocultas en el "
+        "proceso."
+    )
+    assert "*" not in transcript(result)

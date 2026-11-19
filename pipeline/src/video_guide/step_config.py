@@ -27,7 +27,7 @@ def step_config() -> dict:
             "prompt_sha256": _sha256(
                 script.SYSTEM_PROMPT,
                 script.SERIES_OPENER_RULE,
-                script.SINGLE_OPENER_RULE,
+                script.OPENER_RULE,
                 script.REWRITE_REQUEST,
                 quotes.RETRY_PROMPT,
             ),

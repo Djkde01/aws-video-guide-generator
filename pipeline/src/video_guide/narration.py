@@ -41,6 +41,28 @@ def sentences(text: str) -> list[str]:
     return re.split(r"(?<=[.!?…])\s+", text.strip())
 
 
+EMPHASIS = re.compile(r"\*+([^*\n]+)\*+")
+# English words Spanish does not use. Two in a sentence is a passage, not a technical term.
+ENGLISH_WORD = re.compile(
+    r"\b(the|and|of|with|when|only|that|this|is|are|from|for|its|at)\b", re.IGNORECASE
+)
+ENGLISH_WORDS_IN_A_PASSAGE = 2
+
+
+def spoken(text: str) -> str:
+    """Emphasis marks go, and so do passages in another language, which the voice reads badly.
+
+    The model keeps citing the document that way despite the rule, and the quote is on screen.
+    Every narration the model writes passes through here, the quote retry's included.
+    """
+    kept = [
+        sentence
+        for sentence in sentences(EMPHASIS.sub(r"\1", text))
+        if len(ENGLISH_WORD.findall(sentence)) < ENGLISH_WORDS_IN_A_PASSAGE
+    ]
+    return " ".join(kept)
+
+
 # Pedro read a zone full of acronyms at 0.486 seconds a word, so 20 words stay under 10 seconds.
 MAX_ZONE_WORDS = 20
 CLAUSE_END = re.compile(r"(?<=[,;:])\s+")

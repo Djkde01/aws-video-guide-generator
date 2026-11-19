@@ -1,3 +1,4 @@
+import contextlib
 import copy
 import itertools
 import json
@@ -18,11 +19,13 @@ from video_guide.maps import (
 )
 from video_guide.model_call import ModelResponseInvalid
 from video_guide.narration import MAX_ZONE_WORDS, sentences, zones
+from video_guide.render import narrated_zones, plan_segments
 from video_guide.schemas import SCRIPT_SCHEMA
 from video_guide.script import (
     LOGGER,
     MAX_WORDS_PER_MOMENT,
     MIN_WORDS_PER_MOMENT,
+    WORDS_PER_MINUTE,
     ScriptRejected,
     cycles_for,
     narrated_segments,
@@ -98,19 +101,25 @@ def scene_of(n):
     }
 
 
-# The schema sent for a 5-minute video, the one these tests write, holds a beat to 4 to 8 moments.
-# The recorded answers hold 4 to 6, as the real target's words call for.
-MOMENT_FLOOR, MOMENT_CAP = 4, 6
+# The schema sent for a 5-minute video, the one these tests write, holds an anecdote to 4 to 8
+# moments and a connection, a payoff in half the anecdote's words, to 2 to 4. The recorded answers
+# stay inside these bounds, as the real target's words call for.
+MOMENT_BOUNDS = {"anecdote": (4, 6), "connection": (2, 4)}
+# Each beat's share of a cycle's words, in quarters of an equal split.
+BEAT_QUARTERS = {"anecdote": 4, "concept": 5, "connection": 2, "expansion": 5}
+# A hook of one zone, the opener every video now reads first.
+HOOK = "¿Sabías que un reporte de éxito puede esconder una prueba que falla?"
 
 
-def moments_of(text):
+def moments_of(text, beat="anecdote"):
     """The text as moments of about 21 words, sentence by sentence, as the model is asked.
 
     A long text gets longer moments rather than more than the schema allows, and a short one
     shorter moments, split inside its sentences when it has too few.
     """
     total = len(text.split())
-    count = min(max(round(total / 21), MOMENT_FLOOR), MOMENT_CAP)
+    floor, cap = MOMENT_BOUNDS[beat]
+    count = min(max(round(total / 21), floor), cap)
     read = sentences(text)
     if len(read) < count:
         words = text.split()
@@ -139,7 +148,7 @@ def paced(response):
     """Moments for each illustrated beat, and enough visual parts for each map beat."""
     for cycle in response["cycles"]:
         for beat in LINE_BEATS:
-            cycle[beat]["moments"] = moments_of(spoken(cycle[beat]))
+            cycle[beat]["moments"] = moments_of(spoken(cycle[beat]), beat)
         for beat in ("concept", "expansion"):
             text = f"{cycle[beat]['narration']} {cycle[beat].get('next_link', '')}"
             needed = len(zones(text))
@@ -164,7 +173,7 @@ def sized(response, words):
         for beat in cycle:
             text = " ".join([spoken(cycle[beat])] * repeat)
             if beat in LINE_BEATS:
-                cycle[beat]["moments"] = moments_of(text)
+                cycle[beat]["moments"] = moments_of(text, beat)
             else:
                 cycle[beat]["narration"] = text
     return paced(sized_response)
@@ -208,10 +217,37 @@ def test_a_series_video_without_its_opener_is_rejected_in_the_cycle_check(fake_b
         write(fake_bedrock, script)
 
 
-def test_a_single_video_drops_any_opener_from_the_cycle(fake_bedrock, script):
+def test_hook_a_single_video_keeps_its_opener_and_reads_it_first(fake_bedrock, script):
+    script["opener"] = HOOK
+
     result = write(fake_bedrock, script, position=1, total=1)
 
-    assert result["opener"] == ""
+    assert result["opener"] == HOOK
+    assert narrated_segments(result)[0] == HOOK
+    assert transcript(result).startswith(f"{HOOK}\n\n")
+
+
+@pytest.mark.parametrize("total", [1, 3])
+def test_hook_a_video_without_its_opener_is_rejected(fake_bedrock, script, total):
+    script["opener"] = "  "
+
+    with pytest.raises(ScriptRejected, match="opener") as rejected:
+        write(fake_bedrock, script, position=1, total=total)
+    assert rejected.value.rule == "opener_missing"
+
+
+def test_hook_an_opener_at_its_cap_is_the_first_zone_and_reads_within_10_seconds(
+    fake_bedrock, script
+):
+    script["opener"] = "¿Sabías " + "que " * (MAX_ZONE_WORDS - 2) + "falla?"
+    assert len(script["opener"].split()) == MAX_ZONE_WORDS
+
+    written = write(fake_bedrock, script, position=1, total=1)
+
+    first = plan_segments(written)[0]
+    assert (first.key, first.text) == ("opener", script["opener"])
+    assert narrated_zones(written)[0] == ("opener", script["opener"])
+    assert len(first.text.split()) * 60 / WORDS_PER_MINUTE < 10
 
 
 def test_a_blank_narration_is_rejected_in_a_cycle(fake_bedrock, script):
@@ -380,28 +416,30 @@ def test_a_link_with_anything_not_spoken_is_rejected(fake_bedrock, script):
         write(fake_bedrock, script)
 
 
-def test_an_opener_a_single_video_drops_is_not_checked(fake_bedrock, script):
-    script["opener"] = "[música]"
+def test_hook_the_opener_of_a_single_video_is_checked_like_any_other(fake_bedrock, script):
+    script["opener"] = "[música] ¿Sabías que una prueba vale más que un reporte?"
 
-    assert write(fake_bedrock, script, position=1, total=1)["opener"] == ""
+    with pytest.raises(ScriptRejected, match="opener"):
+        write(fake_bedrock, script, position=1, total=1)
 
 
 def with_spoken_words(response, words):
-    """The same script read aloud in exactly this many words, as a single video."""
+    """The same script read aloud in exactly this many words, as a single video with its hook."""
     padded = copy.deepcopy(response)
-    padded["opener"] = ""
+    padded["opener"] = HOOK
     padded["cycles"][-1]["expansion"]["next_link"] = ""
     missing = words - sum(len(segment.split()) for segment in narrated_segments(padded))
-    # Spread over every beat, as a model writing long writes each beat longer, in sentences of
-    # 21 words, so the padding reads as moments of the length the model is asked for.
+    # Spread over every beat by its share, as a model writing long writes each beat longer, in
+    # sentences of 21 words, so the padding reads as moments of the length the model is asked for.
     beats = [(cycle, beat) for cycle in padded["cycles"] for beat in cycle]
+    shares = [0, *accumulate(BEAT_QUARTERS[beat] for _, beat in beats)]
     for n, (cycle, beat) in enumerate(beats):
-        count = (n + 1) * missing // len(beats) - n * missing // len(beats)
+        count = shares[n + 1] * missing // shares[-1] - shares[n] * missing // shares[-1]
         extra = " ".join(
             "palabra." if i % 21 == 20 or i == count - 1 else "palabra" for i in range(count)
         )
         if beat in LINE_BEATS:
-            cycle[beat]["moments"] = moments_of(f"{spoken(cycle[beat])} {extra}")
+            cycle[beat]["moments"] = moments_of(f"{spoken(cycle[beat])} {extra}", beat)
         else:
             cycle[beat]["narration"] = f"{cycle[beat]['narration']} {extra}".strip()
     return paced(padded)
@@ -424,17 +462,10 @@ def test_a_script_just_past_its_word_tolerance_is_rejected(fake_bedrock, recorde
 
 def test_every_word_read_aloud_counts_toward_the_target(fake_bedrock, recorded):
     response = with_spoken_words(json.loads(recorded("script_two_cycles")), 1105)
-    response["opener"] = "Este es el segundo video."
+    response["opener"] = f"{HOOK} Mira."
 
-    with pytest.raises(ScriptRejected, match="1110 words"):
+    with pytest.raises(ScriptRejected, match="1106 words"):
         write(fake_bedrock, response, position=2, total=3)
-
-
-def test_an_opener_a_single_video_drops_does_not_count_toward_the_target(fake_bedrock, recorded):
-    response = with_spoken_words(json.loads(recorded("script_two_cycles")), 1105)
-    response["opener"] = "Este es el segundo video."
-
-    assert write(fake_bedrock, response, position=1, total=1)["opener"] == ""
 
 
 @pytest.mark.parametrize("words", [355, 1671])
@@ -447,6 +478,7 @@ def test_a_real_mistral_script_passes_every_rule(fake_bedrock, recorded):
     # Recorded on 2026-11-04. Its one beat of 3 moments was split into 4 on 2026-11-16, the same
     # words, when the schema set a floor of 4 moments on a 5-minute video. On 2026-11-17 its image
     # prompts became hand-written scenes and it named its protagonist, when scenes replaced images.
+    # On 2026-11-19 it got a hook opener, when every video started to open with one.
     response = json.loads(recorded("script_mistral_large_3"))
 
     written = write(fake_bedrock, response, position=1, total=1)
@@ -468,6 +500,11 @@ def prompt_sent(fake_bedrock, response, document="Document text", **placement):
     return client.requests[0]
 
 
+def flat(system):
+    """The prompt on one line, so a rule reads the same wherever the template wraps it."""
+    return " ".join(system.split())
+
+
 def test_rules_are_stated_in_the_prompt(fake_bedrock, script):
     request = prompt_sent(fake_bedrock, script, position=2, total=3)
     system = request["system"][0]["text"]
@@ -483,7 +520,7 @@ def test_rules_are_stated_in_the_prompt(fake_bedrock, script):
     assert "opener and next_link follow the same rule" in system
     assert "with no quotation marks around it" in system
     assert "exactly 2 cycle(s)" in system
-    assert "at least 7 full sentences in each beat, between 138 and 165\n  words" in system
+    assert "the anecdote between 138 and 165 words, in at least 7 full sentences" in flat(system)
     assert "at most 30 words" in system
     assert "never read a passage of the document\n  aloud" in system
     assert "every scene shows that person" in system
@@ -557,23 +594,27 @@ def test_rhythm_the_schema_sent_caps_the_moments_of_each_beat(fake_bedrock, scri
     request = prompt_sent(fake_bedrock, script, position=2, total=3)
 
     sent = json.loads(request["outputConfig"]["textFormat"]["structure"]["jsonSchema"]["schema"])
-    asked = int(re.search(r"Write (\d+) moments in each", request["system"][0]["text"]).group(1))
+    asked = re.search(
+        r"Write (\d+) moments in the anecdote and (\d+) in the connection",
+        flat(request["system"][0]["text"]),
+    )
     beats = sent["properties"]["cycles"]["items"]["properties"]
-    for beat in ("anecdote", "connection"):
+    # From one under the moments of each beat's real target to one over the moments asked: the
+    # anecdote's 106 words, 5 moments, and 138 asked, 7; the connection's 53, 3, and 69 asked, 3.
+    for beat, asked_moments, fewest in (("anecdote", asked[1], 4), ("connection", asked[2], 2)):
         moments = beats[beat]["properties"]["moments"]
-        # From one under the real target's 106 words a beat, 5 moments, to one over the 7 asked.
-        assert moments["maxItems"] == asked + 1
-        assert moments["minItems"] == 4
+        assert moments["maxItems"] == int(asked_moments) + 1
+        assert moments["minItems"] == fewest
 
 
 def test_rules_the_prompt_asks_for_30_percent_more_words_than_the_target(fake_bedrock, script):
     system = prompt_sent(fake_bedrock, script, position=2, total=3)["system"][0]["text"]
 
     # The model writes about a quarter short (benches of 2026-11-13 and 2026-11-17), so a
-    # 5-minute target of 850 words is asked as 1105: 138 a beat, read in 7 moments.
+    # 5-minute target of 850 words is asked as 1105: 138 for an anecdote, read in 7 moments.
     assert "about 1105 words of narration in total" in system
     assert "between 138 and 165" in system
-    assert "Write 7 moments in each of those beats" in system
+    assert "Write 7 moments in the anecdote and 3 in the connection" in flat(system)
 
 
 def test_rules_use_the_script_schema_with_a_token_limit(fake_bedrock, script):
@@ -774,10 +815,10 @@ def test_the_closing_is_read_last_and_ends_the_transcript(fake_bedrock, script):
 def test_pacing_the_prompt_asks_for_moments_and_enough_reveals(fake_bedrock, script):
     system = prompt_sent(fake_bedrock, script, position=2, total=3)["system"][0]["text"]
 
-    # A 5-minute video of 2 cycles is asked for 138 words a beat, so 7 moments of about 21 words,
-    # each about 8 seconds at 0.38 seconds a word.
+    # A 5-minute video of 2 cycles asks an anecdote for 138 words, so 7 moments of about 21 words,
+    # each about 8 seconds at 0.38 seconds a word, and its connection for half, in 3 moments.
     assert "moments holds an anecdote or connection beat, in the order it is read" in system
-    assert "Write 7 moments in each of those beats" in system
+    assert "Write 7 moments in the anecdote and 3 in the connection" in flat(system)
     assert "two Spanish sentences, about 20 to 25 words together" in system
     assert f"Keep every sentence under {MAX_ZONE_WORDS} words" in system
     assert "its own stage" in system
@@ -809,16 +850,17 @@ def test_pacing_keeps_a_beat_with_more_moments_than_its_words_suggest_while_each
     fake_bedrock, script, beat
 ):
     # The bench of 2026-11-17 rejected such beats: short moments, each still a frame of 5 s or more.
+    _, cap = MOMENT_BOUNDS[beat]
     read = sentences_of(script, beat)
-    while round(len(" ".join(read).split()) / 21) > MOMENT_CAP - 2:
+    while round(len(" ".join(read).split()) / 21) > cap - 2:
         read = read[:-1]
     words = len(" ".join(read).split())
-    assert MIN_WORDS_PER_MOMENT <= words / MOMENT_CAP <= MAX_WORDS_PER_MOMENT
-    regroup(script, beat, read, MOMENT_CAP)
+    assert MIN_WORDS_PER_MOMENT <= words / cap <= MAX_WORDS_PER_MOMENT
+    regroup(script, beat, read, cap)
 
     written = write(fake_bedrock, script)
 
-    assert len(written["cycles"][0][beat]["moments"]) == MOMENT_CAP
+    assert len(written["cycles"][0][beat]["moments"]) == cap
 
 
 @pytest.mark.parametrize("beat", LINE_BEATS)
@@ -826,11 +868,12 @@ def test_pacing_keeps_a_beat_with_more_moments_than_its_words_suggest_while_each
 def test_pacing_a_beat_whose_frames_are_too_short_or_too_long_is_rejected(
     fake_bedrock, script, beat, frames
 ):
+    floor, cap = MOMENT_BOUNDS[beat]
     read = sentences_of(script, beat)
     if frames == "short":
-        read, count = read[: len(read) // 2], MOMENT_CAP
+        read, count = read[: len(read) // 3], cap
     else:
-        read, count = read + read[: len(read) // 2], MOMENT_FLOOR
+        read, count = read + read[: len(read) // 2], floor
     average = len(" ".join(read).split()) / count
     assert not MIN_WORDS_PER_MOMENT <= average <= MAX_WORDS_PER_MOMENT
     regroup(script, beat, read, count)
@@ -1325,7 +1368,7 @@ def test_rules_a_short_script_is_rewritten_asking_only_its_short_beats_for_words
     short = sized(json.loads(recorded("script_two_cycles")), 355)
     # One beat already holds its share, so the rewrite keeps it.
     kept = script["cycles"][0]["concept"]["narration"]
-    short["cycles"][0]["concept"]["narration"] = " ".join([kept] * (1 + 138 // len(kept.split())))
+    short["cycles"][0]["concept"]["narration"] = " ".join([kept] * (1 + 172 // len(kept.split())))
     client = fake_bedrock(json.dumps(short), json.dumps(script))
 
     write_script(
@@ -1342,7 +1385,8 @@ def test_rules_a_short_script_is_rewritten_asking_only_its_short_beats_for_words
     assert "far from the target of 850" in reason
     assert "Write the whole script again" not in reason
     assert "keeping every beat not named here as it is" in reason
-    # A 5-minute video of 2 cycles asks 1105 // 8 = 138 words a beat, 30% over its 850.
+    # A 5-minute video of 2 cycles asks 1105 // 8 = 138 words of an equal beat, 30% over its 850,
+    # and each beat its own share of it.
     named = re.findall(r"cycle (\d) (\w+) to about (\d+) words", reason)
     expected = {
         (str(number), beat)
@@ -1351,7 +1395,8 @@ def test_rules_a_short_script_is_rewritten_asking_only_its_short_beats_for_words
         if (number, beat) != (1, "concept")
     }
     assert {(number, beat) for number, beat, _ in named} == expected
-    assert {words for _, _, words in named} == {"138"}
+    asked = {"anecdote": "138", "concept": "172", "connection": "69", "expansion": "172"}
+    assert all(words == asked[beat] for _, beat, words in named)
 
 
 def test_rules_a_rewrite_that_is_still_rejected_fails_without_another_call(fake_bedrock, recorded):
@@ -1493,3 +1538,131 @@ def test_anchor_a_shown_card_bullet_without_its_anchor_is_rejected(fake_bedrock,
 
     assert rejection.rule == "anchor_invalid"
     assert 'cycle 1 anecdote moment 3 bullet "Otra" has no anchor' in str(rejection)
+
+
+@pytest.mark.parametrize("total", [1, 3])
+def test_payoff_the_prompt_asks_for_a_conflict_a_hook_and_a_payoff(fake_bedrock, script, total):
+    system = flat(prompt_sent(fake_bedrock, script, position=1, total=total)["system"][0]["text"])
+
+    assert "anecdote: a short story with a conflict and its stakes" in system
+    assert "a problem, a dilemma or something that goes wrong" in system
+    assert "never a chronological list of tasks" in system
+    assert "opener is one short Spanish hook line, read first" in system
+    assert "a question or a surprising fact taken from the document" in system
+    assert "connection: a payoff in at most half the anecdote's words" in system
+    assert "how the concept resolves the anecdote's conflict" in system
+    assert "returning to at most 2 moments of the anecdote" in system
+    assert "never retells the anecdote" in system
+    assert system.count("with new content from the document") == 2
+    assert "Leave opener empty" not in system
+    assert ("place this video in the set" in system) == (total > 1)
+
+
+def test_payoff_each_beat_is_asked_for_its_own_words(fake_bedrock, script):
+    system = flat(prompt_sent(fake_bedrock, script, position=2, total=3)["system"][0]["text"])
+
+    # 138 words of an equal beat, weighted 1, 1.25, 0.5 and 1.25: the connection pays off in half
+    # the anecdote's words, and concept and expansion get the words it frees.
+    assert "the anecdote between 138 and 165 words, in at least 7 full sentences" in system
+    assert "the concept between 172 and 206 words, in at least 9 full sentences" in system
+    assert "the connection between 69 and 82 words, in at least 3 full sentences" in system
+    assert "the expansion between 172 and 206 words, in at least 9 full sentences" in system
+
+
+@pytest.mark.parametrize("minutes, words", [(4, 884), (5, 1105)])
+def test_payoff_the_beats_words_keep_the_video_target(fake_bedrock, script, minutes, words):
+    client = fake_bedrock(json.dumps(script))
+    with contextlib.suppress(ModelResponseInvalid):
+        write_script(
+            client,
+            CostLedger(limit_usd=Decimal("50")),
+            "video",
+            DOCUMENT,
+            video(minutes),
+            position=2,
+            total=3,
+        )
+    system = flat(client.requests[0]["system"][0]["text"])
+
+    assert f"about {words} words of narration in total" in system
+    cycles = cycles_for(minutes)
+    asked = re.findall(r"the (\w+) between (\d+) and \d+ words", system)
+    assert [beat for beat, _ in asked] == ["anecdote", "concept", "connection", "expansion"]
+    # Rounding down each share loses at most a word a beat.
+    assert 0 <= words - cycles * sum(int(count) for _, count in asked) <= 4 * cycles
+
+
+def retold(script, cycle, extra):
+    """The script with `extra` read at the start of a cycle's first connection moment."""
+    moment = script["cycles"][cycle]["connection"]["moments"][0]
+    moment["narration"] = f"{extra} {moment['narration']}"
+    return script
+
+
+def test_payoff_a_connection_retelling_its_anecdote_is_rejected_and_asked_again(
+    fake_bedrock, script
+):
+    retelling = copy.deepcopy(script)
+    for cycle in retelling["cycles"]:
+        cycle["connection"]["moments"] = copy.deepcopy(cycle["anecdote"]["moments"])[:4]
+    client = fake_bedrock(json.dumps(retelling), json.dumps(script))
+
+    written = write_script(
+        client,
+        CostLedger(limit_usd=Decimal("50")),
+        "video",
+        DOCUMENT,
+        video(5),
+        position=2,
+        total=3,
+    )
+
+    assert narrated_words(written) == narrated_words(script)
+    reason = client.requests[1]["messages"][2]["content"][0]["text"]
+    assert "Cycle 1 connection retells its anecdote" in reason
+    assert "pay off the anecdote's conflict" in reason
+    assert "Write the whole script again" in reason
+
+
+def test_payoff_a_connection_sharing_4_five_word_sequences_is_rejected(fake_bedrock, script):
+    # 8 words of the anecdote, in another case and punctuation, hold 4 of its five-word sequences.
+    retold(script, 1, "¡MARTA recibe, un reporte que dice que todo!")
+
+    with pytest.raises(ScriptRejected, match="Cycle 2 connection retells") as rejected:
+        write(fake_bedrock, script)
+    assert rejected.value.rule == "connection_retells"
+
+
+def test_payoff_a_connection_sharing_3_five_word_sequences_passes(fake_bedrock, script):
+    # 7 words of the anecdote hold 3 of its five-word sequences: a callback, not a retelling.
+    retold(script, 1, "Marta recibe un reporte que dice que hoy.")
+
+    write(fake_bedrock, script)
+
+
+def test_payoff_a_connection_is_compared_only_with_its_own_cycle_anecdote(fake_bedrock, script):
+    # 8 words of cycle 1's anecdote, read in cycle 2's connection.
+    retold(script, 1, "Marta llega el lunes y encuentra un cambio.")
+
+    write(fake_bedrock, script)
+
+
+GRILLING = (
+    "Esta etapa exige **'Grilling skill'** como dueño y deja como resultado "
+    "**'Settled decisions, with nothing silently assumed'**, asegurando que no queden "
+    "suposiciones ocultas en el proceso."
+)
+
+
+def test_markdown_the_real_emphasis_never_reaches_the_narration(fake_bedrock, script):
+    # From the owner's real run of 2026-11-19, where it reached the concept narration.
+    script["cycles"][0]["concept"]["narration"] += f" {GRILLING}"
+
+    written = write(fake_bedrock, script)
+
+    assert written["cycles"][0]["concept"]["narration"].endswith(
+        "Esta etapa exige 'Grilling skill' como dueño y deja como resultado 'Settled decisions, "
+        "with nothing silently assumed', asegurando que no queden suposiciones ocultas en el "
+        "proceso."
+    )
+    assert "*" not in transcript(written)

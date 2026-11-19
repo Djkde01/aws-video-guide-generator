@@ -1,5 +1,5 @@
 {
-  "opener": "",
+  "opener": "¿Y si el agente que te dice que todo está listo se equivoca?",
   "protagonist": "female",
   "cycles": [
     {
@@ -282,117 +282,6 @@
                 "lines": [],
                 "outcome": "success",
                 "text": ""
-              }
-            }
-          },
-          {
-            "narration": "Si hubiera aplicado el método DWP, habría comenzado con una entrevista de aclaración para definir exactamente qué necesitaba el proyecto.",
-            "card": {
-              "template": "hierarchy",
-              "title": "Problema: falta de validación",
-              "subtitle": "",
-              "text": "",
-              "bullets": [],
-              "anchors": [],
-              "sections": [],
-              "numbers": [],
-              "source": ""
-            },
-            "scene": {
-              "mood": "puzzled",
-              "companion": "teammate",
-              "panel": {
-                "kind": "message",
-                "title": "Equipo",
-                "items": [],
-                "lines": [],
-                "outcome": "success",
-                "text": "¿Qué significa terminado para esta tarea?"
-              }
-            }
-          },
-          {
-            "narration": "En lugar de asumir que el agente entendía sus expectativas, habría establecido criterios de aceptación concretos, como pruebas automatizadas que debían pasar.",
-            "card": {
-              "template": "statement",
-              "title": "",
-              "subtitle": "",
-              "text": "Entrevista de aclaración primero",
-              "bullets": [],
-              "anchors": [],
-              "sections": [],
-              "numbers": [],
-              "source": ""
-            },
-            "scene": {
-              "mood": "focused",
-              "companion": "robot",
-              "panel": {
-                "kind": "code",
-                "title": "filtro.test.ts",
-                "items": [],
-                "lines": [
-                  "test('filtra por nombre', () => {",
-                  "  esperar(buscar('ana')).toHave(1)",
-                  "})"
-                ],
-                "outcome": "success",
-                "text": ""
-              }
-            }
-          },
-          {
-            "narration": "Durante el desarrollo, habría exigido evidencia observable, como videos de las pruebas, para confirmar que cada criterio se cumplía.",
-            "card": {
-              "template": "hierarchy",
-              "title": "Criterios de aceptación definidos",
-              "subtitle": "",
-              "text": "",
-              "bullets": [],
-              "anchors": [],
-              "sections": [],
-              "numbers": [],
-              "source": ""
-            },
-            "scene": {
-              "mood": "neutral",
-              "companion": "robot",
-              "panel": {
-                "kind": "result",
-                "title": "Una prueba falla",
-                "items": [],
-                "lines": [],
-                "outcome": "failure",
-                "text": "El filtro todavía no existe."
-              }
-            }
-          },
-          {
-            "narration": "Así, cuando el agente le dijera que una tarea estaba lista, Clara podría revisar los videos y los resultados de las pruebas para asegurarse de que todo funcionaba como debía.",
-            "card": {
-              "template": "statement",
-              "title": "",
-              "subtitle": "",
-              "text": "Pruebas automatizadas vinculadas",
-              "bullets": [],
-              "anchors": [],
-              "sections": [],
-              "numbers": [],
-              "source": ""
-            },
-            "scene": {
-              "mood": "puzzled",
-              "companion": "robot",
-              "panel": {
-                "kind": "review",
-                "title": "No maneja acentos",
-                "items": [],
-                "lines": [
-                  "+ return items.filter(i =>",
-                  "+   i.nombre.includes(q))"
-                ],
-                "outcome": "success",
-                "text": "Canción no encuentra cancion."
               }
             }
           },
