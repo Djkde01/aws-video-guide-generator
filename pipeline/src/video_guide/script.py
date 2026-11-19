@@ -224,6 +224,7 @@ BEAT_REWRITE_REQUEST = (
 )
 # A beat this far under its asked words kept a script short after a rewrite that fixed a rule.
 SHORT_BEAT_SHARE = 0.5
+MAX_REWRITES = 2
 # Asked for the whole script again, the model wrote it short again in most real rewrites.
 SHORT_BEATS_REQUEST = (
     "Write the script again, keeping every beat not named here as it is, and lengthen each named "
@@ -338,40 +339,16 @@ def write_script(
         script = _checked(copy.deepcopy(answer), cycles, video.minutes)
     except ScriptRejected as rejection:
         # The model writes its narration short in most attempts, and a blind retry repeats that.
-        # Told why, it can fix the script; one rewrite keeps the cost bounded.
+        # Told why, it can fix the script; at most two rewrites keep the cost bounded.
         # The rule only: some messages quote the narration, and through it the document.
         LOGGER.warning(
             "Script rejected by rule %s, rewriting once",
             rejection.rule,
             extra={"rule": rejection.rule, "video_id": video_id},
         )
-        fix = _beats_to_rewrite(rejection.beat) if rejection.beat else []
-        if rejection.rule == "word_total":
-            short = _short_beats(answer, asked)
-        else:
-            # Only a beat far under its words: lengthening every beat risks breaking new rules.
-            short = [
-                (number, beat, said)
-                for number, beat, said in _short_beats(answer, asked, under=SHORT_BEAT_SHARE)
-                if (number, beat) not in fix
-            ]
-        lengthen = "; ".join(
-            f"cycle {number} {beat} to about {asked[beat]} words, from {said}"
-            for number, beat, said in short
+        script = _rewrite(
+            client, ledger, video_id, request, answer, rejection, asked, video.minutes
         )
-        if fix:
-            named = " and ".join(f"cycle {number} {beat}" for number, beat in fix)
-            also = f"; and lengthen {lengthen}" if short else ""
-            reply = f"{rejection}. {BEAT_REWRITE_REQUEST} {named}{also}."
-        elif short:
-            reply = f"{rejection}. {SHORT_BEATS_REQUEST} {lengthen}."
-        else:
-            reply = f"{REWRITE_REQUEST} {rejection}."
-        rewrite = call_structured(
-            client, ledger, video_id, **request, history=((json.dumps(answer), reply),)
-        )
-        replaced = [*fix, *((number, beat) for number, beat, _ in short)]
-        script = _rewritten(answer, rewrite, replaced, cycles, video.minutes)
     script["protagonist"] = protagonist_of(script)
     seen: set[str] = set()
     for cycle in script["cycles"]:
@@ -394,6 +371,85 @@ def _checked(script: dict, cycles: int, minutes: int) -> dict:
     return script
 
 
+def _rewrite_request(
+    answer: dict, rejection: ScriptRejected, asked: dict[str, int]
+) -> tuple[str, list[tuple[int, str]]]:
+    """What to tell the model about a rejected answer, and the beats its rewrite replaces."""
+    fix = _beats_to_rewrite(rejection.beat) if rejection.beat else []
+    if rejection.rule == "word_total":
+        short = _short_beats(answer, asked)
+    else:
+        # Only a beat far under its words: lengthening every beat risks breaking new rules.
+        short = [
+            (number, beat, said)
+            for number, beat, said in _short_beats(answer, asked, under=SHORT_BEAT_SHARE)
+            if (number, beat) not in fix
+        ]
+    lengthen = "; ".join(
+        f"cycle {number} {beat} to about {asked[beat]} words, from {said}"
+        for number, beat, said in short
+    )
+    if fix:
+        named = " and ".join(f"cycle {number} {beat}" for number, beat in fix)
+        also = f"; and lengthen {lengthen}" if short else ""
+        reply = f"{rejection}. {BEAT_REWRITE_REQUEST} {named}{also}."
+    elif short:
+        reply = f"{rejection}. {SHORT_BEATS_REQUEST} {lengthen}."
+    else:
+        reply = f"{REWRITE_REQUEST} {rejection}."
+    return reply, [*fix, *((number, beat) for number, beat, _ in short)]
+
+
+def _rewrite(
+    client: Any,
+    ledger: CostLedger,
+    video_id: str,
+    request: dict,
+    answer: dict,
+    rejection: ScriptRejected,
+    asked: dict[str, int],
+    minutes: int,
+) -> dict:
+    """The script rewritten from a rejected answer, in at most MAX_REWRITES calls.
+
+    A second rewrite only lengthens a script the first one left short but longer: the real
+    model's rewrites added 50 to 90 words, and stopped short of the word floor in 4 of 10 bench
+    runs on 2026-11-19. Any other rule still broken fails the script.
+    """
+    cycles = len(answer["cycles"])
+    for attempt in range(1, MAX_REWRITES + 1):
+        reply, replaced = _rewrite_request(answer, rejection, asked)
+        rewrite = call_structured(
+            client, ledger, video_id, **request, history=((json.dumps(answer), reply),)
+        )
+        try:
+            return _rewritten(answer, rewrite, replaced, cycles, minutes)
+        except ScriptRejected as again:
+            longest = max((_spliced(answer, rewrite, replaced), rewrite), key=_narrated_words)
+            if attempt == MAX_REWRITES or _narrated_words(longest) <= _narrated_words(answer):
+                raise
+            try:
+                return _checked(copy.deepcopy(longest), cycles, minutes)
+            except ScriptRejected as short:
+                if short.rule != "word_total":
+                    raise again from None
+                LOGGER.info("Script still short after a rewrite, lengthening it once more")
+                answer, rejection = longest, short
+    raise AssertionError("unreachable: the last rewrite returns or raises")
+
+
+def _narrated_words(script: dict) -> int:
+    return sum(len(segment.split()) for segment in narrated_segments(script))
+
+
+def _spliced(first: dict, rewrite: dict, replaced: list[tuple[int, str]]) -> dict:
+    """The first script with the named beats taken from the rewrite."""
+    spliced = copy.deepcopy(first)
+    for number, beat in replaced:
+        spliced["cycles"][number - 1][beat] = copy.deepcopy(rewrite["cycles"][number - 1][beat])
+    return spliced
+
+
 def _beats_to_rewrite(beat: tuple[int, str]) -> list[tuple[int, str]]:
     """The beats a rewrite replaces to fix a rule broken in this one, as (cycle, beat).
 
@@ -413,12 +469,9 @@ def _rewritten(
     beats keeps every other beat of the first script while that still passes the rules.
     """
     if replaced:
-        spliced = copy.deepcopy(first)
-        for number, beat in replaced:
-            spliced["cycles"][number - 1][beat] = copy.deepcopy(rewrite["cycles"][number - 1][beat])
         with contextlib.suppress(ScriptRejected):
-            return _checked(spliced, cycles, minutes)
-    return _checked(rewrite, cycles, minutes)
+            return _checked(_spliced(first, rewrite, replaced), cycles, minutes)
+    return _checked(copy.deepcopy(rewrite), cycles, minutes)
 
 
 def _short_beats(

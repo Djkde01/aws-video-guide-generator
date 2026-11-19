@@ -1432,6 +1432,33 @@ def test_rules_a_rewrite_that_is_still_rejected_fails_without_another_call(fake_
     assert len(client.requests) == 2
 
 
+def test_rules_a_rewrite_still_short_but_longer_is_lengthened_once_more(fake_bedrock, recorded):
+    # The real model's rewrites added 50 to 90 words and stayed short in 4 of 10 bench runs.
+    raw = json.loads(recorded("script_two_cycles"))
+    answers = [sized(raw, 355), sized(raw, 520), sized(raw, 850)]
+    client = fake_bedrock(*(json.dumps(answer) for answer in answers))
+
+    ledger = CostLedger(limit_usd=Decimal("50"))
+    written = write_script(client, ledger, "video", DOCUMENT, video(5), position=2, total=3)
+
+    assert len(client.requests) == 3
+    assert narrated_words(written) > narrated_words(answers[1])
+    reason = client.requests[2]["messages"][2]["content"][0]["text"]
+    assert "far from the target of 850" in reason
+    assert "keeping every beat not named here as it is" in reason
+
+
+def test_rules_a_script_still_short_after_two_rewrites_fails(fake_bedrock, recorded):
+    raw = json.loads(recorded("script_two_cycles"))
+    answers = [sized(raw, 355), sized(raw, 440), sized(raw, 520), sized(raw, 850)]
+    client = fake_bedrock(*(json.dumps(answer) for answer in answers))
+
+    with pytest.raises(ScriptRejected, match="far from the target"):
+        ledger = CostLedger(limit_usd=Decimal("50"))
+        write_script(client, ledger, "video", DOCUMENT, video(5), position=2, total=3)
+    assert len(client.requests) == 3
+
+
 def test_rhythm_the_prompt_asks_for_two_sentences_in_each_moment(fake_bedrock, script):
     system = prompt_sent(fake_bedrock, script, position=2, total=3)["system"][0]["text"]
 
