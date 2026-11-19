@@ -5,8 +5,9 @@ import { expect, test } from "@playwright/test";
 // selects it by its id; `--all` leaves out every test tagged @aws.
 const CODE = process.env.E2E_ACCESS_CODE ?? "";
 const DOCUMENT = fileURLToPath(new URL("../../samples/way-of-working.md", import.meta.url));
-// One 3 to 4 minute video took about 7 minutes end to end in the last runs.
-const GENERATION_TIMEOUT = 15 * 60_000;
+// With the Remotion render on Lambda, a 4-minute video took 14:54 end to end on 2026-11-18,
+// and a render that misses Chrome's cold-start launch can add a retry.
+const GENERATION_TIMEOUT = 25 * 60_000;
 // The first calls after a deploy start the API's container image cold, which took over 6 seconds.
 const API_TIMEOUT = 30_000;
 
