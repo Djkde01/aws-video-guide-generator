@@ -17,6 +17,7 @@ from video_guide.maps import (
     MAP_BEATS,
     MAX_STEPS,
     MAX_TABLE_ROWS,
+    keep_parts,
     parts_of,
     stages_of,
     trim_visual,
@@ -216,6 +217,9 @@ BEAT_REWRITE_REQUEST = (
 )
 # A beat this far under its asked words kept a script short after a rewrite that fixed a rule.
 SHORT_BEAT_SHARE = 0.5
+# A map beat this far under its asked words names few of its map's parts. The real run of
+# 2026-11-19 read 80 and 58 words, asked 276; real scripts accepted at 5 minutes read 81 of 172.
+SHORT_MAP_SHARE = 0.4
 # Asked for the whole script again, the model wrote it short again in most real rewrites.
 SHORT_BEATS_REQUEST = (
     "Write the script again, keeping every beat not named here as it is, and lengthen each named "
@@ -342,7 +346,11 @@ def write_script(
             short = _short_beats(answer, asked)
         else:
             # Only a beat far under its words: lengthening every beat risks breaking new rules.
-            short = _short_beats(answer, asked, under=SHORT_BEAT_SHARE) if fix else []
+            short = [
+                (number, beat, said)
+                for number, beat, said in _short_beats(answer, asked, under=SHORT_BEAT_SHARE)
+                if (number, beat) not in fix
+            ]
         lengthen = "; ".join(
             f"cycle {number} {beat} to about {asked[beat]} words, from {said}"
             for number, beat, said in short
@@ -649,27 +657,67 @@ def _unspoken(text: str) -> str:
     return f': "{text[max(0, found.start() - 40) : found.end() + 40].strip()}"'
 
 
-def _aligned(read: str, anchors: list[str], *, in_order: bool) -> tuple[list[str], list[int]]:
-    """Each anchor with the word where it is read, borrowing the one before it when it is not read.
+def _phrase_at(read: str, low: int, start: int, end: int) -> tuple[str, int] | None:
+    """The shortest phrase first read at a word from start to before end, else from low to start.
 
-    In order, an anchor read before the one before it borrows it too, so no part shows early. An
-    unread first anchor becomes the first word read, so its part shows from the start.
+    Returns the phrase with its word, or None when every phrase there is read earlier.
     """
-    fixed: list[str] = []
-    at: list[int] = []
-    for anchor in anchors:
-        found = anchor_at(read, anchor) if anchor.strip() else None
-        if found is None or (in_order and at and found < at[-1]):
-            if fixed:
-                anchor, found = fixed[-1], at[-1]
-            else:
-                anchor = next(
-                    (word for word in read.split() if anchor_at(read, word) is not None), ""
-                )
-                found = anchor_at(read, anchor) or 0
-        fixed.append(anchor)
-        at.append(found)
-    return fixed, at
+    words = read.split()
+    for at in [*range(start, min(end, len(words))), *range(low, start)]:
+        for size in range(1, 5):
+            phrase = " ".join(words[at : at + size])
+            if anchor_at(read, phrase) == at:
+                return phrase, at
+    return None
+
+
+def _aligned(read: str, anchors: list[str], *, in_order: bool) -> tuple[list[str], list[int]]:
+    """Each anchor with the word where it is read, replacing the ones the narration does not read.
+
+    An anchor not read, or in order read before the one before it, becomes a phrase of the
+    narration read between its neighbors, spread evenly when several follow one another. The real
+    run of 2026-11-19 read 5 of a map's 7 anchors nowhere, and borrowing a neighbor's anchor
+    showed them all at once.
+    """
+    words = len(read.split())
+    at: list[int | None] = [
+        anchor_at(read, anchor) if anchor.strip() else None for anchor in anchors
+    ]
+    if in_order:
+        last = -1
+        for index, found in enumerate(at):
+            if found is not None and found < last:
+                at[index] = None
+            elif found is not None:
+                last = found
+    fixed = list(anchors)
+    index = 0
+    while index < len(at):
+        if at[index] is not None:
+            index += 1
+            continue
+        end = index
+        while end < len(at) and at[end] is None:
+            end += 1
+        before = at[index - 1] if index else None
+        after = at[end] if end < len(at) else words
+        if before is not None and after <= before:
+            after = words
+        start, offset, count = (
+            (before, 1, end - index) if before is not None else (0, 0, end - index)
+        )
+        last = start if before is not None else -1
+        for step in range(count):
+            target = start + (after - start) * (step + offset) // (count + offset)
+            limit = after + 1 if in_order else words
+            found = _phrase_at(read, last + 1, max(target, last + 1), limit)
+            if found is None:
+                previous = index + step - 1
+                found = (fixed[previous], at[previous]) if previous >= 0 else ("", 0)
+            fixed[index + step], at[index + step] = found
+            last = found[1]
+        index = end
+    return fixed, [found or 0 for found in at]
 
 
 def _align_anchors(cycle: dict) -> None:
@@ -682,17 +730,25 @@ def _align_anchors(cycle: dict) -> None:
     for beat in MAP_BEATS:
         visual = cycle[beat]["map"]
         trim_visual(visual)
+        read = beat_text(cycle, beat)
+        named = [
+            part
+            for part in parts_of(visual)
+            if part["anchor"].strip() and anchor_at(read, part["anchor"]) is not None
+        ]
+        # What the narration never names is not shown, so the screen follows the voice; a map
+        # with fewer than 2 parts named keeps them all, spread across its narration.
+        if len(named) >= 2:
+            keep_parts(visual, named)
         parts = parts_of(visual)
         steps = visual["kind"] == "steps"
         order = list(range(len(parts)))
         if not steps:
             order.sort(key=lambda index: parts[index]["stage"])
-        anchors, at = _aligned(
-            beat_text(cycle, beat), [parts[index]["anchor"] for index in order], in_order=steps
-        )
-        read = sorted(set(at))
+        anchors, at = _aligned(read, [parts[index]["anchor"] for index in order], in_order=steps)
+        words = sorted(set(at))
         for index, anchor, word in zip(order, anchors, at, strict=True):
-            parts[index]["anchor"], parts[index]["stage"] = anchor, read.index(word) + 1
+            parts[index]["anchor"], parts[index]["stage"] = anchor, words.index(word) + 1
     for beat in LINE_BEATS:
         for moment in cycle[beat]["moments"]:
             card = moment["card"]
@@ -703,6 +759,7 @@ def _align_anchors(cycle: dict) -> None:
 
 
 def _check_rules(script: dict, cycles: int, target_words: int) -> None:
+    asked = beat_words(target_words * WORDS_ASKED_PERCENT // 100 // (cycles * BEATS_PER_CYCLE))
     # The length first: a script far from it also breaks the pacing of every beat it fills.
     words = sum(len(segment.split()) for segment in narrated_segments(script))
     if abs(words - target_words) > target_words * WORD_TOLERANCE:
@@ -765,6 +822,15 @@ def _check_rules(script: dict, cycles: int, target_words: int) -> None:
                 beat=(number, "connection"),
             )
         _check_pacing(number, cycle)
+        for beat in MAP_BEATS:
+            said = len(beat_text(cycle, beat).split())
+            if said < asked[beat] * SHORT_MAP_SHARE:
+                raise ScriptRejected(
+                    f"Cycle {number} {beat} reads {said} words, far under the {asked[beat]} "
+                    "asked; write it to about that many, naming each part of its map",
+                    rule="map_beat_short",
+                    beat=(number, beat),
+                )
     closing = script["closing"]
     unspoken = _unspoken(closing)
     if not closing.strip() or unspoken:

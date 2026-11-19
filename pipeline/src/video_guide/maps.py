@@ -100,11 +100,19 @@ def trim_visual(visual: dict) -> None:
         return
     visual["columns"], visual["rows"] = [], []
     if visual["kind"] == "steps":
-        visual["nodes"] = visual["nodes"][:MAX_STEPS]
-        kept = {node["id"] for node in visual["nodes"]}
-        visual["edges"] = [
-            edge for edge in visual["edges"] if edge["source"] in kept and edge["target"] in kept
-        ]
+        keep_parts(visual, visual["nodes"][:MAX_STEPS])
+
+
+def keep_parts(visual: dict, parts: list[dict]) -> None:
+    """Show only these rows or nodes, with the edges between the nodes kept."""
+    if visual["kind"] == "table":
+        visual["rows"] = parts
+        return
+    visual["nodes"] = parts
+    kept = {node["id"] for node in parts}
+    visual["edges"] = [
+        edge for edge in visual["edges"] if edge["source"] in kept and edge["target"] in kept
+    ]
 
 
 def visual_problem(visual: dict) -> str | None:

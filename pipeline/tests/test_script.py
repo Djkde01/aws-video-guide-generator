@@ -18,7 +18,7 @@ from video_guide.maps import (
     MIN_TABLE_COLUMNS,
 )
 from video_guide.model_call import ModelResponseInvalid
-from video_guide.narration import MAX_ZONE_WORDS, sentences, zones
+from video_guide.narration import MAX_ZONE_WORDS, anchor_at, sentences, zones
 from video_guide.render import narrated_zones, plan_segments
 from video_guide.schemas import SCRIPT_SCHEMA
 from video_guide.script import (
@@ -1526,57 +1526,85 @@ def test_anchor_parts_named_out_of_stage_order_reveal_in_reading_order(fake_bedr
     assert [row["stage"] for row in rows] == [3, 2, 1]
 
 
+def read_at(text, parts):
+    """The word where text reads each part's anchor."""
+    return [anchor_at(text, part["anchor"]) for part in parts]
+
+
 @pytest.mark.parametrize("missing", [" ", "una frase que nadie dijo"])
-def test_anchor_a_part_whose_anchor_is_not_read_reveals_with_the_part_before_it(
-    fake_bedrock, script, missing
-):
+def test_anchor_a_map_part_the_narration_never_names_is_dropped(fake_bedrock, script, missing):
+    # The real run of 2026-11-19 showed 4 of a concept's 7 nodes that its narration never named.
     anchored_table(script, "El documento", missing, "cada capa")
 
     rows = written_once(fake_bedrock, script)["cycles"][0]["concept"]["map"]["rows"]
 
-    assert [(row["anchor"], row["stage"]) for row in rows] == [
-        ("El documento", 1),
-        ("El documento", 1),
-        ("cada capa", 2),
+    assert [(row["cells"][0], row["stage"]) for row in rows] == [("Plan", 1), ("Cierre", 2)]
+
+
+def test_anchor_a_dropped_node_takes_its_edges_with_it(fake_bedrock, script):
+    nodes = [
+        {"id": "a", "label": "Dueño", "stage": 1, "anchor": "un dueño"},
+        {"id": "b", "label": "Nadie", "stage": 2, "anchor": "una frase que nadie dijo"},
+        {"id": "c", "label": "Capa", "stage": 3, "anchor": "cada capa"},
     ]
+    edges = [{"source": "a", "target": "b"}, {"source": "b", "target": "c"}]
+    edges.append({"source": "a", "target": "c"})
+    script["cycles"][0]["concept"]["map"] = {
+        **STEPS_VISUAL,
+        "kind": "graph",
+        "nodes": nodes,
+        "edges": edges,
+    }
+
+    visual = written_once(fake_bedrock, script)["cycles"][0]["concept"]["map"]
+
+    assert [node["id"] for node in visual["nodes"]] == ["a", "c"]
+    assert visual["edges"] == [{"source": "a", "target": "c"}]
 
 
-def test_anchor_a_first_part_not_read_reveals_from_the_first_word(fake_bedrock, script):
-    first = script["cycles"][0]["concept"]["narration"].split()[0]
-    anchored_table(script, "una frase que nadie dijo", "un dueño", "cada capa")
+def test_anchor_parts_whose_anchors_are_never_read_spread_across_the_narration(
+    fake_bedrock, script
+):
+    anchored_table(script, "una frase", "que nadie", "dijo nunca")
 
-    rows = written_once(fake_bedrock, script)["cycles"][0]["concept"]["map"]["rows"]
+    concept = written_once(fake_bedrock, script)["cycles"][0]["concept"]
 
-    assert [(row["anchor"], row["stage"]) for row in rows] == [
-        (first, 1),
-        ("un dueño", 2),
-        ("cada capa", 3),
-    ]
+    at = read_at(concept["narration"], concept["map"]["rows"])
+    assert at[0] == 0
+    assert at == sorted(set(at))
+    assert [row["stage"] for row in concept["map"]["rows"]] == [1, 2, 3]
 
 
-def test_anchor_a_step_named_before_the_step_before_it_reveals_with_it(fake_bedrock, script):
+def test_anchor_a_step_named_before_the_step_before_it_reveals_after_it(fake_bedrock, script):
     anchors = ["un dueño", "El documento", "cada capa"]
     nodes = [{**node, "anchor": a} for node, a in zip(STEPS_VISUAL["nodes"], anchors, strict=True)]
     script["cycles"][0]["concept"]["map"] = {**STEPS_VISUAL, "nodes": nodes}
 
-    nodes = written_once(fake_bedrock, script)["cycles"][0]["concept"]["map"]["nodes"]
+    concept = written_once(fake_bedrock, script)["cycles"][0]["concept"]
 
-    assert [(node["anchor"], node["stage"]) for node in nodes] == [
-        ("un dueño", 1),
-        ("un dueño", 1),
-        ("cada capa", 2),
-    ]
+    first, middle, last = read_at(concept["narration"], concept["map"]["nodes"])
+    assert concept["map"]["nodes"][0]["anchor"] == "un dueño"
+    assert first < middle <= last
+    assert [node["stage"] for node in concept["map"]["nodes"]][0] == 1
 
 
-def test_anchor_a_bullet_without_its_anchor_reveals_with_the_bullet_before_it(fake_bedrock, script):
+def test_anchor_a_bullet_without_its_anchor_reveals_after_the_bullet_before_it(
+    fake_bedrock, script
+):
     # The third moment shows a card between a statement and a scene, so no template repeats.
     moment = script["cycles"][0]["anecdote"]["moments"][2]
     first = " ".join(moment["narration"].split()[:2])
     moment["card"] = card("hierarchy", title="Dos dudas", bullets=["Una", "Otra"], anchors=[first])
 
-    written = written_once(fake_bedrock, script)
+    written = written_once(fake_bedrock, script)["cycles"][0]["anecdote"]["moments"][2]
 
-    assert written["cycles"][0]["anecdote"]["moments"][2]["card"]["anchors"] == [first, first]
+    anchors = written["card"]["anchors"]
+    assert anchors[0] == first
+    assert (
+        0
+        == anchor_at(written["narration"], anchors[0])
+        < anchor_at(written["narration"], anchors[1])
+    )
 
 
 def test_visual_steps_past_the_most_keep_their_first_nodes_and_edges(fake_bedrock, script):
@@ -1745,6 +1773,27 @@ def test_payoff_a_rewrite_also_lengthens_a_beat_far_under_its_words(fake_bedrock
     assert "words, from 20." in reason
     expected = script["cycles"][1]["expansion"]["narration"]
     assert written["cycles"][1]["expansion"]["narration"] == expected
+
+
+def test_rules_a_map_beat_under_half_its_words_is_rewritten_alone(fake_bedrock, script):
+    # The real run of 2026-11-19 read 80 and 58 words under maps asked 276, naming few parts.
+    first = copy.deepcopy(script)
+    concept = first["cycles"][0]["concept"]
+    concept["narration"] = " ".join(concept["narration"].split()[:15])
+    rewrite = copy.deepcopy(script)
+    rewrite["closing"] = "¿Y vos, qué vas a probar primero?"
+    client = fake_bedrock(json.dumps(first), json.dumps(rewrite))
+
+    ledger = CostLedger(limit_usd=Decimal("50"))
+    written = write_script(client, ledger, "video", DOCUMENT, video(5), position=2, total=3)
+
+    reason = client.requests[1]["messages"][2]["content"][0]["text"]
+    assert "Cycle 1 concept reads 15 words, far under the 172 asked" in reason
+    assert "fix this in cycle 1 concept." in reason
+    assert (
+        written["cycles"][0]["concept"]["narration"] == script["cycles"][0]["concept"]["narration"]
+    )
+    assert written["closing"] == script["closing"]
 
 
 def test_payoff_a_retelling_takes_the_anecdote_from_the_rewrite_too(fake_bedrock, script):
