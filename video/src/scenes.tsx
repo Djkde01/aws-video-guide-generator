@@ -37,6 +37,8 @@ const PANEL_AT = 4;
 const TITLE_AT = 12;
 const BODY_AT = 30;
 const STAGGER = 22;
+// On a long shot the panel's parts spread out until the last one starts by this share of it.
+const SPREAD_UNTIL = 0.75;
 
 /** Text that types in from `at`, one character every `perChar` frames. */
 const Typed = ({ text, at, frame, perChar = 1 }: { text: string; at: number; frame: number; perChar?: number }) => {
@@ -215,7 +217,7 @@ const Room = () => (
   </>
 );
 
-type PanelProps = { panel: Panel; frame: number; fps: number };
+type PanelProps = { panel: Panel; frame: number; fps: number; stagger: number };
 
 const Title = ({ panel, frame, mono = false }: { panel: Panel; frame: number; mono?: boolean }) =>
   panel.title ? (
@@ -224,21 +226,21 @@ const Title = ({ panel, frame, mono = false }: { panel: Panel; frame: number; mo
     </div>
   ) : null;
 
-const CodeLines = ({ lines, at, frame, color = C.ink }: { lines: string[]; at: number; frame: number; color?: string }) => (
+const CodeLines = ({ lines, at, frame, stagger, color = C.ink }: { lines: string[]; at: number; frame: number; stagger: number; color?: string }) => (
   <div style={{ fontFamily: MONO, fontSize: 34, lineHeight: 1.55, whiteSpace: "pre", color }}>
     {lines.map((line, index) => (
       <div key={index}>
-        <Typed text={line} at={at + index * STAGGER} frame={frame} perChar={0.5} />
+        <Typed text={line} at={at + index * stagger} frame={frame} perChar={0.5} />
       </div>
     ))}
   </div>
 );
 
-const Tasks = ({ panel, frame, fps }: PanelProps) => (
+const Tasks = ({ panel, frame, fps, stagger }: PanelProps) => (
   <>
     <Title panel={panel} frame={frame} />
     {panel.items.map((item, index) => (
-      <Pop key={index} at={BODY_AT + index * STAGGER} frame={frame} fps={fps}>
+      <Pop key={index} at={BODY_AT + index * stagger} frame={frame} fps={fps}>
         <div data-state={item.state} style={{ display: "flex", alignItems: "center", gap: 28, marginBottom: 26 }}>
           <Icon state={item.state} />
           <div style={{ fontSize: 42, fontWeight: 700, opacity: item.state === "done" ? 0.6 : 1 }}>{item.text}</div>
@@ -248,10 +250,10 @@ const Tasks = ({ panel, frame, fps }: PanelProps) => (
   </>
 );
 
-const Code = ({ panel, frame }: PanelProps) => (
+const Code = ({ panel, frame, stagger }: PanelProps) => (
   <>
     <Title panel={panel} frame={frame} mono />
-    <CodeLines lines={panel.lines} at={BODY_AT} frame={frame} />
+    <CodeLines lines={panel.lines} at={BODY_AT} frame={frame} stagger={stagger} />
   </>
 );
 
@@ -261,7 +263,7 @@ const OUTCOMES = {
   warning: { color: C.amber, icon: "warning" },
 } as const;
 
-const Result = ({ panel, frame, fps }: PanelProps) => {
+const Result = ({ panel, frame, fps, stagger }: PanelProps) => {
   const outcome = OUTCOMES[panel.outcome];
   return (
     <>
@@ -277,7 +279,7 @@ const Result = ({ panel, frame, fps }: PanelProps) => {
       </Pop>
       {panel.text && (
         <div style={{ fontSize: 42, lineHeight: 1.3, marginTop: 32 }}>
-          <Typed text={panel.text} at={BODY_AT + STAGGER} frame={frame} />
+          <Typed text={panel.text} at={BODY_AT + stagger} frame={frame} />
         </div>
       )}
     </>
@@ -293,11 +295,11 @@ const Message = ({ panel, frame, fps }: PanelProps) => (
   </Pop>
 );
 
-const Review = ({ panel, frame, fps }: PanelProps) => {
-  const commentAt = BODY_AT + panel.lines.length * STAGGER;
+const Review = ({ panel, frame, fps, stagger }: PanelProps) => {
+  const commentAt = BODY_AT + panel.lines.length * stagger;
   return (
     <>
-      <CodeLines lines={panel.lines} at={TITLE_AT} frame={frame} color={C.green} />
+      <CodeLines lines={panel.lines} at={TITLE_AT} frame={frame} stagger={stagger} color={C.green} />
       <div style={{ height: 28 }} />
       <Pop at={commentAt} frame={frame} fps={fps}>
         <div style={{ background: C.warnBack, border: `4px solid ${C.amber}`, borderRadius: 20, padding: "24px 32px", display: "flex", gap: 24 }}>
@@ -318,8 +320,24 @@ const Review = ({ panel, frame, fps }: PanelProps) => {
 
 const PANELS = { tasks: Tasks, code: Code, result: Result, message: Message, review: Review };
 
+/** How many parts of a panel start one after another, for spreading them across the shot. */
+const STEPS: Record<Panel["kind"], (panel: Panel) => number> = {
+  tasks: (panel) => panel.items.length - 1,
+  code: (panel) => panel.lines.length - 1,
+  result: () => 1,
+  message: () => 0,
+  review: (panel) => panel.lines.length,
+};
+
+/** The frames between parts: the fixed pace, or slower so a long shot keeps building until near its end. */
+const staggerFor = (panel: Panel, frames?: number) => {
+  const steps = STEPS[panel.kind](panel);
+  if (!frames || steps < 1) return STAGGER;
+  return Math.max(STAGGER, Math.floor((frames * SPREAD_UNTIL - BODY_AT) / steps));
+};
+
 /** The panel beside the characters: what the narration is about, in real, legible text. */
-const PanelView = ({ panel, frame, fps }: PanelProps) => {
+const PanelView = ({ panel, frame, fps, frames }: Omit<PanelProps, "stagger"> & { frames?: number }) => {
   const enter = entered(frame, PANEL_AT, fps, 16);
   const Body = PANELS[panel.kind];
   return (
@@ -346,13 +364,13 @@ const PanelView = ({ panel, frame, fps }: PanelProps) => {
           <div key={color} style={{ width: 22, height: 22, borderRadius: "50%", background: color, opacity: 0.7 }} />
         ))}
       </div>
-      <Body panel={panel} frame={frame} fps={fps} />
+      <Body panel={panel} frame={frame} fps={fps} stagger={staggerFor(panel, frames)} />
     </div>
   );
 };
 
 /** A full frame: the room, the protagonist, an optional companion, and the panel. */
-export const SceneView = ({ scene, frame, fps }: { scene: Scene; frame: number; fps: number }) => (
+export const SceneView = ({ scene, frame, fps, frames }: { scene: Scene; frame: number; fps: number; frames?: number }) => (
   <div style={{ position: "relative", width: 1920, height: 1080, overflow: "hidden", fontFamily: FONT, color: C.ink }}>
     <svg viewBox="0 0 1920 1080" width="1920" height="1080" style={{ position: "absolute", left: 0, top: 0 }}>
       <Room />
@@ -363,6 +381,6 @@ export const SceneView = ({ scene, frame, fps }: { scene: Scene; frame: number; 
       )}
       <CharacterView character={scene.protagonist} mood={scene.mood} frame={frame} />
     </svg>
-    <PanelView panel={scene.panel} frame={frame} fps={fps} />
+    <PanelView panel={scene.panel} frame={frame} fps={fps} frames={frames} />
   </div>
 );

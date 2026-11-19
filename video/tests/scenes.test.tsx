@@ -82,6 +82,20 @@ describe("CharacterView", () => {
 });
 
 describe("SceneView", () => {
+  it("spreads the panel's items across a long shot instead of showing them all in its first seconds", () => {
+    const hidden = (markup: string, state: string) => new RegExp(`opacity:0"><div data-state="${state}"`).test(markup);
+    const quick = renderToStaticMarkup(<SceneView scene={scene()} frame={100} fps={FPS} />);
+    const spread = renderToStaticMarkup(<SceneView scene={scene()} frame={100} fps={FPS} frames={300} />);
+    const late = renderToStaticMarkup(<SceneView scene={scene()} frame={280} fps={FPS} frames={300} />);
+    const short = renderToStaticMarkup(<SceneView scene={scene()} frame={100} fps={FPS} frames={90} />);
+
+    expect(hidden(quick, "pending")).toBe(false);
+    expect(hidden(spread, "done")).toBe(false);
+    expect(hidden(spread, "pending")).toBe(true);
+    expect(hidden(late, "pending")).toBe(false);
+    expect(hidden(short, "pending")).toBe(false);
+  });
+
   for (const kind of Object.keys(PANELS) as Panel["kind"][]) {
     it(`types or pops in the text of a ${kind} panel, until all of it shows`, () => {
       const panel = PANELS[kind];

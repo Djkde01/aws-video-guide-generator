@@ -64,7 +64,7 @@ const VectorScene = ({ shot }: { shot: SceneShot }) => {
   const { fps } = useVideoConfig();
   return (
     <AbsoluteFill>
-      <SceneView scene={shot.scene} frame={frame} fps={fps} />
+      <SceneView scene={shot.scene} frame={frame} fps={fps} frames={shot.frames} />
     </AbsoluteFill>
   );
 };
