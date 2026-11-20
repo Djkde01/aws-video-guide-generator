@@ -1801,6 +1801,26 @@ def test_payoff_the_prompt_asks_for_a_conflict_a_hook_and_a_payoff(fake_bedrock,
     assert ("place this video in the set" in system) == (total > 1)
 
 
+def test_clarity_the_prompt_names_the_protagonist_rarely(fake_bedrock, script):
+    # The owner's real run of 2026-11-19 named its protagonist in 9 of 11 anecdote moments.
+    system = flat(prompt_sent(fake_bedrock, script, position=2, total=3)["system"][0]["text"])
+
+    assert "Name the protagonist in the anecdote's first moment" in system
+    assert "at most once every 3 moments" in system
+    assert "leave the subject implied, as Spanish allows" in system
+
+
+def test_clarity_the_prompt_asks_to_explain_each_acronym_and_english_term(fake_bedrock, script):
+    # The same run said DWP, RDD and grilling without saying what they are.
+    system = flat(prompt_sent(fake_bedrock, script, position=2, total=3)["system"][0]["text"])
+
+    assert (
+        "The first time the narration says an acronym or an English term, it gives in the same "
+        "sentence its full name, its meaning in Spanish, or both"
+    ) in system
+    assert "taken from the document when it gives them" in system
+
+
 def test_payoff_each_beat_is_asked_for_its_own_words(fake_bedrock, script):
     system = flat(prompt_sent(fake_bedrock, script, position=2, total=3)["system"][0]["text"])
 
