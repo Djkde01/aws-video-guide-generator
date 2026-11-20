@@ -1812,6 +1812,9 @@ def test_clarity_the_prompt_names_the_protagonist_rarely(fake_bedrock, script):
     # Asked only that, the next real run named her 25 times, 14 in the concept and expansion.
     assert "Say the protagonist's name at most 8 times in the whole video" in system
     assert "The concept and expansion explain the document and never name the protagonist" in system
+    # Code finds the crowded mentions by this name, and rewrites them.
+    assert "name holds the protagonist's first name, exactly as the narration says it" in system
+    assert "name" in SCRIPT_SCHEMA["required"]
 
 
 def test_clarity_the_prompt_asks_to_explain_each_acronym_and_english_term(fake_bedrock, script):
@@ -1819,10 +1822,12 @@ def test_clarity_the_prompt_asks_to_explain_each_acronym_and_english_term(fake_b
     system = flat(prompt_sent(fake_bedrock, script, position=2, total=3)["system"][0]["text"])
 
     assert (
-        "The first time the narration says an acronym or an English term, it gives in the same "
-        "sentence its full name, its meaning in Spanish, or both"
+        "The first time the narration says an acronym, it gives in the same sentence its full "
+        "name and what that name means in Spanish"
     ) in system
-    assert "taken from the document when it gives them" in system
+    # The next run gave "Deep Work Plan, o DWP": the full name, still in English.
+    assert "The first time it says an English term, it gives its meaning in Spanish" in system
+    assert "Take both from the document when it gives them" in system
 
 
 def test_payoff_each_beat_is_asked_for_its_own_words(fake_bedrock, script):

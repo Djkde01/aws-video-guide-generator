@@ -213,6 +213,8 @@ SCRIPT_SCHEMA = {
         "opener": {"type": "string"},
         # Named once, before the cycles, so every scene shows the same person.
         "protagonist": {"type": "string", "enum": PROTAGONISTS},
+        # Code finds the crowded mentions of the protagonist by it.
+        "name": {"type": "string"},
         "cycles": {
             "type": "array",
             "minItems": 1,
@@ -265,7 +267,7 @@ SCRIPT_SCHEMA = {
         },
         "closing": {"type": "string"},
     },
-    "required": ["opener", "protagonist", "cycles", "closing"],
+    "required": ["opener", "protagonist", "name", "cycles", "closing"],
     "additionalProperties": False,
 }
 

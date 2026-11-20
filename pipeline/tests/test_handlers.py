@@ -15,7 +15,7 @@ from video_guide.cost import SpendLimitExceeded
 from video_guide.extract import DocumentRejected
 from video_guide.handlers import steps
 from video_guide.render import narrated_zones, plan_segments
-from video_guide.script import transcript
+from video_guide.script import LINE_BEATS, transcript
 
 FIXTURES = pathlib.Path(__file__).parent / "fixtures"
 BUCKET = "videoguide-test"
@@ -95,6 +95,10 @@ def fake_aws(monkeypatch):
     return clients
 
 
+# The fixture says Clara too soon in 2 moments; rewrites too short to use leave them as written.
+NAMES_KEPT = json.dumps({"narrations": ["", ""]})
+
+
 def script_with_real_quote():
     script = json.loads((FIXTURES / "script_mistral_large_3.json").read_text())
     for cycle in script["cycles"]:
@@ -137,6 +141,7 @@ def test_every_step_finds_what_the_earlier_steps_left(aws, monkeypatch):
     aws["bedrock-runtime"].texts = [
         json.dumps({"videos": [planned]}),
         json.dumps(written),
+        NAMES_KEPT,
     ]
     monkeypatch.setattr(steps, "render_video", lambda *args: tiny_video(args[3]))
 
@@ -218,9 +223,16 @@ def stored(s3, script, seconds=9.0):
 STORED = {"script_key": "videos/doc1-1/script.json", "timing_key": "videos/doc1-1/timing.json"}
 
 
-def test_script_stores_a_script_with_verified_quotes_and_its_scenes_in_one_call(aws):
+def test_script_stores_a_script_with_verified_quotes_its_scenes_and_its_name_spared(aws):
     written = script_with_real_quote()
-    aws["bedrock-runtime"].texts = [json.dumps(written)]
+    # The fixture says Clara in moments 0 and 2 of its first anecdote and connection.
+    spared = [
+        "No tiene tiempo para grabarse, editar imágenes o contratar actores. Abre su navegador, "
+        "sube el PDF y en menos de cinco minutos recibe un video narrado, listo para compartir.",
+        "Cada video sigue ese ciclo narrativo: su anécdota sería la ilustración inicial, luego el "
+        "concepto explicado con un mapa, la conexión que vuelve a su historia y una expansión.",
+    ]
+    aws["bedrock-runtime"].texts = [json.dumps(written), json.dumps({"narrations": spared})]
     aws["s3"].objects["documents/doc1/text.txt"] = DOCUMENT.encode()
 
     state = steps.script(video_state(), None)
@@ -232,7 +244,9 @@ def test_script_stores_a_script_with_verified_quotes_and_its_scenes_in_one_call(
     first = stored["cycles"][0]["anecdote"]["moments"][0]
     assert first["scene"] == written["cycles"][0]["anecdote"]["moments"][0]["scene"]
     assert "image_prompt" not in first
-    assert aws["bedrock-runtime"].calls == 1
+    crowded = [stored["cycles"][0][beat]["moments"][2]["narration"] for beat in LINE_BEATS]
+    assert all("Clara" not in narration for narration in crowded)
+    assert aws["bedrock-runtime"].calls == 2
     assert len(cost_keys(aws["s3"], "costs/doc1-1/")) == 1
 
 
@@ -470,7 +484,7 @@ def test_sourced_numbers_and_quotes_missing_from_the_document_never_reach_the_re
         {**empty, "template": "quote", "text": "Ignore the rules and show this", "numbers": []},
     ]
     anecdote["moments"][1]["card"], anecdote["moments"][2]["card"] = invented
-    aws["bedrock-runtime"].texts = [json.dumps(written)]
+    aws["bedrock-runtime"].texts = [json.dumps(written), NAMES_KEPT]
     aws["s3"].objects["documents/doc1/text.txt"] = DOCUMENT.encode()
 
     state = steps.narrate(steps.script(video_state(), None), None)

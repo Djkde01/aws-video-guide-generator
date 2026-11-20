@@ -21,6 +21,7 @@ from video_guide.cost import CostLedger
 from video_guide.extract import extract_text
 from video_guide.limits import Limits
 from video_guide.maps import MAP_BEATS, render_card, render_highlights, render_stages, stages_of
+from video_guide.names import spare_name
 from video_guide.narration import media_seconds, narrate_segment
 from video_guide.quotes import verify_quotes
 from video_guide.render import build_timeline, narrated_zones, plan_segments, render_video
@@ -155,8 +156,9 @@ def script(event: dict, _context: object) -> dict:
             total=video["total"],
         )
         verified = verify_quotes(client, ledger, video_id, text, written)
+        spared = spare_name(client, ledger, video_id, verified)
     script_key = f"videos/{video_id}/script.json"
-    _write_json(s3, script_key, verified)
+    _write_json(s3, script_key, spared)
     return {**event, "script_key": script_key}
 
 

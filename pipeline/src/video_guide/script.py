@@ -185,15 +185,17 @@ Rules:
   aloud. The quote field is separate, and appears on screen.
 - An anecdote's protagonist has one gender throughout. protagonist names the anecdote's
   protagonist once for the whole video, female or male, matching the name the anecdote gives
-  them, and every scene shows that person.
+  them, and every scene shows that person. name holds the protagonist's first name, exactly as
+  the narration says it.
 - Name the protagonist in the anecdote's first moment, and after that at most once every 3
   moments. Elsewhere leave the subject implied, as Spanish allows, or use ella or él, while
   keeping clear who acts. Say the protagonist's name at most {name_mentions} times in the whole
   video. The concept and expansion explain the document and never name the protagonist.
-- The first time the narration says an acronym or an English term, it gives in the same
-  sentence its full name, its meaning in Spanish, or both, taken from the document when it
-  gives them: for example "API, Application Programming Interface, una interfaz de
-  programación" or "feedback, es decir, retroalimentación". After that the term stands alone.
+- The first time the narration says an acronym, it gives in the same sentence its full name and
+  what that name means in Spanish: for example "API, Application Programming Interface, es decir,
+  una interfaz de programación de aplicaciones". The first time it says an English term, it gives
+  its meaning in Spanish: for example "feedback, es decir, retroalimentación". Take both from the
+  document when it gives them. After that the term stands alone.
   The opener and the closing stay short, so a term they use is explained where the beats
   first say it.
 - Anecdotes are fictional, and never attributed to real people or companies.
