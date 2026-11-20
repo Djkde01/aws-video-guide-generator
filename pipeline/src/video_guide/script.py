@@ -77,6 +77,8 @@ FIELD_LEAK = re.compile(
     r"(^|(?<=[.!?…]))\s*(anecdote_callback|image_prompt|next_link)\s*:[^.!?]*[.!?]?", re.I
 )
 
+# The owner's run of 2026-11-19 named its protagonist 2 or 3 times in 20 seconds, 25 in 4 minutes.
+NAME_MENTIONS_PER_CYCLE = 4
 QUOTE_WORDS_ASKED = 30
 MAX_QUOTE_WORDS = 45
 # The beats read over illustrations and on-screen cards.
@@ -186,7 +188,8 @@ Rules:
   them, and every scene shows that person.
 - Name the protagonist in the anecdote's first moment, and after that at most once every 3
   moments. Elsewhere leave the subject implied, as Spanish allows, or use ella or él, while
-  keeping clear who acts.
+  keeping clear who acts. Say the protagonist's name at most {name_mentions} times in the whole
+  video. The concept and expansion explain the document and never name the protagonist.
 - The first time the narration says an acronym or an English term, it gives in the same
   sentence its full name, its meaning in Spanish, or both, taken from the document when it
   gives them: for example "API, Application Programming Interface, una interfaz de
@@ -328,6 +331,7 @@ def write_script(
                 for beat, count in asked.items()
             ),
             **{f"{beat}_moments": moments_for(count) for beat, count in asked.items()},
+            name_mentions=NAME_MENTIONS_PER_CYCLE * cycles,
             # A part shows twice, when its stage appears and when it is marked. Asked for half the
             # zones, the model wrote tables past their 6 rows in 3 of 4 real scripts.
             beat_parts=math.ceil(map_zones / 3),
@@ -527,9 +531,9 @@ def _script_schema(cycles: int, target: dict[str, int], asked: dict[str, int]) -
             **moments["moments"],
             "minItems": max(1, moments_for(target[beat]) - 1),
         }
-        # A map beat's moments show no frame of their own, so more of them only read longer.
-        if beat in LINE_BEATS:
-            moments["moments"]["maxItems"] = moments_for(asked[beat]) + 1
+        # Uncapped, a map beat ran to 14 moments and its video to 5:20 for 4 minutes, past what
+        # the render finishes in its Lambda's 15 minutes.
+        moments["moments"]["maxItems"] = moments_for(asked[beat]) + 1
     return schema
 
 

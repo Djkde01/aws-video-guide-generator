@@ -10,8 +10,9 @@ from video_guide.narration import anchor_at, sentences
 FIXTURES = pathlib.Path(__file__).parent / "fixtures"
 # The words of a map beat's moment, as the model is asked.
 MAP_MOMENT_WORDS = 21
-# The fewest moments the schema takes for a map beat of a 5-minute video, the one most tests write.
-MAP_MOMENTS_FLOOR = 5
+# The fewest and most moments the schema takes for a map beat of a 5-minute video, the one most
+# tests write.
+MAP_MOMENTS_FLOOR, MAP_MOMENTS_CAP = 5, 7
 
 
 def part_label(part: dict) -> str:
@@ -41,6 +42,9 @@ def as_moments(beat: dict) -> None:
     shares = (n * len(words) // count for n in range(1, count))
     cuts = sorted({0, *starts, *(min(read, key=lambda end: abs(end - share)) for share in shares)})
     cuts = [cut for cut in cuts if cut < len(words)] or [0]
+    # Past the cap, the cuts between sentences go first: the ones at anchors time the parts.
+    while len(cuts) > MAP_MOMENTS_CAP and (extra := [c for c in cuts if c and c not in starts]):
+        cuts.remove(extra[len(extra) // 2])
     moments = [
         {"part": starts.get(start, ""), "narration": " ".join(words[start:end])}
         for start, end in zip(cuts, [*cuts[1:], len(words)], strict=True)

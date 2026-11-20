@@ -1521,9 +1521,10 @@ def test_moments_the_schema_asks_a_map_beat_for_moments_that_name_its_parts(
     assert properties["moments"]["items"]["required"] == ["part", "narration"]
     assert "anchor" not in properties["map"]["properties"]["nodes"]["items"]["properties"]
     assert "anchor" not in properties["map"]["properties"]["rows"]["items"]["properties"]
-    # One under the moments of the beat's real target, 132 words: 6.
+    # One under and one over the moments of the beat's real target, 132 words: 6. Without the cap
+    # the real run of 2026-11-19 wrote 14 moments, 307 words, and read 5:20 for 4 minutes.
     assert moments["minItems"] == 5
-    assert "maxItems" not in moments
+    assert moments["maxItems"] == 7
     assert re.search(rf"\d+ in the {beat}", flat(request["system"][0]["text"]))
     assert "the first cell of the map row, that this moment introduces" in flat(
         request["system"][0]["text"]
@@ -1808,6 +1809,9 @@ def test_clarity_the_prompt_names_the_protagonist_rarely(fake_bedrock, script):
     assert "Name the protagonist in the anecdote's first moment" in system
     assert "at most once every 3 moments" in system
     assert "leave the subject implied, as Spanish allows" in system
+    # Asked only that, the next real run named her 25 times, 14 in the concept and expansion.
+    assert "Say the protagonist's name at most 8 times in the whole video" in system
+    assert "The concept and expansion explain the document and never name the protagonist" in system
 
 
 def test_clarity_the_prompt_asks_to_explain_each_acronym_and_english_term(fake_bedrock, script):
