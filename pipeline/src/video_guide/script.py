@@ -732,6 +732,19 @@ def _retold(cycle: dict) -> int:
     return len(_sequences(connection) & _sequences(anecdote))
 
 
+def _retold_phrases(cycle: dict) -> list[str]:
+    """The connection's runs of words that repeat its anecdote, joined where they overlap."""
+    anecdote, connection = (narration_of(cycle[beat]) for beat in LINE_BEATS)
+    shared = _sequences(anecdote)
+    words = re.findall(r"\w+", connection.lower())
+    covered = [False] * len(words)
+    for i in range(len(words) - RETOLD_WORDS + 1):
+        if tuple(words[i : i + RETOLD_WORDS]) in shared:
+            covered[i : i + RETOLD_WORDS] = [True] * RETOLD_WORDS
+    marks = "".join("1" if word else "0" for word in covered)
+    return [" ".join(words[run.start() : run.end()]) for run in re.finditer(r"1+", marks)]
+
+
 def _unspoken(text: str) -> str:
     """The passage that is not meant to be read, quoted for the error, or "" when there is none.
 
@@ -935,8 +948,10 @@ def _check_rules(script: dict, cycles: int, target_words: int) -> None:
         if (retold := _retold(cycle)) > MAX_RETOLD_SEQUENCES:
             raise ScriptRejected(
                 f"Cycle {number} connection retells its anecdote, repeating {retold} of its "
-                f"{RETOLD_WORDS}-word sequences; pay off the anecdote's conflict instead, showing "
-                "how the concept resolves it, and return to at most 2 of its moments",
+                f"{RETOLD_WORDS}-word sequences; say these differently: "
+                + ", ".join(f'"{phrase}"' for phrase in _retold_phrases(cycle))
+                + "; pay off the anecdote's conflict instead, showing how the concept resolves "
+                "it, and return to at most 2 of its moments",
                 rule="connection_retells",
                 beat=(number, "connection"),
             )

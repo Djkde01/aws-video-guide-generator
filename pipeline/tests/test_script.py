@@ -1962,6 +1962,11 @@ def test_payoff_a_connection_sharing_4_five_word_sequences_is_rejected(fake_bedr
     with pytest.raises(ScriptRejected, match="Cycle 2 connection retells") as rejected:
         write(fake_bedrock, script)
     assert rejected.value.rule == "connection_retells"
+    # Told only a count, the real model retold again in 3 of 5 runs on 2026-11-19; the rewrite
+    # request now names the phrases to say differently.
+    assert 'say these differently: "marta recibe un reporte que dice que todo"' in str(
+        rejected.value
+    )
 
 
 def test_payoff_a_connection_sharing_3_five_word_sequences_passes(fake_bedrock, script):
