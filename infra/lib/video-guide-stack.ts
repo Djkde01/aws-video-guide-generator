@@ -45,6 +45,9 @@ const WORKFLOW_NAME = "VideoGuide-Workflow";
 const DAILY_GENERATION_CAP = "5";
 // A retry cannot help these: the document stays the same, and so does the spend.
 const FINAL_ERRORS = ["SpendLimitExceeded", "DocumentRejected"];
+// Step Functions reports a Lambda that runs past its own timeout as this error
+// (https://docs.aws.amazon.com/step-functions/latest/dg/concepts-error-handling.html, "Error names").
+const LAMBDA_TIMEOUT = "Sandbox.Timedout";
 
 interface Step {
   name: string;
@@ -57,6 +60,8 @@ interface Step {
   writes?: string[];
   spends?: boolean;
   readsSpend?: boolean;
+  // A second attempt on the same input times out again, and pays again.
+  timeoutIsFinal?: boolean;
   models?: string[];
   speaks?: boolean;
 }
@@ -175,6 +180,7 @@ export class VideoGuideStack extends Stack {
       reads: ["videos"],
       writes: ["videos/*/video.mp4"],
       spends: true,
+      timeoutIsFinal: true,
     };
     const render = this.workflowTask(
       renderStep,
@@ -372,7 +378,7 @@ export class VideoGuideStack extends Stack {
       payloadResponseOnly: true,
       retryOnServiceExceptions: false,
     });
-    invoke.addRetry({ errors: FINAL_ERRORS, maxAttempts: 0 });
+    invoke.addRetry({ errors: [...FINAL_ERRORS, ...(step.timeoutIsFinal ? [LAMBDA_TIMEOUT] : [])], maxAttempts: 0 });
     // A per-minute quota needs longer than the general backoff to recover.
     invoke.addRetry({
       errors: ["ThrottlingException"],
