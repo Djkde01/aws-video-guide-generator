@@ -2,7 +2,7 @@
   "fps": 30,
   "width": 1920,
   "height": 1080,
-  "durationInFrames": 3244,
+  "durationInFrames": 3245,
   "shots": [
     {
       "kind": "map",
@@ -383,12 +383,12 @@
         ]
       },
       "reveals": [
-        252,
-        556,
-        745,
+        73,
+        504,
+        714,
         840,
-        1218,
-        1123
+        1166,
+        1092
       ],
       "highlights": [
         {
@@ -400,7 +400,7 @@
     {
       "kind": "map",
       "from": 1522,
-      "frames": 1722,
+      "frames": 1723,
       "map": {
         "kind": "table",
         "nodes": [],
@@ -461,15 +461,15 @@
       "caption": "",
       "layout": null,
       "reveals": [
-        578,
-        861,
+        557,
+        809,
         1082,
         1334,
-        231
+        232
       ],
       "highlights": [
         {
-          "at": 1512,
+          "at": 1513,
           "part": 0
         }
       ]
@@ -484,12 +484,12 @@
     {
       "src": "videos/v/audio/c1-concept-zone2.mp3",
       "from": 73,
-      "frames": 179
+      "frames": 211
     },
     {
       "src": "videos/v/audio/c1-concept-zone3.mp3",
-      "from": 252,
-      "frames": 63
+      "from": 284,
+      "frames": 31
     },
     {
       "src": "videos/v/audio/c1-concept-zone4.mp3",
@@ -499,40 +499,35 @@
     {
       "src": "videos/v/audio/c1-concept-zone5.mp3",
       "from": 504,
-      "frames": 52
+      "frames": 210
     },
     {
       "src": "videos/v/audio/c1-concept-zone6.mp3",
-      "from": 556,
-      "frames": 189
+      "from": 714,
+      "frames": 126
     },
     {
       "src": "videos/v/audio/c1-concept-zone7.mp3",
-      "from": 745,
-      "frames": 95
-    },
-    {
-      "src": "videos/v/audio/c1-concept-zone8.mp3",
       "from": 840,
       "frames": 168
     },
     {
-      "src": "videos/v/audio/c1-concept-zone9.mp3",
+      "src": "videos/v/audio/c1-concept-zone8.mp3",
       "from": 1008,
-      "frames": 115
+      "frames": 84
+    },
+    {
+      "src": "videos/v/audio/c1-concept-zone9.mp3",
+      "from": 1092,
+      "frames": 74
     },
     {
       "src": "videos/v/audio/c1-concept-zone10.mp3",
-      "from": 1123,
-      "frames": 95
+      "from": 1166,
+      "frames": 188
     },
     {
       "src": "videos/v/audio/c1-concept-zone11.mp3",
-      "from": 1218,
-      "frames": 136
-    },
-    {
-      "src": "videos/v/audio/c1-concept-zone12.mp3",
       "from": 1354,
       "frames": 168
     },
@@ -544,37 +539,37 @@
     {
       "src": "videos/v/audio/c1-expansion-zone2.mp3",
       "from": 1732,
-      "frames": 21
+      "frames": 22
     },
     {
       "src": "videos/v/audio/c1-expansion-zone3.mp3",
-      "from": 1753,
-      "frames": 200
+      "from": 1754,
+      "frames": 199
     },
     {
       "src": "videos/v/audio/c1-expansion-zone4.mp3",
       "from": 1953,
-      "frames": 147
+      "frames": 126
     },
     {
       "src": "videos/v/audio/c1-expansion-zone5.mp3",
-      "from": 2100,
-      "frames": 116
+      "from": 2079,
+      "frames": 126
     },
     {
       "src": "videos/v/audio/c1-expansion-zone6.mp3",
-      "from": 2216,
-      "frames": 167
+      "from": 2205,
+      "frames": 126
     },
     {
       "src": "videos/v/audio/c1-expansion-zone7.mp3",
-      "from": 2383,
-      "frames": 179
+      "from": 2331,
+      "frames": 95
     },
     {
       "src": "videos/v/audio/c1-expansion-zone8.mp3",
-      "from": 2562,
-      "frames": 42
+      "from": 2426,
+      "frames": 178
     },
     {
       "src": "videos/v/audio/c1-expansion-zone9.mp3",
@@ -589,11 +584,11 @@
     {
       "src": "videos/v/audio/c1-expansion-zone11.mp3",
       "from": 2856,
-      "frames": 178
+      "frames": 179
     },
     {
       "src": "videos/v/audio/c1-expansion-zone12.mp3",
-      "from": 3034,
+      "from": 3035,
       "frames": 210
     }
   ]

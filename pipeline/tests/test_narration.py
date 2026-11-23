@@ -188,13 +188,13 @@ ANCHORED = (
 )
 
 
-def test_anchor_zones_are_cut_at_each_anchor_so_it_opens_its_own_zone():
+def test_anchor_zones_are_cut_at_the_clause_of_each_anchor_so_it_opens_its_own_zone():
     # AC-anchor-reveal: case, spacing and punctuation do not matter to the match.
     pieces = zones(ANCHORED, ["La  prueba", "el COMMIT."])
 
     assert pieces == [
-        "Primero hablamos del plan con calma, y luego de",
-        "la prueba que falla. Al final,",
+        "Primero hablamos del plan con calma,",
+        "y luego de la prueba que falla. Al final,",
         "el commit.",
     ]
     assert anchor_zones(ANCHORED, ["La  prueba", "el COMMIT."]) == [1, 2]
@@ -206,11 +206,11 @@ def test_anchor_an_anchor_at_the_start_opens_the_first_zone():
 
 
 def test_anchor_a_long_stretch_between_anchors_still_splits_at_the_word_limit():
-    text = " ".join(["palabra"] * 50) + " y al fin el cierre."
+    text = " ".join(["palabra"] * 50) + ", y al fin el cierre."
 
     pieces = zones(text, ["el cierre"])
 
-    assert pieces[-1] == "el cierre."
+    assert pieces[-1] == "y al fin el cierre."
     assert max(len(piece.split()) for piece in pieces) <= MAX_ZONE_WORDS
     assert " ".join(pieces).split() == text.split()
 
@@ -219,3 +219,18 @@ def test_anchor_is_found_at_its_first_word_or_not_at_all():
     assert anchor_at(ANCHORED, "prueba que falla") == 10
     assert anchor_at(ANCHORED, "una prueba") is None
     assert anchor_at(ANCHORED, "") is None
+
+
+def test_anchor_a_zone_starts_at_the_clause_its_anchor_is_read_in():
+    # Moment 5 of the anecdote of the run of 2026-11-19, with its card's anchors.
+    text = (
+        "Ella intenta correr pruebas manualmente, pero los agentes ya modificaron el código. "
+        "No hay garantía de que las pruebas actuales reflejen el estado real."
+    )
+    anchors = ["pruebas manualmente", "estado real"]
+
+    assert zones(text, anchors) == [
+        "Ella intenta correr pruebas manualmente, pero los agentes ya modificaron el código.",
+        "No hay garantía de que las pruebas actuales reflejen el estado real.",
+    ]
+    assert anchor_zones(text, anchors) == [0, 1]
