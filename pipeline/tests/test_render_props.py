@@ -286,7 +286,8 @@ def anchor_frames(segments, durations, beat):
 
 
 def test_props_reveal_each_part_on_the_frame_its_anchor_zone_starts():
-    # AC-anchor-reveal: a row, node or bullet appears when the narration names it, never before.
+    # AC-anchor-reveal: a row, node or bullet appears with the clause that names it, never in an
+    # earlier one.
     script = anchored_script()
     segments = plan_segments(script)
     durations = timing(script)
@@ -296,16 +297,16 @@ def test_props_reveal_each_part_on_the_frame_its_anchor_zone_starts():
     concept = anchor_frames(segments, durations, "concept")
     steps = next(shot for shot in props["shots"] if shot["kind"] == "map")
     named = [
-        "una entrevista corta. Después escribimos",
-        "una prueba que falla, y solo al final hacemos",
-        "el commit.",
+        "Todo empieza con una entrevista corta.",
+        "Después escribimos una prueba que falla,",
+        "y solo al final hacemos el commit.",
     ]
     assert [steps["from"] + at for at in steps["reveals"]] == [concept[text] for text in named]
     anecdote = anchor_frames(segments, durations, "anecdote")
     [bullets] = [
         shot for shot in props["shots"] if shot["kind"] == "card" and shot["card"]["bullets"]
     ]
-    first, then = "los criterios con cuidado. Después", "las tareas."
+    first, then = "Primero miramos los criterios con cuidado.", "Después las tareas."
     assert [bullets["from"] + at for at in bullets["reveals"][1:]] == [
         anecdote[first],
         anecdote[then],

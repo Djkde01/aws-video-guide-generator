@@ -114,17 +114,34 @@ def anchor_at(text: str, anchor: str) -> int | None:
     return None
 
 
+CLAUSE_CLOSE = re.compile(r"[.!?…,;:][\"'»”)]*$")
+
+
+def _opens(text: str, anchor: str) -> int | None:
+    """The word where the zone that reads anchor starts: the start of the clause it is read in.
+
+    Each zone is its own audio, so a zone cut mid-clause pauses the voice mid-phrase, as in
+    "Ella intenta correr [pause] pruebas manualmente" in the run of 2026-11-19.
+    """
+    at = anchor_at(text, anchor)
+    if at is None:
+        return None
+    words = text.split()
+    while at > 0 and not CLAUSE_CLOSE.search(words[at - 1]):
+        at -= 1
+    return at
+
+
 def zones(text: str, anchors: Iterable[str] = ()) -> list[str]:
     """Split narration into pieces of at most MAX_ZONE_WORDS, each read under one visual.
 
-    Each anchor read in the text opens a zone of its own, so what it names can appear as it is
-    read. Between anchors, short sentences share a piece, so a beat needs no more visual changes
-    than its length asks.
+    Each anchor read in the text opens a zone of its own at the start of its clause, so what it
+    names appears with the clause that says it, and the voice never pauses mid-clause. Between
+    anchors, short sentences share a piece, so a beat needs no more visual changes than its
+    length asks.
     """
     words = text.split()
-    cuts = {0, len(words)} | {
-        at for anchor in anchors if (at := anchor_at(text, anchor)) is not None
-    }
+    cuts = {0, len(words)} | {at for anchor in anchors if (at := _opens(text, anchor)) is not None}
     return [
         zone
         for start, end in pairwise(sorted(cuts))
@@ -137,7 +154,7 @@ def anchor_zones(text: str, anchors: list[str]) -> list[int]:
     pieces = zones(text, anchors)
     starts = list(accumulate((len(piece.split()) for piece in pieces), initial=0))
     return [
-        starts.index(at) if (at := anchor_at(text, anchor)) is not None else len(pieces) - 1
+        starts.index(at) if (at := _opens(text, anchor)) is not None else len(pieces) - 1
         for anchor in anchors
     ]
 

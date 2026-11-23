@@ -649,7 +649,7 @@ def test_rhythm_scenes_zoom_and_cards_hold_still():
                 "hierarchy",
                 title="Tres dudas",
                 bullets=["Una", "Dos"],
-                anchors=["Una frase", "ninguna otra frase"],
+                anchors=["Una frase", "una frase que no se lee"],
             ),
             [1, 2],
         ),
@@ -747,21 +747,20 @@ def anchored_script(stages=(1, 2, 3)):
 
 
 def test_anchor_each_map_stage_starts_at_the_zone_its_anchor_opens():
-    # AC-anchor-reveal: nothing shows before the narration names the first node.
+    # AC-anchor-reveal: a node shows with the clause that names it, never in an earlier one.
     zones = [s for s in plan(anchored_script()) if s.key.startswith("c1-concept-")]
 
     assert [(s.text, s.map[2]) for s in zones] == [
-        ("Todo empieza con", 0),
-        ("una entrevista corta. Después escribimos", 1),
-        ("una prueba que falla, y solo al final hacemos", 2),
-        ("el commit.", 3),
+        ("Todo empieza con una entrevista corta.", 1),
+        ("Después escribimos una prueba que falla,", 2),
+        ("y solo al final hacemos el commit.", 3),
     ]
 
 
 def test_anchor_a_stage_shared_by_two_nodes_shows_once_both_are_named():
     zones = [s for s in plan(anchored_script((1, 2, 2))) if s.key.startswith("c1-concept-")]
 
-    assert [s.map[2] for s in zones] == [0, 1, 1, 2]
+    assert [s.map[2] for s in zones] == [1, 1, 2]
 
 
 def test_anchor_each_card_bullet_shows_from_the_zone_its_anchor_opens():
@@ -780,7 +779,19 @@ def test_anchor_each_card_bullet_shows_from_the_zone_its_anchor_opens():
     zones = [s for s in plan(script) if s.key.startswith("c1-anecdote-") and s.card]
 
     assert [(s.text, s.card[1]) for s in zones] == [
-        ("Hoy revisamos el plan. Primero miramos", 0),
-        ("los criterios con cuidado. Después escribimos", 1),
-        ("las tareas.", 2),
+        ("Hoy revisamos el plan.", 0),
+        ("Primero miramos los criterios con cuidado.", 1),
+        ("Después escribimos las tareas.", 2),
     ]
+
+
+def test_zones_of_the_names_run_never_cut_a_clause(recorded):
+    # The owner heard "Ella intenta correr [pause] pruebas manualmente" at 0:35 of the run of
+    # 2026-11-19: a card anchor opened a zone mid-clause, and each zone is its own audio.
+    script = json.loads(recorded("script_names_run"))
+
+    mid_clause = [
+        text for _, text in narrated_zones(script) if not re.search(r"[.!?…,;:][\"'»”)]*$", text)
+    ]
+
+    assert mid_clause == []
