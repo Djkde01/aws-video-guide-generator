@@ -87,3 +87,33 @@ describe("AC-infra-workflow", () => {
     expect(order).toEqual(["Script", "Narrate", "Maps", "RenderProps", "Render", "StoreMetadata"]);
   });
 });
+
+describe("AC-render-no-timeout-retry", () => {
+  // Step Functions reports a Lambda that runs out of time as Sandbox.Timedout (concepts-error-handling, "Error names").
+  const stopsTimeout = (task: Record<string, any>) => {
+    const rules = task.Retry as Record<string, any>[];
+    const stop = rules.findIndex((rule) => rule.ErrorEquals.includes("Sandbox.Timedout"));
+    const general = rules.findIndex((rule) => rule.ErrorEquals.includes("States.ALL"));
+    return stop >= 0 && stop < general && rules[stop].MaxAttempts === 0;
+  };
+
+  it("does not retry the Render step when its Lambda times out", () => {
+    const [, render] = allTasks.find(([name]) => name === "Render")!;
+    expect(stopsTimeout(render)).toBe(true);
+  });
+
+  it("keeps the other Render retries", () => {
+    const [, render] = allTasks.find(([name]) => name === "Render")!;
+    const rules = render.Retry as Record<string, any>[];
+    const general = rules.find((rule) => rule.ErrorEquals.includes("States.ALL"));
+    const throttling = rules.find((rule) => rule.ErrorEquals.includes("ThrottlingException"));
+    expect(general?.MaxAttempts).toBe(3);
+    expect(throttling?.MaxAttempts).toBe(4);
+  });
+
+  it("leaves the timeout retry of the other steps unchanged", () => {
+    for (const [name, task] of allTasks.filter(([name]) => name !== "Render")) {
+      expect(stopsTimeout(task), name).toBe(false);
+    }
+  });
+});
