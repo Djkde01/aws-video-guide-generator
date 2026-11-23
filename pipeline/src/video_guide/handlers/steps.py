@@ -29,6 +29,7 @@ from video_guide.render_props import render_props as plan_render_props
 from video_guide.script import transcript, write_script
 from video_guide.series import PlannedVideo, plan_series
 from video_guide.step_config import step_config
+from video_guide.terms import explain_terms
 
 # A slow call fails here, well before Lambda's timeout, because a killed function records no spend.
 # The workflow's retries with backoff take over.
@@ -157,8 +158,9 @@ def script(event: dict, _context: object) -> dict:
         )
         verified = verify_quotes(client, ledger, video_id, text, written)
         spared = spare_name(client, ledger, video_id, verified)
+        explained = explain_terms(client, ledger, video_id, spared, text)
     script_key = f"videos/{video_id}/script.json"
-    _write_json(s3, script_key, spared)
+    _write_json(s3, script_key, explained)
     return {**event, "script_key": script_key}
 
 

@@ -2,6 +2,7 @@
   "opener": "¿Y si el agente que te dice que todo está listo se equivoca?",
   "protagonist": "female",
   "name": "Clara",
+  "terms": [],
   "cycles": [
     {
       "anecdote": {

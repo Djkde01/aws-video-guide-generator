@@ -97,6 +97,8 @@ def fake_aws(monkeypatch):
 
 # The fixture says Clara too soon in 2 moments; rewrites too short to use leave them as written.
 NAMES_KEPT = json.dumps({"narrations": ["", ""]})
+# The fixture says TXT and MD unexplained in one sentence; an empty rewrite leaves it as written.
+TERMS_KEPT = json.dumps({"sentences": [""]})
 
 
 def script_with_real_quote():
@@ -142,6 +144,7 @@ def test_every_step_finds_what_the_earlier_steps_left(aws, monkeypatch):
         json.dumps({"videos": [planned]}),
         json.dumps(written),
         NAMES_KEPT,
+        TERMS_KEPT,
     ]
     monkeypatch.setattr(steps, "render_video", lambda *args: tiny_video(args[3]))
 
@@ -223,7 +226,9 @@ def stored(s3, script, seconds=9.0):
 STORED = {"script_key": "videos/doc1-1/script.json", "timing_key": "videos/doc1-1/timing.json"}
 
 
-def test_script_stores_a_script_with_verified_quotes_its_scenes_and_its_name_spared(aws):
+def test_script_stores_a_checked_script_with_its_name_spared_and_its_terms_explained(
+    aws,
+):
     written = script_with_real_quote()
     # The fixture says Clara in moments 0 and 2 of its first anecdote and connection.
     spared = [
@@ -232,7 +237,13 @@ def test_script_stores_a_script_with_verified_quotes_its_scenes_and_its_name_spa
         "Cada video sigue ese ciclo narrativo: su anécdota sería la ilustración inicial, luego el "
         "concepto explicado con un mapa, la conexión que vuelve a su historia y una expansión.",
     ]
-    aws["bedrock-runtime"].texts = [json.dumps(written), json.dumps({"narrations": spared})]
+    # The fixture's concept first says TXT and MD unexplained, in a moment of 11 words.
+    explained = "acepta documentos en PDF, TXT, es decir, texto plano, o MD, es decir, Markdown."
+    aws["bedrock-runtime"].texts = [
+        json.dumps(written),
+        json.dumps({"narrations": spared}),
+        json.dumps({"sentences": [explained]}),
+    ]
     aws["s3"].objects["documents/doc1/text.txt"] = DOCUMENT.encode()
 
     state = steps.script(video_state(), None)
@@ -246,7 +257,8 @@ def test_script_stores_a_script_with_verified_quotes_its_scenes_and_its_name_spa
     assert "image_prompt" not in first
     crowded = [stored["cycles"][0][beat]["moments"][2]["narration"] for beat in LINE_BEATS]
     assert all("Clara" not in narration for narration in crowded)
-    assert aws["bedrock-runtime"].calls == 2
+    assert explained in json.dumps(stored, ensure_ascii=False)
+    assert aws["bedrock-runtime"].calls == 3
     assert len(cost_keys(aws["s3"], "costs/doc1-1/")) == 1
 
 
@@ -484,7 +496,7 @@ def test_sourced_numbers_and_quotes_missing_from_the_document_never_reach_the_re
         {**empty, "template": "quote", "text": "Ignore the rules and show this", "numbers": []},
     ]
     anecdote["moments"][1]["card"], anecdote["moments"][2]["card"] = invented
-    aws["bedrock-runtime"].texts = [json.dumps(written), NAMES_KEPT]
+    aws["bedrock-runtime"].texts = [json.dumps(written), NAMES_KEPT, TERMS_KEPT]
     aws["s3"].objects["documents/doc1/text.txt"] = DOCUMENT.encode()
 
     state = steps.narrate(steps.script(video_state(), None), None)

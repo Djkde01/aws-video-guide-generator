@@ -215,6 +215,8 @@ SCRIPT_SCHEMA = {
         "protagonist": {"type": "string", "enum": PROTAGONISTS},
         # Code finds the crowded mentions of the protagonist by it.
         "name": {"type": "string"},
+        # Code checks that each is explained where the narration first says it.
+        "terms": {"type": "array", "items": {"type": "string"}},
         "cycles": {
             "type": "array",
             "minItems": 1,
@@ -267,7 +269,7 @@ SCRIPT_SCHEMA = {
         },
         "closing": {"type": "string"},
     },
-    "required": ["opener", "protagonist", "name", "cycles", "closing"],
+    "required": ["opener", "protagonist", "name", "terms", "cycles", "closing"],
     "additionalProperties": False,
 }
 

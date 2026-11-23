@@ -195,7 +195,9 @@ Rules:
   what that name means in Spanish: for example "API, Application Programming Interface, es decir,
   una interfaz de programación de aplicaciones". The first time it says an English term, it gives
   its meaning in Spanish: for example "feedback, es decir, retroalimentación". Take both from the
-  document when it gives them. After that the term stands alone.
+  document when it gives them. After that the term stands alone. terms lists every acronym and
+  English term the narration says, exactly as it says them; names of people, products and
+  companies are not terms.
   The opener and the closing stay short, so a term they use is explained where the beats
   first say it.
 - Anecdotes are fictional, and never attributed to real people or companies.

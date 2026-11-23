@@ -1997,3 +1997,12 @@ def test_markdown_the_real_emphasis_never_reaches_the_narration(fake_bedrock, sc
         "proceso."
     )
     assert "*" not in transcript(written)
+
+
+def test_clarity_the_script_lists_the_terms_code_checks(fake_bedrock, script):
+    # Code finds each listed term's first mention, and explains it when the narration did not.
+    system = flat(prompt_sent(fake_bedrock, script, position=2, total=3)["system"][0]["text"])
+
+    assert "terms lists every acronym and English term the narration says" in system
+    assert "names of people, products and companies are not terms" in system
+    assert "terms" in SCRIPT_SCHEMA["required"]
