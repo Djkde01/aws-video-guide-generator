@@ -7,7 +7,6 @@ from test_handlers import (
     TERMS_KEPT,
     fake_aws,
     script_with_real_quote,
-    tiny_video,
 )
 
 from video_guide import replay
@@ -27,7 +26,7 @@ def history_event(name, state):
 
 
 @pytest.fixture
-def stored_run(aws, monkeypatch):
+def stored_run(aws):
     """A whole run on the fakes, and the input state each step received."""
     written = script_with_real_quote()
     aws["bedrock-runtime"].texts = [
@@ -36,7 +35,6 @@ def stored_run(aws, monkeypatch):
         NAMES_KEPT,
         TERMS_KEPT,
     ]
-    monkeypatch.setattr(steps, "render_video", lambda *args: tiny_video(args[3]))
     document = steps.plan(steps.extract({"document_key": DOCUMENT_KEY}, None), None)
     state = {
         "document_key": document["document_key"],
@@ -45,7 +43,7 @@ def stored_run(aws, monkeypatch):
         "video": document["videos"][0],
     }
     inputs = {}
-    for name in ("Script", "Narrate", "Maps", "Render"):
+    for name in ("Script", "Narrate", "Maps"):
         inputs[name] = state
         state = getattr(steps, name.lower())(state, None)
     return inputs
@@ -74,31 +72,18 @@ def test_replay_refuses_an_unknown_step(aws):
         replay.replay_step("plan", {"video": {"video_id": "doc1-1"}}, "r1")
 
 
-def test_replaying_render_writes_under_the_replay_prefix_and_keeps_the_run(aws, stored_run):
+def test_replaying_narrate_writes_under_the_replay_prefix_and_keeps_the_run(aws, stored_run):
     before = dict(aws["s3"].objects)
 
-    result = replay.replay_step("render", stored_run["Render"], "r1")
+    result = replay.replay_step("narrate", stored_run["Narrate"], "r1")
 
-    assert result["video_key"] == "videos/doc1-1-replay-r1/video.mp4"
-    assert result["video_key"] in aws["s3"].objects
+    assert result["timing_key"] == "videos/doc1-1-replay-r1/timing.json"
+    assert result["audio_prefix"] == "videos/doc1-1-replay-r1/audio"
+    assert result["timing_key"] in aws["s3"].objects
     assert {key: aws["s3"].objects[key] for key in before} == before
     new = set(aws["s3"].objects) - set(before)
-    assert new and all(key.startswith("videos/doc1-1-replay-r1/") for key in new)
-
-
-def test_replayed_narration_feeds_a_replayed_render(aws, stored_run):
-    before = dict(aws["s3"].objects)
-
-    narrated = replay.replay_step("narrate", stored_run["Narrate"], "r1")
-    narrated["visuals"] = stored_run["Render"]["visuals"]
-    rendered = replay.replay_step("render", narrated, "r2")
-
-    assert narrated["audio_prefix"] == "videos/doc1-1-replay-r1/audio"
-    assert rendered["video_key"].endswith("/video.mp4")
-    assert {key: aws["s3"].objects[key] for key in before} == before
-    new = set(aws["s3"].objects) - set(before)
-    assert all(
-        key.startswith(("videos/doc1-1-replay-r1", "costs/doc1-1-replay-r1/")) for key in new
+    assert new and all(
+        key.startswith(("videos/doc1-1-replay-r1/", "costs/doc1-1-replay-r1/")) for key in new
     )
 
 

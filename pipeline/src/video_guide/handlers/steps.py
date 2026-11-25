@@ -5,12 +5,10 @@ Each takes and returns the workflow state, which holds S3 keys and never media o
 
 import json
 import os
-import tempfile
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from decimal import Decimal
-from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
@@ -20,11 +18,10 @@ from botocore.config import Config
 from video_guide.cost import CostLedger
 from video_guide.extract import extract_text
 from video_guide.limits import Limits
-from video_guide.maps import MAP_BEATS, render_card, render_highlights, render_stages, stages_of
 from video_guide.names import spare_name
-from video_guide.narration import media_seconds, narrate_segment
+from video_guide.narration import narrate_segment
 from video_guide.quotes import verify_quotes
-from video_guide.render import build_timeline, narrated_zones, plan_segments, render_video
+from video_guide.render import narrated_zones, plan_segments
 from video_guide.render_props import render_props as plan_render_props
 from video_guide.script import transcript, write_script
 from video_guide.series import PlannedVideo, plan_series
@@ -165,35 +162,11 @@ def script(event: dict, _context: object) -> dict:
 
 
 def maps(event: dict, _context: object) -> dict:
-    s3 = boto3.client("s3")
-    video_id = event["video"]["video_id"]
-    visuals: dict[str, str] = {}
-    written = _read_json(s3, event["script_key"])
+    """Draw nothing: video/ draws every card, scene and map from the render props.
 
-    def upload(visual: str, image: Path) -> None:
-        key = f"videos/{video_id}/maps/{visual}.png"
-        s3.upload_file(str(image), _bucket(), key)
-        visuals[visual] = key
-
-    for number, cycle in enumerate(written["cycles"], start=1):
-        for beat in MAP_BEATS:
-            concept_map = cycle[beat]["map"]
-            with tempfile.TemporaryDirectory() as directory:
-                # The quote is read on screen in its own language, never aloud.
-                caption = cycle[beat].get("quote", "")
-                stages = render_stages(concept_map, Path(directory), caption)
-                for stage, image in zip([0, *stages_of(concept_map)], stages, strict=True):
-                    upload(f"map-{number}-{beat}-{stage}", image)
-                for index, image in enumerate(
-                    render_highlights(concept_map, Path(directory), caption)
-                ):
-                    upload(f"map-{number}-{beat}-h{index}", image)
-    # Each card moment's reveals, the opener and the closing included.
-    with tempfile.TemporaryDirectory() as directory:
-        for segment in plan_segments(written):
-            if segment.card and segment.visual not in visuals:
-                upload(segment.visual, render_card(*segment.card, Path(directory) / "card.png"))
-    return {**event, "visuals": visuals}
+    The deployed workflow still runs this step, and render_props still reads its visuals.
+    """
+    return {**event, "visuals": {}}
 
 
 def audio_prefix(video_id: str) -> str:
@@ -215,33 +188,6 @@ def narrate(event: dict, _context: object) -> dict:
     timing_key = f"videos/{video_id}/timing.json"
     _write_json(s3, timing_key, timing)
     return {**event, "timing_key": timing_key, "audio_prefix": prefix}
-
-
-def render(event: dict, _context: object) -> dict:
-    s3 = boto3.client("s3")
-    video_id = event["video"]["video_id"]
-    timing = _read_json(s3, event["timing_key"])
-    segments = plan_segments(_read_json(s3, event["script_key"]))
-    timeline = build_timeline(segments, timing)
-    # Runs started before narrate passed its prefix still find their audio at the default one.
-    prefix = event.get("audio_prefix", audio_prefix(video_id))
-    video_key = f"videos/{video_id}/video.mp4"
-    with tempfile.TemporaryDirectory() as directory:
-        work = Path(directory)
-        images = {}
-        # Vector scenes have no stored image; render_video refuses them, and Remotion draws them.
-        for visual in {shot.visual for shot in timeline.shots} & set(event["visuals"]):
-            images[visual] = work / f"{visual}.png"
-            s3.download_file(_bucket(), event["visuals"][visual], str(images[visual]))
-        audio = {}
-        for segment in segments:
-            audio[segment.key] = work / f"{segment.key}.mp3"
-            s3.download_file(_bucket(), f"{prefix}/{segment.key}.mp3", str(audio[segment.key]))
-        output = work / "video.mp4"
-        render_video(timeline, images, audio, output)
-        duration = media_seconds(output)
-        s3.upload_file(str(output), _bucket(), video_key)
-    return {**event, "video_key": video_key, "duration_seconds": duration}
 
 
 def render_props(event: dict, _context: object) -> dict:

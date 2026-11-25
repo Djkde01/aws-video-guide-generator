@@ -15,7 +15,6 @@ REPLAYABLE = {
     "script": steps.script,
     "narrate": steps.narrate,
     "maps": steps.maps,
-    "render": steps.render,
 }
 
 
@@ -45,7 +44,5 @@ def replay_step(step: str, state: dict, replay_id: str) -> dict:
         raise ReplayRefused(f"{step} cannot be replayed; replay one of: {', '.join(REPLAYABLE)}")
     replayed: dict[str, Any] = copy.deepcopy(state)
     video_id = replayed["video"]["video_id"]
-    # The render reads the audio of the run it replays, unless a replayed narration gave its own.
-    replayed.setdefault("audio_prefix", steps.audio_prefix(video_id))
     replayed["video"]["video_id"] = f"{video_id}-replay-{replay_id}"
     return handler(replayed, None)

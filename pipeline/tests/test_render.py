@@ -1,95 +1,10 @@
 import json
 import re
-import subprocess
-from itertools import pairwise
-from pathlib import Path
 
 import pytest
 
-from video_guide.render import (
-    AudioSlot,
-    RenderError,
-    Segment,
-    Shot,
-    Timeline,
-    build_timeline,
-    narrated_zones,
-    plan_segments,
-    render_video,
-)
+from video_guide.render import narrated_zones, plan_segments
 from video_guide.script import narrated_segments, transcript
-
-
-def ffmpeg(*args):
-    subprocess.run(["ffmpeg", "-v", "error", "-y", *map(str, args)], check=True)
-
-
-def probe(path):
-    output = subprocess.run(
-        ["ffprobe", "-v", "error", "-show_streams", "-show_format", "-of", "json", str(path)],
-        check=True,
-        capture_output=True,
-        text=True,
-    ).stdout
-    return json.loads(output)
-
-
-def frame_at(video, seconds):
-    """A small grayscale frame, because encoding changes the exact bytes of equal frames."""
-    return subprocess.run(
-        ["ffmpeg", "-nostdin", "-v", "error", "-ss", str(seconds), "-i", str(video)]
-        + ["-frames:v", "1", "-vf", "scale=192:108", "-f", "rawvideo", "-pix_fmt", "gray", "-"],
-        check=True,
-        capture_output=True,
-    ).stdout
-
-
-def difference(first, second):
-    return sum(abs(a - b) for a, b in zip(first, second, strict=True)) / len(first)
-
-
-def silences(video):
-    """The start and end of each silence in the video's audio, in seconds."""
-    log = subprocess.run(
-        ["ffmpeg", "-nostdin", "-i", str(video), "-af", "silencedetect=n=-50dB:d=0.5"]
-        + ["-f", "null", "-"],
-        check=True,
-        capture_output=True,
-        text=True,
-    ).stderr
-    return [float(value) for value in re.findall(r"silence_(?:start|end): ([\d.]+)", log)]
-
-
-@pytest.fixture(scope="module")
-def media(tmp_path_factory):
-    """A detailed 7:4 image like the ones Core returns, a map image and two audio files."""
-    directory = tmp_path_factory.mktemp("media")
-    illustration = directory / "illustration.png"
-    ffmpeg("-f", "lavfi", "-i", "testsrc2=s=2016x1152", "-frames:v", 1, illustration)
-    stage = directory / "stage.png"
-    ffmpeg("-f", "lavfi", "-i", "testsrc2=s=1920x1080", "-frames:v", 1, stage)
-    audio = {}
-    for name, seconds in [("first", 2), ("second", 1)]:
-        audio[name] = directory / f"{name}.mp3"
-        ffmpeg("-f", "lavfi", "-i", f"sine=frequency=440:duration={seconds}", audio[name])
-    return {"illustration": illustration, "stage": stage, "audio": audio}
-
-
-@pytest.fixture(scope="module")
-def rendered(media, tmp_path_factory):
-    """Two seconds of zoom on an illustration, then a map stage with a padded second of audio."""
-    timeline = Timeline(
-        shots=[Shot("picture", 0, 2, "in"), Shot("map", 2, 2, None)],
-        audio=[AudioSlot("first", 2), AudioSlot("second", 2)],
-    )
-    output = tmp_path_factory.mktemp("video") / "video.mp4"
-    render_video(
-        timeline,
-        {"picture": media["illustration"], "map": media["stage"]},
-        media["audio"],
-        output,
-    )
-    return output
 
 
 def spoken_script():
@@ -161,50 +76,8 @@ def plan(script):
     return plan_segments(script)
 
 
-def timed(segments, seconds=10.0):
-    return {segment.key: seconds for segment in segments}
-
-
 def beat_visuals(segments, beat):
     return [segment.visual for segment in segments if f"-{beat}" in segment.key]
-
-
-def test_sync_the_video_has_both_streams_and_the_length_of_its_segments(rendered):
-    info = probe(rendered)
-
-    assert {stream["codec_type"] for stream in info["streams"]} == {"video", "audio"}
-    assert float(info["format"]["duration"]) == pytest.approx(4, abs=0.1)
-
-
-def test_sync_a_padded_segment_keeps_the_following_audio_in_place(media, tmp_path):
-    timeline = Timeline(
-        shots=[Shot("map", 0, 4, None)],
-        audio=[AudioSlot("second", 3), AudioSlot("first", 1)],
-    )
-    output = tmp_path / "video.mp4"
-
-    render_video(timeline, {"map": media["stage"]}, media["audio"], output)
-
-    assert silences(output) == pytest.approx([1, 3], abs=0.2)
-
-
-def test_sync_the_timeline_lasts_as_long_as_its_audio():
-    segments = plan(spoken_script())
-
-    timeline = build_timeline(segments, timed(segments))
-
-    assert sum(shot.seconds for shot in timeline.shots) == pytest.approx(
-        sum(slot.seconds for slot in timeline.audio)
-    )
-
-
-def test_sync_a_failed_render_reports_the_reason(media, tmp_path):
-    timeline = Timeline(shots=[Shot("map", 0, 1, None)], audio=[AudioSlot("first", 1)])
-
-    with pytest.raises(RenderError, match="ffmpeg"):
-        render_video(
-            timeline, {"map": tmp_path / "missing.png"}, media["audio"], tmp_path / "v.mp4"
-        )
 
 
 def test_a_quote_is_never_read_aloud_but_stays_in_the_transcript():
@@ -217,57 +90,11 @@ def test_a_quote_is_never_read_aloud_but_stays_in_the_transcript():
     assert "tests come first" in transcript(script).split("\n\n")
 
 
-def test_sync_the_arguments_never_hold_model_text(monkeypatch, tmp_path):
-    hostile = "HOSTILE'; rm -rf / #"
-    script = spoken_script()
-    script["opener"] = hostile
-    script["cycles"][0]["anecdote"]["moments"][0]["narration"] = hostile
-    script["cycles"][0]["concept"]["narration"] = hostile
-    script["cycles"][0]["concept"]["quote"] = hostile
-    script["cycles"][0]["concept"]["map"]["nodes"][0]["label"] = hostile
-    script["cycles"][0]["connection"]["moments"][0]["narration"] = hostile
-    script["cycles"][0]["expansion"]["narration"] = hostile
-    script["cycles"][0]["expansion"]["next_link"] = hostile
-    segments = plan(script)
-    timeline = build_timeline(segments, timed(segments))
-    shown = {shot.visual for shot in timeline.shots}
-    visuals = {visual: tmp_path / f"v{i}.png" for i, visual in enumerate(shown)}
-    audio = {slot.key: tmp_path / f"a{i}.mp3" for i, slot in enumerate(timeline.audio)}
-    calls = []
-    monkeypatch.setattr(subprocess, "run", lambda args, **_: calls.append(args))
-
-    render_video(timeline, visuals, audio, tmp_path / "video.mp4")
-
-    assert calls
-    assert not any("HOSTILE" in argument for call in calls for argument in call)
-
-
-@pytest.mark.parametrize("seconds", [1.0, 30.0, 300.0])
-def test_cards_every_cut_changes_the_picture_for_any_narration_length(seconds):
-    segments = plan(spoken_script())
-
-    shots = build_timeline(segments, timed(segments, seconds)).shots
-
-    assert len(shots) > 1
-    assert all(before.visual != after.visual for before, after in pairwise(shots))
-
-
-def test_hold_a_short_image_ends_with_its_narration():
-    segments = [Segment("c1-anecdote", "Corta.", "illustration-1", True)]
-
-    timeline = build_timeline(segments, {"c1-anecdote": 12.0})
-
-    assert timeline.shots == [Shot("illustration-1", 0, 12.0, "in")]
-    assert timeline.audio == [AudioSlot("c1-anecdote", 12.0)]
-
-
 def test_cards_the_opener_shows_on_its_own_card_before_the_first_scene():
     segments = plan(spoken_script())
 
-    shots = build_timeline(segments, timed(segments, 20.0)).shots
-
-    assert shots[0] == Shot("opener", 0, 20.0, None)
-    assert shots[1] == Shot("illustration-1-anecdote-0", 20.0, 20.0, "in")
+    assert (segments[0].visual, segments[0].zooms) == ("opener", False)
+    assert (segments[1].visual, segments[1].zooms) == ("illustration-1-anecdote-0", True)
 
 
 def test_a_table_reveals_its_row_stages_as_the_narration_goes():
@@ -290,88 +117,12 @@ def test_a_table_reveals_its_row_stages_as_the_narration_goes():
     ]
 
 
-def test_zoom_changes_the_image_between_the_first_and_last_frames(rendered):
-    assert difference(frame_at(rendered, 0), frame_at(rendered, 1.9)) > 1
-
-
-def changes_between_frames(video):
-    """How much the picture changes from each frame to the next, on a small grayscale copy."""
-    log = subprocess.run(
-        ["ffmpeg", "-nostdin", "-v", "error", "-i", str(video), "-vf"]
-        + [
-            "scale=480:270,format=gray,tblend=all_mode=difference,signalstats,"
-            "metadata=print:key=lavfi.signalstats.YAVG:file=-"
-        ]
-        + ["-f", "null", "-"],
-        check=True,
-        capture_output=True,
-        text=True,
-    ).stdout
-    return [float(line.split("=")[1]) for line in log.splitlines() if "YAVG" in line]
-
-
-@pytest.mark.parametrize("direction", ["in", "out"])
-def test_zoom_moves_on_every_frame_instead_of_in_steps(tmp_path, direction):
-    picture = tmp_path / "picture.png"
-    ffmpeg("-f", "lavfi", "-i", "testsrc2=s=2016x1152", "-frames:v", "1", picture)
-    audio = tmp_path / "audio.mp3"
-    ffmpeg("-f", "lavfi", "-i", "anullsrc=r=24000:cl=mono", "-t", "12", audio)
-    output = tmp_path / "video.mp4"
-
-    render_video(
-        Timeline([Shot("picture", 0, 12, direction)], [AudioSlot("sound", 12)]),
-        {"picture": picture},
-        {"sound": audio},
-        output,
-    )
-
-    changes = changes_between_frames(output)[1:]
-    assert min(changes) > 0.02
-
-
 def test_zoom_never_runs_on_a_map_stage():
     segments = plan(spoken_script())
 
-    shots = build_timeline(segments, timed(segments)).shots
-
-    assert {shot.zoom for shot in shots if shot.visual.startswith("map")} == {None}
-    assert {shot.zoom for shot in shots if shot.visual.startswith("illustration")} == {"in"}
-    assert {shot.zoom for shot in shots if shot.visual.startswith(("card", "opener"))} == {None}
-
-
-def test_zoom_leaves_a_map_stage_frame_still(rendered):
-    assert difference(frame_at(rendered, 2.1), frame_at(rendered, 3.9)) < 1
-
-
-def test_zoom_output_is_full_hd(rendered):
-    video = next(s for s in probe(rendered)["streams"] if s["codec_type"] == "video")
-
-    assert (video["width"], video["height"]) == (1920, 1080)
-
-
-def audio_starts(timeline):
-    starts, elapsed = {}, 0.0
-    for slot in timeline.audio:
-        starts[slot.key] = elapsed
-        elapsed += slot.seconds
-    return starts
-
-
-def test_reveal_each_stage_starts_when_the_audio_of_its_zone_starts():
-    segments = plan(spoken_script())
-    durations = {segment.key: 3.0 + index for index, segment in enumerate(segments)}
-
-    timeline = build_timeline(segments, durations)
-
-    starts = audio_starts(timeline)
-    shot_starts = {shot.visual: shot.start for shot in timeline.shots}
-    first_zone = {}
-    for segment in segments:
-        first_zone.setdefault(segment.visual, segment.key)
-    map_visuals = [visual for visual in first_zone if visual.startswith("map")]
-    assert len(map_visuals) == 5
-    for visual in map_visuals:
-        assert shot_starts[visual] == pytest.approx(starts[first_zone[visual]])
+    assert {s.zooms for s in segments if s.visual.startswith("map")} == {False}
+    assert {s.zooms for s in segments if s.visual.startswith("illustration")} == {True}
+    assert {s.zooms for s in segments if s.visual.startswith(("card", "opener"))} == {False}
 
 
 def test_reveal_stages_appear_in_order_and_end_on_the_full_map():
@@ -456,17 +207,6 @@ def test_beats_skip_an_empty_opener_and_an_empty_link():
     assert not any("Sigamos." in text for text in texts)
 
 
-def test_sync_paths_are_only_used_as_given(media, tmp_path):
-    directory: Path = tmp_path / "with space"
-    directory.mkdir()
-    output = directory / "video.mp4"
-    timeline = Timeline(shots=[Shot("map", 0, 1, None)], audio=[AudioSlot("second", 1)])
-
-    render_video(timeline, {"map": media["stage"]}, media["audio"], output)
-
-    assert output.exists()
-
-
 def test_the_closing_is_the_last_segment_and_shows_its_card():
     script = spoken_script()
 
@@ -476,12 +216,10 @@ def test_the_closing_is_the_last_segment_and_shows_its_card():
 
 
 def test_the_closing_card_holds_still_without_zoom():
-    segments = plan(spoken_script())
+    closing = plan(spoken_script())[-1]
 
-    shots = build_timeline(segments, timed(segments)).shots
-
-    assert shots[-1].visual == "closing"
-    assert shots[-1].zoom is None
+    assert closing.visual == "closing"
+    assert not closing.zooms
 
 
 # The slowest rate demo-run-4 measured, over its 10 segments: 0.373 seconds per word.
@@ -613,7 +351,6 @@ def test_rhythm_a_scene_shows_on_the_first_moment_and_every_3rd_after():
 
 def test_rhythm_a_moment_without_its_card_shows_its_own_scene():
     script = line_beat((1, None), (1, VARIED[0]), (1, None), (1, None), (1, VARIED[1]))
-    durations = recorded_like(script, [8.0] * 5)
 
     beat = [s for s in plan_segments(script) if s.key.startswith("c1-anecdote-")]
 
@@ -624,19 +361,18 @@ def test_rhythm_a_moment_without_its_card_shows_its_own_scene():
         "illustration-1-anecdote-3",
         "card-1-anecdote-4-2",
     ]
-    assert len(build_timeline(beat, durations).shots) == 5
 
 
 def test_rhythm_scenes_zoom_and_cards_hold_still():
     script = line_beat((2, None), (2, VARIED[0]))
-    durations = recorded_like(script, [4.0] * 4)
 
     beat = [s for s in plan_segments(script) if s.key.startswith("c1-anecdote-")]
-    shots = build_timeline(beat, durations).shots
 
-    assert [(shot.visual, shot.seconds, shot.zoom) for shot in shots] == [
-        ("illustration-1-anecdote-0", 8.0, "in"),
-        ("card-1-anecdote-1-0", 8.0, None),
+    assert [(s.visual, s.zooms) for s in beat] == [
+        ("illustration-1-anecdote-0", True),
+        ("illustration-1-anecdote-0", True),
+        ("card-1-anecdote-1-0", False),
+        ("card-1-anecdote-1-0", False),
     ]
 
 
@@ -695,8 +431,6 @@ def test_rhythm_a_real_script_changes_its_frame_with_each_moment(recorded):
         assert [kind == "scene" for kind, _ in shown][::3] == [True] * len(shown[::3])
         for (_, held), spoken in zip(shown, moments, strict=True):
             assert held == pytest.approx(len(spoken["narration"].split()) * SECONDS_PER_WORD)
-    shots = build_timeline(segments, durations).shots
-    assert all(before.visual != after.visual for before, after in pairwise(shots))
 
 
 def test_follow_each_moment_shows_its_own_visual_while_its_narration_plays(recorded):

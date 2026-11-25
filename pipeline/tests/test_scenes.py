@@ -7,7 +7,7 @@ from decimal import Decimal
 import pytest
 
 from video_guide.cost import CostLedger
-from video_guide.render import RenderError, build_timeline, plan_segments, render_video
+from video_guide.render import plan_segments
 from video_guide.render_props import render_props
 from video_guide.scenes import (
     MAX_CODE_CHARS,
@@ -303,12 +303,3 @@ def test_an_old_stored_script_without_scenes_still_plans_with_fallback_scenes(re
     assert all(scene["protagonist"] == "female" for scene in drawn)
     assert all(scene["panel"]["kind"] == "tasks" for scene in drawn)
     assert all(scene["panel"]["items"][0]["text"].strip() for scene in drawn)
-
-
-def test_the_ffmpeg_render_refuses_a_vector_scene_it_cannot_draw(recorded_script, tmp_path):
-    segments = plan_segments(recorded_script)
-    timeline = build_timeline(segments, {segment.key: 3.0 for segment in segments})
-    stored = {s.visual: tmp_path / "x.png" for s in segments if not s.scene}
-
-    with pytest.raises(RenderError, match="vector scene illustration-1-anecdote-0"):
-        render_video(timeline, stored, {}, tmp_path / "video.mp4")

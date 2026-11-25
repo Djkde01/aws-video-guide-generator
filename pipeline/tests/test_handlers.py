@@ -2,7 +2,6 @@ import base64
 import io
 import json
 import pathlib
-import subprocess
 from decimal import Decimal
 
 import boto3
@@ -129,15 +128,7 @@ def cost_keys(s3, prefix):
     return [key for key in s3.objects if key.startswith(prefix)]
 
 
-def tiny_video(path):
-    subprocess.run(
-        ["ffmpeg", "-nostdin", "-v", "error", "-y", "-f", "lavfi", "-i", "color=s=64x36:d=2"]
-        + ["-pix_fmt", "yuv420p", str(path)],
-        check=True,
-    )
-
-
-def test_every_step_finds_what_the_earlier_steps_left(aws, monkeypatch):
+def test_every_step_finds_what_the_earlier_steps_left(aws):
     planned = {"title": "El ciclo", "summary": "S", "minutes": 5}
     written = script_with_real_quote()
     aws["bedrock-runtime"].texts = [
@@ -146,7 +137,6 @@ def test_every_step_finds_what_the_earlier_steps_left(aws, monkeypatch):
         NAMES_KEPT,
         TERMS_KEPT,
     ]
-    monkeypatch.setattr(steps, "render_video", lambda *args: tiny_video(args[3]))
 
     document = steps.plan(steps.extract({"document_key": DOCUMENT_KEY}, None), None)
     # The workflow's Map gives each video these fields of the state, and the video itself.
@@ -156,8 +146,10 @@ def test_every_step_finds_what_the_earlier_steps_left(aws, monkeypatch):
         "text_key": document["text_key"],
         "video": document["videos"][0],
     }
-    for step in (steps.script, steps.narrate, steps.maps, steps.render):
+    for step in (steps.script, steps.narrate, steps.maps, steps.render_props):
         state = step(state, None)
+    # The Remotion render Lambda in video/ adds the video it stores and its length.
+    state |= {"video_key": "videos/doc1-1/video.mp4", "duration_seconds": 2.0}
     result = steps.store_metadata(state, None)
 
     record = json.loads(aws["s3"].objects[result["metadata_key"]])
@@ -285,48 +277,16 @@ def test_spend_is_recorded_even_when_the_step_fails_afterwards(aws):
     assert len(cost_keys(aws["s3"], "costs/doc1-1/")) == 1
 
 
-def test_maps_starts_the_visuals_now_that_no_step_illustrates(aws):
+def test_maps_draws_no_images_now_that_video_draws_every_shot(aws):
     stored(aws["s3"], script_with_real_quote())
+    state = video_state(**STORED)
 
-    state = steps.maps(video_state(**STORED), None)
+    result = steps.maps(state, None)
 
-    assert state["visuals"]["closing"] == "videos/doc1-1/maps/closing.png"
+    # The deployed workflow still passes visuals on to render_props, which reads the key.
+    assert result == {**state, "visuals": {}}
+    assert not [key for key in aws["s3"].objects if key.startswith("videos/doc1-1/maps/")]
     assert not hasattr(steps, "illustrate")
-
-
-def test_maps_shows_the_quote_only_on_the_concept_map(aws, monkeypatch):
-    script = script_with_real_quote()
-    stored(aws["s3"], script)
-    captions = []
-    real = steps.render_stages
-
-    def spy(concept_map, directory, caption=""):
-        captions.append(caption)
-        return real(concept_map, directory, caption)
-
-    monkeypatch.setattr(steps, "render_stages", spy)
-
-    steps.maps(video_state(**STORED), None)
-
-    expected = []
-    for cycle in script["cycles"]:
-        expected += [cycle["concept"]["quote"], ""]
-    assert captions == expected
-
-
-def test_maps_adds_every_map_stage_and_card_under_the_visual_the_plan_names(aws):
-    script = script_with_real_quote()
-    script["opener"] = "Este es el primer video de la serie."
-    stored(aws["s3"], script)
-
-    state = steps.maps(video_state(**STORED), None)
-
-    segments = plan_segments(script)
-    needed = {s.visual for s in segments if not s.zooms}
-    assert {visual.split("-")[0] for visual in needed} == {"card", "map", "closing", "opener"}
-    assert needed <= set(state["visuals"])
-    first = state["visuals"]["map-1-concept-1"]
-    assert aws["s3"].objects[first].startswith(b"\x89PNG")
 
 
 def test_narrate_stores_audio_and_the_length_of_every_zone_before_any_visual_exists(aws):
@@ -341,34 +301,6 @@ def test_narrate_stores_audio_and_the_length_of_every_zone_before_any_visual_exi
     assert all(seconds == pytest.approx(1, abs=0.2) for seconds in timing.values())
     assert "videos/doc1-1/audio/c1-anecdote-zone1.mp3" in aws["s3"].objects
     assert len(cost_keys(aws["s3"], "costs/doc1-1/")) == 1
-
-
-def test_render_gives_the_composer_local_files_and_stores_the_video(aws, monkeypatch):
-    script = script_with_real_quote()
-    s3 = aws["s3"]
-    stored(s3, script)
-    segments = plan_segments(script)
-    visuals = {}
-    for segment in segments:
-        visuals[segment.visual] = f"videos/doc1-1/{segment.visual}.png"
-        s3.objects[visuals[segment.visual]] = b"image"
-        s3.objects[f"videos/doc1-1/audio/{segment.key}.mp3"] = b"audio"
-    seen = {}
-
-    def compose(timeline, images, audio, output):
-        seen.update(timeline=timeline, images=images, audio=audio)
-        assert all(path.read_bytes() == b"image" for path in images.values())
-        assert all(path.read_bytes() == b"audio" for path in audio.values())
-        tiny_video(output)
-
-    monkeypatch.setattr(steps, "render_video", compose)
-
-    state = steps.render(video_state(**STORED, visuals=visuals), None)
-
-    assert state["video_key"] == "videos/doc1-1/video.mp4"
-    assert state["duration_seconds"] == pytest.approx(2, abs=0.1)
-    assert s3.objects["videos/doc1-1/video.mp4"]
-    assert len(seen["audio"]) == len(segments)
 
 
 def test_render_props_stores_the_props_the_render_lambda_draws_and_passes_their_key(aws):
@@ -475,15 +407,6 @@ def test_config_version_hash_changes_with_the_prompt(aws, monkeypatch):
 
     assert after["script"]["prompt_sha256"] != before["script"]["prompt_sha256"]
     assert after["plan"]["prompt_sha256"] == before["plan"]["prompt_sha256"]
-
-
-def test_maps_adds_the_closing_card(aws):
-    stored(aws["s3"], script_with_real_quote())
-
-    state = steps.maps(video_state(**STORED), None)
-
-    assert state["visuals"]["closing"] == "videos/doc1-1/maps/closing.png"
-    assert aws["s3"].objects[state["visuals"]["closing"]].startswith(b"\x89PNG")
 
 
 def test_sourced_numbers_and_quotes_missing_from_the_document_never_reach_the_render(aws):

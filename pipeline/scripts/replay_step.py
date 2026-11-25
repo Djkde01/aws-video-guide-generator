@@ -2,8 +2,8 @@
 
 Usage, with the owner's authorization of the profile, the operation and the spend:
   uv run --directory pipeline python scripts/replay_step.py --bucket BUCKET \
-    --step render --video-id DOC-1 --execution-arn ARN [--replay-id ID] [--out state.json]
-A replayed narration's printed state, saved with --out, feeds a replayed render via --state-file.
+    --step narrate --video-id DOC-1 --execution-arn ARN [--replay-id ID] [--out state.json]
+A replayed script's printed state, saved with --out, feeds a replayed narration via --state-file.
 """
 
 import argparse

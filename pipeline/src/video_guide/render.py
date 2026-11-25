@@ -1,32 +1,21 @@
-"""Plan what is read over which image, and compose it all into an MP4 with ffmpeg.
+"""Plan what is read over which image: the zones of narration and what shows while each is read.
 
 Each beat is read in zones of a few seconds, and each part's anchor, the phrase that names it,
 opens a zone of its own. A map beat shows a stage once the narration has named every part of it,
 then marks its parts in turn. A beat read over illustrations is written as moments of about 7 to 10
 seconds, and each moment is one full frame: its scene, or its card, for as long as it is read.
-Segment keys and visual ids are built here from counters, so model text never reaches ffmpeg.
+Segment keys and visual ids are built here from counters, so model text never reaches them.
+render_props turns the plan into what the Remotion composition in video/ draws.
 """
 
-import subprocess
-import tempfile
 from dataclasses import dataclass
-from itertools import groupby
-from pathlib import Path
 
 from video_guide.maps import card_steps, parts_of, stages_of
 from video_guide.narration import anchor_zones, zones
 from video_guide.scenes import protagonist_of, scene_props
 from video_guide.script import LINE_BEATS, beat_text, shows_scene, statement
 
-WIDTH, HEIGHT, FPS = 1920, 1080, 24
-ZOOM_RANGE = 0.1
-AUDIO_SAMPLE_RATE = 24_000
-ENCODE = ("-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p", "-r", str(FPS))
 BEATS = ("anecdote", "concept", "connection", "expansion")
-
-
-class RenderError(Exception):
-    pass
 
 
 @dataclass(frozen=True)
@@ -45,28 +34,6 @@ class Segment:
     card: tuple[dict, int] | None = None
     scene: dict | None = None
     map: tuple[dict, str, int, int | None] | None = None
-
-
-@dataclass(frozen=True)
-class Shot:
-    visual: str
-    start: float
-    seconds: float
-    zoom: str | None
-
-
-@dataclass(frozen=True)
-class AudioSlot:
-    """One segment's audio. Past the audio's own end, the slot is silence."""
-
-    key: str
-    seconds: float
-
-
-@dataclass(frozen=True)
-class Timeline:
-    shots: list[Shot]
-    audio: list[AudioSlot]
 
 
 def _spread(index: int, count: int, total: int) -> int:
@@ -194,86 +161,3 @@ def plan_segments(script: dict) -> list[Segment]:
     closing = script["closing"]
     segments.append(Segment("closing", closing, "closing", card=(statement(closing), 0)))
     return segments
-
-
-def build_timeline(segments: list[Segment], durations: dict[str, float]) -> Timeline:
-    """Audio sets the timing: each image holds while its segments are read."""
-    shots: list[Shot] = []
-    audio: list[AudioSlot] = []
-    start = 0.0
-    for (visual, zooms), grouped in groupby(segments, key=lambda s: (s.visual, s.zooms)):
-        group = list(grouped)
-        slots = [AudioSlot(segment.key, durations[segment.key]) for segment in group]
-        hold = sum(slot.seconds for slot in slots)
-        audio += slots
-        shots.append(Shot(visual, start, hold, "in" if zooms else None))
-        start += hold
-    return Timeline(shots, audio)
-
-
-def _run(*args: str | Path) -> None:
-    try:
-        subprocess.run(
-            ["ffmpeg", "-nostdin", "-v", "error", "-y", *map(str, args)],
-            check=True,
-            capture_output=True,
-        )
-    except subprocess.CalledProcessError as error:
-        reason = error.stderr.decode("utf-8", "replace")[:500]
-        raise RenderError(f"ffmpeg could not render the video: {reason}") from error
-
-
-def _render_shot(shot: Shot, image: Path, frames: int, output: Path) -> None:
-    video_filter = f"scale={WIDTH}:{HEIGHT}" if shot.zoom is None else _zoom_filter(frames)
-    _run(
-        "-loop", "1", "-framerate", str(FPS), "-i", image,
-        "-vf", video_filter, "-frames:v", str(frames), *ENCODE, output,
-    )  # fmt: skip
-
-
-def _zoom_filter(frames: int) -> str:
-    inset = f"(0.5-0.5/(1+{ZOOM_RANGE}*in/{frames}))"
-    return (
-        # Core returns 7:4 for a 16:9 request, so crop first instead of stretching.
-        "crop='min(iw,ih*16/9)':'min(ih,iw*9/16)',"
-        f"scale={WIDTH}:{HEIGHT}:flags=lanczos,"
-        # zoompan moves in whole pixels, which shows as steps on a slow zoom. This interpolates.
-        f"perspective=x0='W*{inset}':y0='H*{inset}':x1='W*(1-{inset})':y1='H*{inset}'"
-        f":x2='W*{inset}':y2='H*(1-{inset})':x3='W*(1-{inset})':y3='H*(1-{inset})'"
-        ":interpolation=linear:eval=frame"
-    )
-
-
-def render_video(
-    timeline: Timeline, visuals: dict[str, Path], audio: dict[str, Path], output: Path
-) -> None:
-    missing = [shot.visual for shot in timeline.shots if shot.visual not in visuals]
-    if missing:
-        # ponytail: the ffmpeg path goes once the Remotion render step is wired (T-remotion-deploy).
-        raise RenderError(f"ffmpeg cannot draw the vector scene {missing[0]}; Remotion renders it")
-    with tempfile.TemporaryDirectory() as directory:
-        work = Path(directory)
-        parts = []
-        for index, shot in enumerate(timeline.shots):
-            # Counting frames from the start keeps rounding from adding up along the video.
-            frames = round((shot.start + shot.seconds) * FPS) - round(shot.start * FPS)
-            part = work / f"shot-{index}.mp4"
-            _render_shot(shot, visuals[shot.visual], frames, part)
-            parts.append(part)
-        listing = work / "shots.txt"
-        listing.write_text("".join(f"file '{part}'\n" for part in parts))
-
-        inputs = [item for slot in timeline.audio for item in ("-i", audio[slot.key])]
-        # Each slot is cut and padded to its exact length, so no segment drifts from its image.
-        chains = "".join(
-            f"[{index}:a]aresample={AUDIO_SAMPLE_RATE},aformat=channel_layouts=mono,"
-            f"atrim=end={slot.seconds:.3f},apad=whole_dur={slot.seconds:.3f}[a{index}];"
-            for index, slot in enumerate(timeline.audio, start=1)
-        )
-        labels = "".join(f"[a{index}]" for index in range(1, len(timeline.audio) + 1))
-        _run(
-            "-f", "concat", "-safe", "0", "-i", listing, *inputs,
-            "-filter_complex", f"{chains}{labels}concat=n={len(timeline.audio)}:v=0:a=1[audio]",
-            "-map", "0:v", "-map", "[audio]", "-c:v", "copy", "-c:a", "aac",
-            "-movflags", "+faststart", output,
-        )  # fmt: skip
