@@ -3,7 +3,6 @@
 Each takes and returns the workflow state, which holds S3 keys and never media or document text.
 """
 
-import json
 import os
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -25,46 +24,13 @@ from video_guide.render import narrated_zones, plan_segments
 from video_guide.render_props import render_props as plan_render_props
 from video_guide.script import transcript, write_script
 from video_guide.series import PlannedVideo, plan_series
+from video_guide.stage import bucket, read, read_json, recorded_usd, write_json
 from video_guide.step_config import step_config
 from video_guide.terms import explain_terms
 
 # A slow call fails here, well before Lambda's timeout, because a killed function records no spend.
 # The workflow's retries with backoff take over.
 BEDROCK_CONFIG = Config(read_timeout=120, retries={"total_max_attempts": 1})
-
-
-def _bucket() -> str:
-    return os.environ["BUCKET"]
-
-
-def _read(s3: Any, key: str) -> bytes:
-    return s3.get_object(Bucket=_bucket(), Key=key)["Body"].read()
-
-
-def _read_json(s3: Any, key: str) -> Any:
-    return json.loads(_read(s3, key))
-
-
-def _write_json(s3: Any, key: str, value: Any) -> None:
-    s3.put_object(
-        Bucket=_bucket(),
-        Key=key,
-        Body=json.dumps(value, ensure_ascii=False).encode("utf-8"),
-        ContentType="application/json",
-    )
-
-
-def _recorded_usd(s3: Any, prefix: str) -> Decimal:
-    """Add up cost records, which hold their amount in the key so that listing is enough."""
-    pages = s3.get_paginator("list_objects_v2").paginate(Bucket=_bucket(), Prefix=prefix)
-    return sum(
-        (
-            Decimal(item["Key"].rsplit("/", 1)[1])
-            for page in pages
-            for item in page.get("Contents", [])
-        ),
-        Decimal(0),
-    )
 
 
 @contextmanager
@@ -77,7 +43,7 @@ def step_ledger(s3: Any, owner_id: str, step: str) -> Iterator[CostLedger]:
     # a few calls. The workflow's concurrency caps that overshoot at a few cents.
     ledger = CostLedger(
         limit_usd=Decimal(os.environ["SPEND_LIMIT_USD"]),
-        spent_usd=_recorded_usd(s3, "costs/"),
+        spent_usd=recorded_usd(s3, "costs/"),
     )
     try:
         yield ledger
@@ -85,7 +51,7 @@ def step_ledger(s3: Any, owner_id: str, step: str) -> Iterator[CostLedger]:
         spent = ledger.video_total(owner_id)
         if spent:
             key = f"costs/{owner_id}/{step}/{uuid4().hex}/{spent}"
-            s3.put_object(Bucket=_bucket(), Key=key, Body=b"")
+            s3.put_object(Bucket=bucket(), Key=key, Body=b"")
 
 
 def extract(event: dict, _context: object) -> dict:
@@ -95,9 +61,9 @@ def extract(event: dict, _context: object) -> dict:
     _, document_id, filename = document_key.split("/", 2)
     text_key = f"documents/{document_id}/text.txt"
     s3.put_object(
-        Bucket=_bucket(),
+        Bucket=bucket(),
         Key=text_key,
-        Body=extract_text(filename, _read(s3, document_key)).encode("utf-8"),
+        Body=extract_text(filename, read(s3, document_key)).encode("utf-8"),
         ContentType="text/plain; charset=utf-8",
     )
     return {"document_key": document_key, "document_id": document_id, "text_key": text_key}
@@ -111,7 +77,7 @@ def plan(event: dict, _context: object) -> dict:
         max_minutes=int(os.environ["MAX_MINUTES"]),
     )
     document_id = event["document_id"]
-    text = _read(s3, event["text_key"]).decode("utf-8")
+    text = read(s3, event["text_key"]).decode("utf-8")
     with step_ledger(s3, document_id, "plan") as ledger:
         series = plan_series(
             boto3.client("bedrock-runtime", config=BEDROCK_CONFIG),
@@ -141,7 +107,7 @@ def script(event: dict, _context: object) -> dict:
     s3 = boto3.client("s3")
     video = event["video"]
     video_id = video["video_id"]
-    text = _read(s3, event["text_key"]).decode("utf-8")
+    text = read(s3, event["text_key"]).decode("utf-8")
     client = boto3.client("bedrock-runtime", config=BEDROCK_CONFIG)
     with step_ledger(s3, video_id, "script") as ledger:
         written = write_script(
@@ -157,7 +123,7 @@ def script(event: dict, _context: object) -> dict:
         spared = spare_name(client, ledger, video_id, verified)
         explained = explain_terms(client, ledger, video_id, spared, text)
     script_key = f"videos/{video_id}/script.json"
-    _write_json(s3, script_key, explained)
+    write_json(s3, script_key, explained)
     return {**event, "script_key": script_key}
 
 
@@ -180,13 +146,13 @@ def narrate(event: dict, _context: object) -> dict:
     prefix = audio_prefix(video_id)
     timing = {}
     with step_ledger(s3, video_id, "narrate") as ledger:
-        for key, text in narrated_zones(_read_json(s3, event["script_key"])):
+        for key, text in narrated_zones(read_json(s3, event["script_key"])):
             narrated = narrate_segment(
-                polly, s3, ledger, video_id, _bucket(), f"{prefix}/{key}.mp3", text
+                polly, s3, ledger, video_id, bucket(), f"{prefix}/{key}.mp3", text
             )
             timing[key] = narrated.duration_seconds
     timing_key = f"videos/{video_id}/timing.json"
-    _write_json(s3, timing_key, timing)
+    write_json(s3, timing_key, timing)
     return {**event, "timing_key": timing_key, "audio_prefix": prefix}
 
 
@@ -195,13 +161,13 @@ def render_props(event: dict, _context: object) -> dict:
     s3 = boto3.client("s3")
     video_id = event["video"]["video_id"]
     props = plan_render_props(
-        plan_segments(_read_json(s3, event["script_key"])),
-        _read_json(s3, event["timing_key"]),
+        plan_segments(read_json(s3, event["script_key"])),
+        read_json(s3, event["timing_key"]),
         event["visuals"],
         event.get("audio_prefix", audio_prefix(video_id)),
     )
     props_key = f"videos/{video_id}/render-props.json"
-    _write_json(s3, props_key, props)
+    write_json(s3, props_key, props)
     return {**event, "render_props_key": props_key}
 
 
@@ -212,9 +178,9 @@ def store_metadata(event: dict, _context: object) -> dict:
     video_id = video["video_id"]
     document_id = event["document_id"]
     # Planning the series served every video in it, so each carries an equal share.
-    share = _recorded_usd(s3, f"costs/{document_id}/") / video["total"]
+    share = recorded_usd(s3, f"costs/{document_id}/") / video["total"]
     metadata_key = f"videos/{video_id}/metadata.json"
-    _write_json(
+    write_json(
         s3,
         metadata_key,
         {
@@ -226,8 +192,8 @@ def store_metadata(event: dict, _context: object) -> dict:
             "source_document": event["document_key"],
             "video_key": event["video_key"],
             "duration_seconds": event["duration_seconds"],
-            "cost_usd": str(_recorded_usd(s3, f"costs/{video_id}/") + share),
-            "transcript": transcript(_read_json(s3, event["script_key"])),
+            "cost_usd": str(recorded_usd(s3, f"costs/{video_id}/") + share),
+            "transcript": transcript(read_json(s3, event["script_key"])),
             "created_at": datetime.now(UTC).isoformat(),
             "steps": step_config(),
         },

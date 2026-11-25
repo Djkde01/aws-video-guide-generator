@@ -18,6 +18,7 @@ When this page and the linter configuration disagree, the configuration wins and
 - Pass S3 keys between steps, never media.
 - Reuse the shared helper when one exists. In particular, every Bedrock and Polly call goes through a single path that records cost, because the real cost per video is a product feature.
 - Do not add an abstraction for a single implementation. Add it when the second use appears.
+- A stage follows the contract in `pipeline/src/video_guide/stage.py`: it reads its inputs by key with the helpers there, raises `StageError(stage, reason)` before any paid call when its input cannot work, and writes only its own fragment with `write_meta(s3, owner_id, stage, data)` after its artifact is stored. A new field the API returns gets an owner in the [field table](ARCHITECTURE.md#stage-contract-and-metadata-fragments) first.
 
 ## Errors and logging
 

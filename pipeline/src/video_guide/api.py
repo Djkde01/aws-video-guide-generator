@@ -20,6 +20,7 @@ from botocore.config import Config
 from botocore.exceptions import ClientError
 
 from video_guide import config
+from video_guide.stage import meta_key, read_json, recorded_usd
 
 UPLOAD_SECONDS = 300
 PLAYBACK_SECONDS = 3600
@@ -27,6 +28,9 @@ PLAYBACK_SECONDS = 3600
 FILE_NAME = re.compile(r"[^/\\$\x00-\x1f\x7f]{1,200}\.(pdf|txt|md)", re.IGNORECASE)
 DOCUMENT_KEY = re.compile(r"uploads/([0-9a-f]{32})/[^/]+")
 METADATA_FILE = "/metadata.json"
+# A video built from stage fragments is finished once Concat has written its own.
+FINISHED_FILE = "/meta/concat.json"
+VIDEO_KEY = re.compile(r"videos/([^/]+)/(?:metadata\.json|meta/concat\.json)")
 SUMMARY_FIELDS = (
     "video_id",
     "title",
@@ -100,20 +104,85 @@ def _exists(s3: Any, key: str) -> bool:
     return any(item["Key"] == key for item in listed.get("Contents", []))
 
 
-def _read_metadata(s3: Any, key: str) -> dict:
-    return json.loads(s3.get_object(Bucket=_bucket(), Key=key)["Body"].read())
+def _fragment(s3: Any, owner_id: str, stage: str) -> dict:
+    fragment = read_json(s3, meta_key(owner_id, stage))
+    if not isinstance(fragment, dict) or not isinstance(fragment.get("data"), dict):
+        raise ValueError(f"The {stage} fragment of {owner_id} is not an object with data")
+    return fragment
+
+
+def _checked(value: Any, kind: type | tuple[type, ...]) -> Any:
+    if isinstance(value, bool) or not isinstance(value, kind):
+        raise TypeError(f"{value!r} is not a {kind}")
+    return value
+
+
+def _from_fragments(s3: Any, video_id: str) -> dict:
+    """The same record the legacy metadata file holds, merged from the stages' fragments.
+
+    Fragments are untrusted data: a missing or malformed one raises, and the video is left out.
+    """
+    document_id = video_id.rsplit("-", 1)[0]
+    concat = _fragment(s3, video_id, "concat")
+    finished = concat["data"]
+    planned = _fragment(s3, document_id, "plan")["data"]["videos"]
+    video = next((v for v in _checked(planned, list) if v["video_id"] == video_id), None)
+    if video is None:
+        raise KeyError(f"The plan has no video {video_id}")
+    # The signed URL may only ever point at this video's own file.
+    video_key = _checked(finished["video_key"], str)
+    if video_key != f"videos/{video_id}/video.mp4":
+        raise ValueError(f"{video_id} names a video outside its own: {video_key!r}")
+    total = _checked(video["total"], int)
+    if total < 1:
+        raise ValueError(f"The plan of {video_id} counts {total} videos")
+    # Planning served every video of the series, so each carries an equal share of its cost.
+    share = recorded_usd(s3, f"costs/{document_id}/") / total
+    cost = recorded_usd(s3, f"costs/{video_id}/") + share
+    ingested = _fragment(s3, document_id, "ingest")["data"]
+    return {
+        "video_id": video_id,
+        "title": _checked(video["title"], str),
+        "position": _checked(video["position"], int),
+        "total": total,
+        "document_id": document_id,
+        "source_document": _checked(ingested["source_document"], str),
+        "video_key": video_key,
+        "duration_seconds": _checked(finished["duration_seconds"], (int, float)),
+        "cost_usd": str(cost),
+        "transcript": _checked(_fragment(s3, video_id, "script")["data"]["transcript"], str),
+        "created_at": _checked(concat["written_at"], str),
+    }
+
+
+def _video(s3: Any, video_id: str, finished: bool, legacy: bool) -> dict | None:
+    """A finished video from its fragments, else from the metadata file stored before them."""
+    if finished:
+        try:
+            return _from_fragments(s3, video_id)
+        # ponytail: an unreadable key also lands here, so a throttled read hides a video until the
+        # next request. Log it if that ever happens on stage.
+        except (ClientError, LookupError, TypeError, ValueError):
+            pass
+    return read_json(s3, f"videos/{video_id}{METADATA_FILE}") if legacy else None
 
 
 def _stored_videos(s3: Any, prefix: str) -> list[dict]:
-    # ponytail: one read per video and a scan of every media key, fine for a handful of videos.
+    # ponytail: a few reads per video and a scan of every media key, fine for a handful of videos.
     # Move metadata to DynamoDB if this gets slow.
     pages = s3.get_paginator("list_objects_v2").paginate(Bucket=_bucket(), Prefix=prefix)
-    return [
-        _read_metadata(s3, item["Key"])
-        for page in pages
-        for item in page.get("Contents", [])
-        if item["Key"].endswith(METADATA_FILE)
-    ]
+    found: dict[str, set[str]] = {}
+    for page in pages:
+        for item in page.get("Contents", []):
+            match = VIDEO_KEY.fullmatch(item["Key"])
+            if match:
+                found.setdefault(match[1], set()).add(item["Key"])
+    videos = [
+        _video(s3, video_id, f"videos/{video_id}{FINISHED_FILE}" in keys,
+               f"videos/{video_id}{METADATA_FILE}" in keys)
+        for video_id, keys in found.items()
+    ]  # fmt: skip
+    return [video for video in videos if video]
 
 
 def _summary(metadata: dict) -> dict:
@@ -237,10 +306,10 @@ def _list_videos(_event: dict) -> dict:
 
 def _video_details(_event: dict, video_id: str) -> dict:
     s3 = _s3()
-    key = f"videos/{video_id}{METADATA_FILE}"
-    if not _exists(s3, key):
+    finished = _exists(s3, f"videos/{video_id}{FINISHED_FILE}")
+    metadata = _video(s3, video_id, finished, _exists(s3, f"videos/{video_id}{METADATA_FILE}"))
+    if not metadata:
         raise ApiError(404, "There is no such video.")
-    metadata = _read_metadata(s3, key)
     url = s3.generate_presigned_url(
         "get_object",
         Params={"Bucket": _bucket(), "Key": metadata["video_key"]},

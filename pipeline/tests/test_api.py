@@ -14,6 +14,7 @@ from botocore.exceptions import ClientError
 from video_guide import api, config
 from video_guide.handlers import steps
 from video_guide.script import transcript
+from video_guide.stage import write_meta
 
 FIXTURES = Path(__file__).parent / "fixtures"
 BUCKET = "videoguide-test"
@@ -542,6 +543,128 @@ def test_list_gives_stored_videos_newest_first_without_transcripts(s3):
 
 def test_list_with_no_videos_is_empty():
     assert payload(call("GET", "/videos")) == {"videos": []}
+
+
+def store_fragments(s3, video_id=VIDEO_ID, title="Pruebas primero", concat=True):
+    """The fragments each stage writes for one video of a 2-video series, and their cost records."""
+    document_id = video_id.rsplit("-", 1)[0]
+    write_meta(s3, document_id, "ingest", {"source_document": f"uploads/{document_id}/guide.md"})
+    planned = [
+        {"video_id": f"{document_id}-{n}", "title": title, "position": n, "total": 2}
+        for n in (1, 2)
+    ]
+    write_meta(s3, document_id, "plan", {"videos": planned})
+    write_meta(s3, video_id, "script", {"transcript": METADATA["transcript"], "steps": {}})
+    s3.objects[f"costs/{video_id}/script/one/0.50"] = b""
+    s3.objects[f"costs/{video_id}/concat/two/0.25"] = b""
+    s3.objects[f"costs/{document_id}/plan/one/0.20"] = b""
+    if concat:
+        video = {"video_key": f"videos/{video_id}/video.mp4", "duration_seconds": 312.5}
+        write_meta(s3, video_id, "concat", video)
+
+
+def test_fragments_list_a_video_only_once_its_concat_fragment_exists(s3):
+    store_fragments(s3, concat=False)
+
+    assert payload(call("GET", "/videos")) == {"videos": []}
+    assert call("GET", f"/videos/{VIDEO_ID}")["statusCode"] == 404
+
+    store_fragments(s3)
+    listed = payload(call("GET", "/videos"))["videos"]
+
+    assert [video["video_id"] for video in listed] == [VIDEO_ID]
+
+
+def test_fragments_give_the_same_fields_as_the_legacy_metadata(s3):
+    store(s3, {**METADATA, "video_id": f"{'b' * 32}-1", "document_id": "b" * 32})
+    store_fragments(s3)
+
+    listed = {video["video_id"]: video for video in payload(call("GET", "/videos"))["videos"]}
+    details = payload(call("GET", f"/videos/{VIDEO_ID}"))
+    legacy = payload(call("GET", f"/videos/{'b' * 32}-1"))
+
+    fragment = listed[VIDEO_ID]
+    assert set(fragment) == set(listed[f"{'b' * 32}-1"])
+    assert set(details) == set(legacy)
+    assert fragment == {
+        "video_id": VIDEO_ID,
+        "title": "Pruebas primero",
+        "position": 1,
+        "total": 2,
+        "document_id": DOCUMENT_ID,
+        "duration_seconds": 312.5,
+        # Its own records and half of the plan's, which served both videos of the series.
+        "cost_usd": "0.85",
+        "created_at": json.loads(s3.objects[f"videos/{VIDEO_ID}/meta/concat.json"])["written_at"],
+        "document_name": "guide.md",
+    }
+    assert details["transcript"] == METADATA["transcript"]
+    assert urlparse(details["video_url"]).path == f"/videos/{VIDEO_ID}/video.mp4"
+
+
+def test_a_video_with_fragments_and_legacy_metadata_shows_the_fragments(s3):
+    store(s3, {**METADATA, "title": "Viejo"})
+    store_fragments(s3, title="Nuevo")
+
+    listed = payload(call("GET", "/videos"))["videos"]
+
+    assert [video["title"] for video in listed] == ["Nuevo"]
+    assert payload(call("GET", f"/videos/{VIDEO_ID}"))["title"] == "Nuevo"
+
+
+def test_status_counts_and_shows_videos_built_from_fragments(s3, states):
+    states.start_execution(WORKFLOW_ARN, DOCUMENT_ID, "{}")
+    store_fragments(s3)
+    store_fragments(s3, f"{DOCUMENT_ID}-2", concat=False)
+
+    result = payload(call("GET", f"/generations/{DOCUMENT_ID}"))
+
+    assert result["videos_total"] == 2
+    assert [video["video_id"] for video in result["videos"]] == [VIDEO_ID]
+
+
+@pytest.mark.parametrize(
+    "spoil",
+    [
+        lambda s3: s3.objects.update({f"videos/{VIDEO_ID}/meta/concat.json": b"not json"}),
+        lambda s3: s3.objects.update({f"videos/{VIDEO_ID}/meta/concat.json": b"[1]"}),
+        lambda s3: s3.objects.pop(f"videos/{VIDEO_ID}/meta/script.json"),
+        lambda s3: s3.objects.pop(f"documents/{DOCUMENT_ID}/meta/plan.json"),
+        lambda s3: write_meta(s3, DOCUMENT_ID, "plan", {"videos": "Pruebas"}),
+        lambda s3: write_meta(s3, DOCUMENT_ID, "plan", {"videos": []}),
+        lambda s3: write_meta(
+            s3,
+            DOCUMENT_ID,
+            "plan",
+            {"videos": [{"video_id": VIDEO_ID, "title": "T", "position": 1, "total": 0}]},
+        ),
+        lambda s3: write_meta(s3, VIDEO_ID, "concat", {"video_key": f"videos/{VIDEO_ID}/v.mp4"}),
+        lambda s3: write_meta(
+            s3, VIDEO_ID, "concat", {"video_key": {"x": 1}, "duration_seconds": 1}
+        ),
+        lambda s3: write_meta(s3, VIDEO_ID, "script", {"transcript": ["no es texto"], "steps": {}}),
+    ],
+)
+def test_a_malformed_fragment_hides_only_its_own_video(s3, spoil):
+    other = {**METADATA, "video_id": f"{'b' * 32}-1", "document_id": "b" * 32}
+    store(s3, other)
+    store_fragments(s3)
+    spoil(s3)
+
+    listed = payload(call("GET", "/videos"))["videos"]
+
+    assert [video["video_id"] for video in listed] == [other["video_id"]]
+    assert call("GET", f"/videos/{VIDEO_ID}")["statusCode"] == 404
+    assert s3.signed == [] or all(VIDEO_ID not in str(args) for args in s3.signed)
+
+
+@pytest.mark.parametrize("key", ["uploads/secret/doc.pdf", f"videos/{'b' * 32}-1/video.mp4"])
+def test_a_fragment_cannot_point_the_signed_url_outside_its_own_video(s3, key):
+    store_fragments(s3)
+    write_meta(s3, VIDEO_ID, "concat", {"video_key": key, "duration_seconds": 1.0})
+
+    assert call("GET", f"/videos/{VIDEO_ID}")["statusCode"] == 404
+    assert s3.signed == []
 
 
 def test_status_shows_the_running_step_and_the_finished_videos(s3, states):

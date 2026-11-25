@@ -73,10 +73,28 @@ Single-tenant CDK stack in TypeScript, deployed to `us-west-2`. The Python Lambd
 | What | Where | Why |
 |------|-------|-----|
 | Workflow state | The Step Functions execution, holding only S3 keys | No store to run |
-| Video metadata | `videos/<video id>/metadata.json` in the media bucket | One tenant and a handful of videos need no database. Move to DynamoDB if listing by prefix gets slow |
+| Video metadata | One fragment per stage at `videos/<video id>/meta/<stage>.json` or `documents/<document id>/meta/<stage>.json`, and the legacy `videos/<video id>/metadata.json` | One tenant and a handful of videos need no database. Move to DynamoDB if listing by prefix gets slow |
 | Spend records | Empty objects at `costs/<owner>/<step>/<attempt>/<usd>` | Listing them gives the total in one call, and retries add to it instead of replacing it |
 
-Each video's metadata also holds `steps`: for the plan, script and narrate steps, the model or voice, its parameters and a SHA-256 hash of the step's prompt templates (`step_config.py`). The hash names a configuration and holds no document text, so two runs can be compared step by step.
+Each video's metadata also holds `steps` (in the Script fragment once Script writes one): for the plan, script and narrate steps, the model or voice, its parameters and a SHA-256 hash of the step's prompt templates (`step_config.py`). The hash names a configuration and holds no document text, so two runs can be compared step by step.
+
+### Stage contract and metadata fragments
+
+Every stage reads its inputs by key, fails early with `StageError(stage, reason)` before any paid call, and, once its artifact is stored, writes its own fragment with `stage.write_meta(s3, owner_id, stage, data)`: `{"stage", "status": "done", "written_at", "data"}`. A video id (`<document id>-<position>`) puts it under `videos/`, a document id under `documents/`. The stage name and the owner id become part of the key, so `write_meta` refuses anything but `[a-z][a-z_]*` and `<id>` or `<id>-<n>`. A stage never writes another stage's fragment, and S3 has no patch, so the API merges them on read. The S3 helpers every handler uses (`bucket`, `read`, `read_json`, `write_json`, `recorded_usd`) live in the same module, `stage.py`.
+
+The API lists a video once `videos/<id>/meta/concat.json` exists, and builds the same record the legacy `metadata.json` holds from these fields:
+
+| Field the API returns | Owner | Where it is read |
+|-----------------------|-------|------------------|
+| `source_document`, shown as `document_name` | Ingest | `documents/<doc>/meta/ingest.json`, `data.source_document` |
+| `title`, `position`, `total` | Plan | `documents/<doc>/meta/plan.json`, the entry of `data.videos` whose `video_id` matches; one fragment per document, since one plan serves the whole series |
+| `document_id` | Plan | The owner of that fragment: the video id without its `-<position>` |
+| `transcript` (and `steps`, which the API does not return) | Script | `videos/<id>/meta/script.json`, `data.transcript` and `data.steps` |
+| `video_key`, `duration_seconds` | Concat | `videos/<id>/meta/concat.json`, `data`; `video_key` must be `videos/<id>/video.mp4` |
+| `created_at` | Concat | That fragment's own `written_at` |
+| `cost_usd` | The API, on read | The video's `costs/<id>/` records plus its share of `costs/<doc>/`, as `store_metadata` adds them, because Concat's cost record is written after its fragment |
+
+Fragments are untrusted data: a missing, unreadable or malformed one, a field of the wrong type, or a `video_key` outside the video's own prefix leaves that video out of the listing (or falls back to its legacy file) and never breaks the others. A video with only the legacy `metadata.json` lists as before; with both, the fragments win. `store_metadata` keeps writing the legacy file until the stages write their fragments. To read fragments, the API role needs `s3:GetObject` on `videos/*/meta/*.json` and `documents/*/meta/*.json`, and `s3:ListBucket` with the prefix `costs/*`; the stack grants them when the workflow is rewired (`T-workflow`).
 
 Steps running at once can read the same spend total, so the limit can be passed by a few cents. The code stops at 49 USD, and the 1 USD left covers the spikes, which spent before these records existed.
 
