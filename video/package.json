@@ -7,7 +7,8 @@
     "test": "vitest run",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "check:fixture": "node scripts/check-fixture.mjs"
+    "check:fixture": "node scripts/check-fixture.mjs",
+    "check:chunks": "node scripts/check-chunks.mjs"
   },
   "dependencies": {
     "@remotion/bundler": "4.0.529",
