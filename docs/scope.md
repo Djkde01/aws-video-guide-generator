@@ -16,7 +16,7 @@ The thesis to prove: **a 5-minute explainer video costs under 1 USD on AWS.** Th
 
 | Area | Decision |
 |------|----------|
-| Input | PDF with a text layer, TXT or MD, up to about 50 pages. No OCR. |
+| Input | PDF with a text layer, TXT or MD, up to about 50 pages. No OCR. A Word (.docx) upload is rejected with a clear message; its branch exists for later. |
 | Output | 1 to 5 MP4 videos of 3 to 10 minutes. The system decides how many and how long. |
 | Language | Spanish with one narrator. English documents are narrated in Spanish. |
 | Visual format | Narrated slideshow of animated vector scenes, cards and beat visuals. No generative video. |
@@ -56,7 +56,7 @@ Everything runs in `us-west-2`, the region verified for these models.
 
 | Step | Service or tool |
 |------|-----------------|
-| Text extraction | pypdf |
+| Text extraction | pypdf for PDF, a UTF-8 decode for TXT and MD, then one sanitize step in code |
 | Script writing | Mistral Large 3 on Amazon Bedrock, with structured output |
 | Scenes | Animated vector scenes drawn by the `video/` package from fields the script model fills. They replaced Stable Image Core on 2026-11-16, and the image step and its permission are gone. |
 | Concept maps | Graphviz |

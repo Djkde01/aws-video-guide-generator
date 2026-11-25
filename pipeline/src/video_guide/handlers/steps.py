@@ -4,7 +4,7 @@ Each takes and returns the workflow state, which holds S3 keys and never media o
 """
 
 import os
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -15,7 +15,15 @@ import boto3
 from botocore.config import Config
 
 from video_guide.cost import CostLedger
-from video_guide.extract import extract_text
+from video_guide.extract import (
+    DOCX_REJECTED,
+    DocumentRejected,
+    branch_of,
+    clean_text,
+    extension_of,
+    extract_pdf,
+    extract_plain_text,
+)
 from video_guide.limits import Limits
 from video_guide.names import spare_name
 from video_guide.narration import narrate_segment
@@ -24,7 +32,7 @@ from video_guide.render import narrated_zones, plan_segments
 from video_guide.render_props import render_props as plan_render_props
 from video_guide.script import transcript, write_script
 from video_guide.series import PlannedVideo, plan_series
-from video_guide.stage import bucket, read, read_json, recorded_usd, write_json
+from video_guide.stage import bucket, read, read_json, recorded_usd, write_json, write_meta
 from video_guide.step_config import step_config
 from video_guide.terms import explain_terms
 
@@ -54,19 +62,64 @@ def step_ledger(s3: Any, owner_id: str, step: str) -> Iterator[CostLedger]:
             s3.put_object(Bucket=bucket(), Key=key, Body=b"")
 
 
-def extract(event: dict, _context: object) -> dict:
+def _ingest(event: dict, extract: Callable[[bytes], str]) -> dict:
+    """Read the upload, extract its raw text, and store it for sanitize."""
     s3 = boto3.client("s3")
     document_key = event["document_key"]
     # An upload is stored at uploads/<document id>/<file name>.
-    _, document_id, filename = document_key.split("/", 2)
+    document_id = document_key.split("/", 2)[1]
+    raw_key = f"documents/{document_id}/raw.txt"
+    raw = extract(read(s3, document_key))
+    s3.put_object(
+        Bucket=bucket(),
+        Key=raw_key,
+        Body=raw.encode("utf-8"),
+        ContentType="text/plain; charset=utf-8",
+    )
+    return {"document_key": document_key, "document_id": document_id, "raw_key": raw_key}
+
+
+def ingest_text(event: dict, _context: object) -> dict:
+    """The branch for .txt and .md uploads."""
+    return _ingest(event, extract_plain_text)
+
+
+def ingest_pdf(event: dict, _context: object) -> dict:
+    return _ingest(event, extract_pdf)
+
+
+def ingest_docx(_event: dict, _context: object) -> dict:
+    """Word files are not supported yet: rejected before any read or model call."""
+    raise DocumentRejected(DOCX_REJECTED)
+
+
+def sanitize(event: dict, _context: object) -> dict:
+    """Write the text every later stage reads, and the ingest fragment."""
+    s3 = boto3.client("s3")
+    document_key, document_id = event["document_key"], event["document_id"]
+    text = clean_text(read(s3, event["raw_key"]).decode("utf-8"))
     text_key = f"documents/{document_id}/text.txt"
     s3.put_object(
         Bucket=bucket(),
         Key=text_key,
-        Body=extract_text(filename, read(s3, document_key)).encode("utf-8"),
+        Body=text.encode("utf-8"),
         ContentType="text/plain; charset=utf-8",
     )
+    fragment = {
+        "source_document": document_key,
+        "extension": extension_of(document_key).lstrip("."),
+        "characters": len(text),
+    }
+    write_meta(s3, document_id, "ingest", fragment)
     return {"document_key": document_key, "document_id": document_id, "text_key": text_key}
+
+
+def extract(event: dict, _context: object) -> dict:
+    """Compatibility entry point for the deployed workflow: its branch, then sanitize.
+
+    T-workflow replaces it with a Choice over the ingest handlers, and deletes it.
+    """
+    return sanitize(_ingest(event, branch_of(event["document_key"])), None)
 
 
 def plan(event: dict, _context: object) -> dict:

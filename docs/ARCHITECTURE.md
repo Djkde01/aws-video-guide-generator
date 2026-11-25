@@ -6,7 +6,12 @@ An AWS Step Functions workflow turns an uploaded document into MP4 videos stored
 
 ```mermaid
 flowchart TD
-    A[Upload document to S3] --> B[Extract text with pypdf]
+    A[Upload document to S3] --> X{Extension}
+    X -->|txt, md| T[Ingest text: decode UTF-8]
+    X -->|pdf| F[Ingest PDF with pypdf]
+    X -->|docx| W[Reject: not supported yet]
+    T --> B[Sanitize the text]
+    F --> B
     B --> C[Plan series: topics, video count, durations]
     C --> D[Write script for each video]
     D --> E[Verify literal quotes, numbers and quotes on cards in code]
@@ -18,7 +23,8 @@ flowchart TD
 
 | Step | Input | Output | Service or tool |
 |------|-------|--------|-----------------|
-| Extract text | Document in S3 | Plain text | pypdf on Lambda |
+| Ingest, one branch per extension | `uploads/<doc>/<file>` | Raw text at `documents/<doc>/raw.txt` | A UTF-8 decode, or pypdf, on Lambda |
+| Sanitize | `documents/<doc>/raw.txt` | `documents/<doc>/text.txt` and the ingest fragment | Code on Lambda |
 | Plan series | Text | Topics, count, durations | Mistral Large 3 on Bedrock |
 | Write script | Topic | Structured script with narrative beats | Mistral Large 3, structured output |
 | Verify quotes | Script and text | Accepted script, or one retry; cards checked against their templates and the text | Code on Lambda |
@@ -42,6 +48,19 @@ Audio duration sets the timing: narration is synthesized one zone at a time, and
 - **Illustrations and cards.** The first moment of each of those beats and every 3rd after it shows its vector scene; the others hold their card still. A hierarchy's bullets each show from the zone their anchor opens. A card's other parts, a section or a comparison's second number, reveal across the zones of its moment without moving. A moment whose card cannot be shown shows its own scene. The script step stores only the cards shown, so the stored script says which moments show their scene. It is the only step allowed to call the script model.
 - **Vector scenes.** The script names the video's human protagonist once, female or male, and each moment's scene picks a mood, an optional companion (the robot, or the other human as a teammate) and one panel of five kinds, filled within word limits (`scenes.py`). Code checks every scene in the script step: an unknown mood or companion becomes neutral or none, and a panel that breaks its kind becomes a task list restating its moment, its card's headline or its first sentence. `plan_segments` resolves the characters, and the render props carry each scene moment as a `scene` shot that `video/src/scenes.tsx` draws; a script stored before scenes plans with that fallback.
 - **Card templates.** The script model picks one of six templates per card and fills its fields: statement, hierarchy (title, subtitle, text, bullets), sections, number, comparison of two numbers, and quote. Code checks each card in the script step: a card that breaks its template becomes a statement, a number or quote not found verbatim in the document drops its card, and two card frames in a row never share a template; a repeat after a fallback shows its moment's scene instead. The opener and the closing are statement cards. Every text on screen, cards and beat visuals, uses Atkinson Hyperlegible, installed in the Lambda image.
+
+### Ingest
+
+Each extension has its own handler in `handlers/steps.py`, and each reads the upload by its key and returns only keys and ids:
+
+| Handler | Reads | Writes | Returns | Rejects |
+|---------|-------|--------|---------|---------|
+| `ingest_text` (`.txt`, `.md`) | `uploads/<doc>/<file>` | `documents/<doc>/raw.txt` | `document_key`, `document_id`, `raw_key` | Over the size limit, not UTF-8, empty |
+| `ingest_pdf` | `uploads/<doc>/<file>` | `documents/<doc>/raw.txt` | the same | Over the size or page limit, encrypted, unreadable, no text layer |
+| `ingest_docx` | nothing | nothing | raises `DocumentRejected` | Every Word file, until a docx branch is built |
+| `sanitize` | `raw_key` | `documents/<doc>/text.txt`, `documents/<doc>/meta/ingest.json` | `document_key`, `document_id`, `text_key` | Empty once sanitized, over the character limit |
+
+Sanitize (`extract.sanitize_text`) applies, in this order: `\r\n` and `\r` become `\n`; Unicode NFC; control characters other than tab and newline are removed; spaces that end a line are removed; 3 or more newlines in a row become 2. It changes nothing else: no case, punctuation, quote marks, hyphenation or spaces inside a line, so a quote found in the raw text is still found in the sanitized text. These rules await the owner's confirmation. The ingest fragment holds `source_document`, `extension` and `characters`. The workflow's Choice branches on the lowercased extension of `$.document_key`; until `T-workflow` wires it, the `extract` handler runs the matching branch and then sanitize.
 
 ## Orchestration
 
