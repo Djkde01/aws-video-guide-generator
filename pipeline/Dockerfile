@@ -15,6 +15,8 @@ RUN pip install --no-cache-dir uv==0.12.19 \
     && pip install --no-cache-dir awslambdaric==4.2.3
 
 COPY src/video_guide ./video_guide
+# The prompt loader looks two levels above the package: /app/video_guide reads /prompts.
+COPY prompts/ /prompts/
 COPY spikes/render_handler.py ./
 ENV PYTHONPATH=/app
 ENTRYPOINT ["python", "-m", "awslambdaric"]

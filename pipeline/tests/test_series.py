@@ -7,8 +7,12 @@ from video_guide import config
 from video_guide.cost import CostLedger, SpendLimitExceeded
 from video_guide.limits import Limits
 from video_guide.model_call import ModelResponseInvalid
-from video_guide.schemas import SERIES_SCHEMA
-from video_guide.series import SeriesPlanRejected, plan_series
+from video_guide.prompts import load_prompt
+from video_guide.schemas import PLAN_REVIEW_SCHEMA, SERIES_SCHEMA
+from video_guide.series import plan_series
+from video_guide.stage import StageError
+
+PASSED = json.dumps({"pass": True, "remarks": []})
 
 
 def ledger():
@@ -26,7 +30,19 @@ def videos(*minutes):
 
 
 def plan(fake_bedrock, response, limits=config.DEFAULT_LIMITS):
-    return plan_series(fake_bedrock(response), ledger(), "doc", "Document text", limits)
+    return plan_series(fake_bedrock(response, PASSED), ledger(), "doc", "Document text", limits)
+
+
+def review(*remarks):
+    return json.dumps({"pass": not remarks, "remarks": list(remarks)})
+
+
+def schema_of(request):
+    return json.loads(request["outputConfig"]["textFormat"]["structure"]["jsonSchema"]["schema"])
+
+
+def last_message(request):
+    return request["messages"][-1]["content"][0]["text"]
 
 
 def test_a_recorded_plan_within_limits_is_kept(fake_bedrock, recorded):
@@ -59,27 +75,29 @@ def test_the_default_and_demo_limits_are_the_agreed_values():
     assert config.DEMO_LIMITS == Limits(max_videos=1, min_minutes=3, max_minutes=4)
 
 
-def test_a_plan_with_no_videos_is_rejected(fake_bedrock):
-    with pytest.raises(SeriesPlanRejected):
-        plan(fake_bedrock, json.dumps({"videos": []}))
+@pytest.mark.parametrize(
+    "response",
+    [
+        json.dumps({"videos": []}),
+        json.dumps({"videos": [{"title": "T", "summary": " ", "minutes": 5}]}),
+        json.dumps({"videos": [{"title": " ", "summary": "S", "minutes": 5}]}),
+    ],
+    ids=["no videos", "blank summary", "blank title"],
+)
+def test_a_plan_failing_its_code_checks_three_times_raises_a_stage_error(fake_bedrock, response):
+    client = fake_bedrock(response, response, response)
 
+    with pytest.raises(StageError) as raised:
+        plan_series(client, ledger(), "doc", "Document text", config.DEFAULT_LIMITS)
 
-def test_a_video_with_a_blank_summary_is_rejected(fake_bedrock):
-    response = json.dumps({"videos": [{"title": "T", "summary": " ", "minutes": 5}]})
-
-    with pytest.raises(SeriesPlanRejected):
-        plan(fake_bedrock, response)
+    assert raised.value.stage == "plan"
+    assert len(client.requests) == 3
+    # The evaluator never sees a plan that failed its code checks.
+    assert all(schema_of(request) == SERIES_SCHEMA for request in client.requests)
 
 
 def test_minutes_written_as_a_whole_float_become_an_integer(fake_bedrock):
     assert plan(fake_bedrock, videos(5.0)).videos[0].minutes.__class__ is int
-
-
-def test_a_video_with_a_blank_title_is_rejected(fake_bedrock):
-    response = json.dumps({"videos": [{"title": " ", "summary": "S", "minutes": 5}]})
-
-    with pytest.raises(SeriesPlanRejected):
-        plan(fake_bedrock, response)
 
 
 @pytest.mark.parametrize(
@@ -98,7 +116,7 @@ def test_a_response_cut_at_the_token_limit_is_rejected(fake_bedrock):
 
 
 def test_the_request_states_the_limits_and_uses_the_series_schema(fake_bedrock):
-    client = fake_bedrock(videos(4))
+    client = fake_bedrock(videos(4), PASSED)
 
     plan_series(client, ledger(), "doc", "Document text", config.DEMO_LIMITS)
 
@@ -111,18 +129,22 @@ def test_the_request_states_the_limits_and_uses_the_series_schema(fake_bedrock):
     assert json.loads(json_schema["schema"]) == SERIES_SCHEMA
 
 
-def test_the_call_records_its_cost_under_the_document(fake_bedrock):
+def test_every_call_the_evaluator_included_records_its_cost_under_the_document(fake_bedrock):
     costs = ledger()
-    client = fake_bedrock(videos(4), input_tokens=1_000, output_tokens=2_000)
+    client = fake_bedrock(
+        videos(4), review({"video": 1, "change": "Narrow it"}), videos(4), PASSED,
+        input_tokens=1_000, output_tokens=2_000,
+    )  # fmt: skip
 
     plan_series(client, costs, "doc", "Text", config.DEFAULT_LIMITS)
 
-    assert costs.video_total("doc") == Decimal("0.0035")
+    assert len(client.requests) == 4
+    assert costs.video_total("doc") == 4 * Decimal("0.0035")
 
 
 def test_a_call_over_the_spend_limit_never_reaches_the_model(fake_bedrock):
     costs = CostLedger(limit_usd=Decimal("0.001"))
-    client = fake_bedrock(videos(4))
+    client = fake_bedrock(videos(4), PASSED)
 
     with pytest.raises(SpendLimitExceeded):
         plan_series(client, costs, "doc", "Text", config.DEFAULT_LIMITS)
@@ -133,3 +155,110 @@ def test_a_call_over_the_spend_limit_never_reaches_the_model(fake_bedrock):
 def test_every_object_in_the_schema_closes_its_properties():
     assert SERIES_SCHEMA["additionalProperties"] is False
     assert SERIES_SCHEMA["properties"]["videos"]["items"]["additionalProperties"] is False
+
+
+def test_an_evaluator_call_over_the_spend_limit_never_reaches_the_model(fake_bedrock):
+    # The plan call spends past the limit, so the evaluator's guard refuses its call.
+    costs = CostLedger(limit_usd=Decimal("0.01"))
+    client = fake_bedrock(videos(4), PASSED, input_tokens=100_000)
+
+    with pytest.raises(SpendLimitExceeded):
+        plan_series(client, costs, "doc", "Text", config.DEFAULT_LIMITS)
+
+    assert len(client.requests) == 1
+
+
+def test_a_plan_that_passes_its_checks_goes_to_the_evaluator_once(fake_bedrock):
+    client = fake_bedrock(videos(4, 5), PASSED)
+
+    result = plan_series(client, ledger(), "doc", "El documento.", config.DEFAULT_LIMITS)
+
+    assert [video.minutes for video in result.videos] == [4, 5]
+    assert result.remarks == []
+    assert result.rounds == 1
+    assert result.passed is True
+    evaluator = client.requests[1]
+    assert schema_of(evaluator) == PLAN_REVIEW_SCHEMA
+    assert evaluator["system"][0]["text"] == load_prompt("plan-evaluator")
+    # The evaluator reads the document and the plan, each as data.
+    sent = last_message(evaluator)
+    assert "<document>\nEl documento.\n</document>" in sent
+    plan_block = sent[sent.index("<plan>") : sent.index("</plan>")]
+    assert '"title": "T1"' in plan_block and '"minutes": 5' in plan_block
+
+
+def test_a_remark_reruns_the_plan_with_that_feedback(fake_bedrock):
+    remark = {"video": 2, "change": "El video 2 repite el tema del video 1."}
+    client = fake_bedrock(videos(4, 5), review(remark), videos(4), PASSED)
+
+    result = plan_series(client, ledger(), "doc", "Text", config.DEFAULT_LIMITS)
+
+    assert len(client.requests) == 4
+    assert [schema_of(request) for request in client.requests] == [
+        SERIES_SCHEMA, PLAN_REVIEW_SCHEMA, SERIES_SCHEMA, PLAN_REVIEW_SCHEMA,
+    ]  # fmt: skip
+    rerun = client.requests[2]
+    # The rerun holds the first plan as the model's answer, then the remark as feedback.
+    assert rerun["messages"][1]["content"][0]["text"] == videos(4, 5)
+    assert "El video 2 repite el tema del video 1." in last_message(rerun)
+    assert "<feedback>" in last_message(rerun)
+    assert len(result.videos) == 1
+    assert result.remarks == []
+    assert result.rounds == 2
+
+
+def test_remarks_after_the_last_rerun_keep_the_last_plan_and_the_open_remarks(fake_bedrock):
+    first, last = {"video": 1, "change": "Primero"}, {"video": 1, "change": "Sigue amplio"}
+    client = fake_bedrock(
+        videos(4), review(first), videos(5), review(first), videos(6), review(last)
+    )
+
+    result = plan_series(client, ledger(), "doc", "Text", config.DEFAULT_LIMITS)
+
+    assert len(client.requests) == 6
+    assert [video.minutes for video in result.videos] == [6]
+    assert result.remarks == [last]
+    assert result.rounds == 3
+
+
+def test_a_failed_code_check_reruns_with_its_reason_and_skips_the_evaluator(fake_bedrock):
+    client = fake_bedrock(json.dumps({"videos": []}), videos(4), PASSED)
+
+    result = plan_series(client, ledger(), "doc", "Text", config.DEFAULT_LIMITS)
+
+    assert [schema_of(request) for request in client.requests] == [
+        SERIES_SCHEMA, SERIES_SCHEMA, PLAN_REVIEW_SCHEMA,
+    ]  # fmt: skip
+    assert "no videos" in last_message(client.requests[1])
+    assert result.rounds == 2
+
+
+def test_a_code_check_failing_after_an_evaluator_rerun_still_raises(fake_bedrock):
+    empty = json.dumps({"videos": []})
+    client = fake_bedrock(videos(4), review({"video": 1, "change": "x"}), empty, empty)
+
+    with pytest.raises(StageError, match="no videos"):
+        plan_series(client, ledger(), "doc", "Text", config.DEFAULT_LIMITS)
+
+    assert len(client.requests) == 4
+
+
+def test_a_fail_without_remarks_keeps_the_plan_and_records_the_fail(fake_bedrock):
+    client = fake_bedrock(videos(4), json.dumps({"pass": False, "remarks": []}))
+
+    result = plan_series(client, ledger(), "doc", "Text", config.DEFAULT_LIMITS)
+
+    # Nothing to act on, so no rerun: the plan stands and the fail is recorded.
+    assert len(client.requests) == 2
+    assert [video.minutes for video in result.videos] == [4]
+    assert result.passed is False
+    assert result.remarks == []
+    assert result.rounds == 1
+
+
+def test_the_evaluator_schema_closes_its_objects():
+    assert PLAN_REVIEW_SCHEMA["additionalProperties"] is False
+    assert PLAN_REVIEW_SCHEMA["required"] == ["pass", "remarks"]
+    remark = PLAN_REVIEW_SCHEMA["properties"]["remarks"]["items"]
+    assert remark["additionalProperties"] is False
+    assert remark["required"] == ["video", "change"]

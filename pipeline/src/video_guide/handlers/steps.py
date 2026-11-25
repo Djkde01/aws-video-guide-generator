@@ -32,7 +32,16 @@ from video_guide.render import narrated_zones, plan_segments
 from video_guide.render_props import render_props as plan_render_props
 from video_guide.script import transcript, write_script
 from video_guide.series import PlannedVideo, plan_series
-from video_guide.stage import bucket, read, read_json, recorded_usd, write_json, write_meta
+from video_guide.stage import (
+    StageError,
+    bucket,
+    planned_video,
+    read,
+    read_json,
+    recorded_usd,
+    write_json,
+    write_meta,
+)
 from video_guide.step_config import step_config
 from video_guide.terms import explain_terms
 
@@ -123,6 +132,7 @@ def extract(event: dict, _context: object) -> dict:
 
 
 def plan(event: dict, _context: object) -> dict:
+    """Plan the series, store it at documents/<id>/plan.json, and return its key and video ids."""
     s3 = boto3.client("s3")
     limits = Limits(
         max_videos=int(os.environ["MAX_VIDEOS"]),
@@ -131,6 +141,11 @@ def plan(event: dict, _context: object) -> dict:
     )
     document_id = event["document_id"]
     text = read(s3, event["text_key"]).decode("utf-8")
+    # Checked before any paid call: sanitize already refuses both, so these only catch a bad state.
+    if not text.strip():
+        raise StageError("plan", "The document has no text to plan from.")
+    if not (1 <= limits.max_videos and limits.min_minutes <= limits.max_minutes):
+        raise StageError("plan", "The deployment's video limits contradict each other.")
     with step_ledger(s3, document_id, "plan") as ledger:
         series = plan_series(
             boto3.client("bedrock-runtime", config=BEDROCK_CONFIG),
@@ -140,26 +155,37 @@ def plan(event: dict, _context: object) -> dict:
             limits,
         )
     total = len(series.videos)
+    videos = [
+        {
+            "video_id": f"{document_id}-{position}",
+            "title": video.title,
+            "summary": video.summary,
+            "minutes": video.minutes,
+            "position": position,
+            "total": total,
+        }
+        for position, video in enumerate(series.videos, start=1)
+    ]
+    plan_key = f"documents/{document_id}/plan.json"
+    write_json(s3, plan_key, {"videos": videos})
+    # What the API reads per video; the summaries and minutes stay in plan.json.
+    listed = [{key: v[key] for key in ("video_id", "title", "position", "total")} for v in videos]
+    evaluator = {"passed": series.passed, "rounds": series.rounds, "remarks": series.remarks}
+    write_meta(s3, document_id, "plan", {"videos": listed, "evaluator": evaluator})
     return {
-        **event,
-        "videos": [
-            {
-                "video_id": f"{document_id}-{position}",
-                "title": video.title,
-                "summary": video.summary,
-                "minutes": video.minutes,
-                "position": position,
-                "total": total,
-            }
-            for position, video in enumerate(series.videos, start=1)
-        ],
+        "document_key": event["document_key"],
+        "document_id": document_id,
+        "text_key": event["text_key"],
+        "plan_key": plan_key,
+        "video_ids": [video["video_id"] for video in videos],
     }
 
 
 def script(event: dict, _context: object) -> dict:
     s3 = boto3.client("s3")
-    video = event["video"]
-    video_id = video["video_id"]
+    video_id = event["video_id"]
+    # A replay writes under its own id but plans from the run's video.
+    video = planned_video(s3, event["plan_key"], event.get("replay_of", video_id), "script")
     text = read(s3, event["text_key"]).decode("utf-8")
     client = boto3.client("bedrock-runtime", config=BEDROCK_CONFIG)
     with step_ledger(s3, video_id, "script") as ledger:
@@ -195,7 +221,7 @@ def audio_prefix(video_id: str) -> str:
 def narrate(event: dict, _context: object) -> dict:
     s3 = boto3.client("s3")
     polly = boto3.client("polly")
-    video_id = event["video"]["video_id"]
+    video_id = event["video_id"]
     prefix = audio_prefix(video_id)
     timing = {}
     with step_ledger(s3, video_id, "narrate") as ledger:
@@ -212,7 +238,7 @@ def narrate(event: dict, _context: object) -> dict:
 def render_props(event: dict, _context: object) -> dict:
     """Plan what the Remotion render draws. The Node render Lambda in video/ reads the props."""
     s3 = boto3.client("s3")
-    video_id = event["video"]["video_id"]
+    video_id = event["video_id"]
     props = plan_render_props(
         plan_segments(read_json(s3, event["script_key"])),
         read_json(s3, event["timing_key"]),
@@ -227,8 +253,8 @@ def render_props(event: dict, _context: object) -> dict:
 def store_metadata(event: dict, _context: object) -> dict:
     """Store what the web app shows. S3 is enough for one tenant and a handful of videos."""
     s3 = boto3.client("s3")
-    video = event["video"]
-    video_id = video["video_id"]
+    video_id = event["video_id"]
+    video = planned_video(s3, event["plan_key"], video_id, "store_metadata")
     document_id = event["document_id"]
     # Planning the series served every video in it, so each carries an equal share.
     share = recorded_usd(s3, f"costs/{document_id}/") / video["total"]

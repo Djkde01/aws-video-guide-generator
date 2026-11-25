@@ -25,7 +25,7 @@ flowchart TD
 |------|-------|--------|-----------------|
 | Ingest, one branch per extension | `uploads/<doc>/<file>` | Raw text at `documents/<doc>/raw.txt` | A UTF-8 decode, or pypdf, on Lambda |
 | Sanitize | `documents/<doc>/raw.txt` | `documents/<doc>/text.txt` and the ingest fragment | Code on Lambda |
-| Plan series | Text | Topics, count, durations | Mistral Large 3 on Bedrock |
+| Plan series | `documents/<doc>/text.txt` | `documents/<doc>/plan.json` and the plan fragment | Mistral Large 3 on Bedrock, then an evaluator call |
 | Write script | Topic | Structured script with narrative beats | Mistral Large 3, structured output |
 | Verify quotes | Script and text | Accepted script, or one retry; cards checked against their templates and the text | Code on Lambda |
 | Narration | Script zones | Audio in S3, duration per zone | Amazon Polly generative |
@@ -34,6 +34,12 @@ flowchart TD
 | Concat | The chunks and the render props | `videos/<id>/video.mp4` and `meta/concat.json` | Remotion's `combineChunks` and its bundled ffmpeg, on the Render image |
 
 The workflow runs Script, Narrate, Maps, RenderProps and Render in that order. Maps draws nothing any more: it passes an empty `visuals` to RenderProps until the workflow drops it. The script already says what each moment shows, so the cards, scenes and maps do not depend on the narration; Render takes each frame's length from the recorded audio.
+
+The Plan stage refuses an empty text or impossible limits with `StageError` before any model call. It plans, checks the plan in code (at least one video, each with a title and a summary; extra videos dropped and minutes clamped to the limits), and sends a plan that passes to an evaluator with the document. A failed check or the evaluator's remarks rerun the plan with that feedback, at most 2 reruns, so at most 3 plans and 3 evaluator calls; a plan that fails its checks is never evaluated. A check still failing after the last rerun fails the stage; open remarks do not: the last plan stands and the fragment keeps them. It stores `documents/<doc>/plan.json` with, per video, `video_id`, `title`, `summary`, `minutes`, `position` and `total`, then the plan fragment with `videos` and `evaluator` (`passed`, `rounds`, `remarks`). It returns `document_key`, `document_id`, `text_key`, `plan_key` and `video_ids`, nothing else. A Plan stage evaluator that fails a plan without remarks gives nothing to rerun on, so the plan stands with `passed` false and no remarks.
+
+Each per-video step takes `{document_key, document_id, text_key, plan_key, video_id, ...}`, the shape a Map over `video_ids` gives it, and reads the title, summary, minutes, position and total from `plan.json` with `stage.planned_video`, which raises `StageError` for an id the plan does not hold. A replay keeps the run's id in `replay_of` to read its plan entry; a run recorded before this change, whose state carries a `video` object, is refused.
+
+Prompts live in `pipeline/prompts/<name>.md` and load with `prompts.load_prompt`; `prompts.fill` replaces only the named `{placeholders}`. The loader reads the `prompts/` directory beside `src/`, which the image copies to `/prompts/`. The Plan stage reads `plan.md`, `plan-feedback.md` and `plan-evaluator.md`; the other steps' prompts still live in their modules.
 
 Audio duration sets the timing: narration is synthesized one zone at a time, and each zone's length decides how long its scene, card or map stage stays on screen.
 
@@ -96,7 +102,7 @@ Single-tenant CDK stack in TypeScript, deployed to `us-west-2`. The Python Lambd
 | Video metadata | One fragment per stage at `videos/<video id>/meta/<stage>.json` or `documents/<document id>/meta/<stage>.json`, and the legacy `videos/<video id>/metadata.json` | One tenant and a handful of videos need no database. Move to DynamoDB if listing by prefix gets slow |
 | Spend records | Empty objects at `costs/<owner>/<step>/<attempt>/<usd>` | Listing them gives the total in one call, and retries add to it instead of replacing it |
 
-Each video's metadata also holds `steps` (in the Script fragment once Script writes one): for the plan, script and narrate steps, the model or voice, its parameters and a SHA-256 hash of the step's prompt templates (`step_config.py`). The hash names a configuration and holds no document text, so two runs can be compared step by step.
+Each video's metadata also holds `steps` (in the Script fragment once Script writes one): for the plan, script and narrate steps, the model or voice, its parameters and a SHA-256 hash of the step's prompt templates (`step_config.py`); for the plan, that hash covers its three prompt files. The hash names a configuration and holds no document text, so two runs can be compared step by step.
 
 ### Stage contract and metadata fragments
 

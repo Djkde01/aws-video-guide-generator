@@ -38,6 +38,14 @@ def read_json(s3: Any, key: str) -> Any:
     return json.loads(read(s3, key))
 
 
+def planned_video(s3: Any, plan_key: str, video_id: str, stage: str) -> dict:
+    """The Plan stage's entry for one video, read from plan.json by its id."""
+    for video in read_json(s3, plan_key)["videos"]:
+        if video["video_id"] == video_id:
+            return video
+    raise StageError(stage, f"The plan at {plan_key} holds no video {video_id}.")
+
+
 def write_json(s3: Any, key: str, value: Any) -> None:
     s3.put_object(
         Bucket=bucket(),

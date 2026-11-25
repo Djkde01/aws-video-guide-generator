@@ -27,6 +27,29 @@ SERIES_SCHEMA = {
     "additionalProperties": False,
 }
 
+# The plan evaluator's answer: pass, or one remark per problem. video is the position of the video
+# it concerns, or 0 for the series as a whole.
+PLAN_REVIEW_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "pass": {"type": "boolean"},
+        "remarks": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "video": {"type": "integer"},
+                    "change": {"type": "string"},
+                },
+                "required": ["video", "change"],
+                "additionalProperties": False,
+            },
+        },
+    },
+    "required": ["pass", "remarks"],
+    "additionalProperties": False,
+}
+
 # One visual per concept and expansion beat. Every field is required, so the model always
 # states its kind, and the fields of the other kinds stay empty. maps.visual_problem checks that.
 # A node's or row's anchor is a phrase copied from the beat's narration, where it is named.

@@ -4,6 +4,7 @@ import pytest
 from test_handlers import (
     DOCUMENT_KEY,
     NAMES_KEPT,
+    PLAN_PASSED,
     TERMS_KEPT,
     fake_aws,
     script_with_real_quote,
@@ -31,17 +32,14 @@ def stored_run(aws):
     written = script_with_real_quote()
     aws["bedrock-runtime"].texts = [
         json.dumps({"videos": [{"title": "El ciclo", "summary": "S", "minutes": 5}]}),
+        PLAN_PASSED,
         json.dumps(written),
         NAMES_KEPT,
         TERMS_KEPT,
     ]
     document = steps.plan(steps.extract({"document_key": DOCUMENT_KEY}, None), None)
-    state = {
-        "document_key": document["document_key"],
-        "document_id": document["document_id"],
-        "text_key": document["text_key"],
-        "video": document["videos"][0],
-    }
+    state = {key: value for key, value in document.items() if key != "video_ids"}
+    state["video_id"] = document["video_ids"][0]
     inputs = {}
     for name in ("Script", "Narrate", "Maps"):
         inputs[name] = state
@@ -51,9 +49,9 @@ def stored_run(aws):
 
 def test_step_input_takes_the_named_step_of_the_named_video():
     events = [
-        history_event("Render", {"video": {"video_id": "doc1-1"}, "n": 1}),
-        history_event("Render", {"video": {"video_id": "doc1-2"}, "n": 2}),
-        history_event("Narrate", {"video": {"video_id": "doc1-2"}, "n": 3}),
+        history_event("Render", {"video_id": "doc1-1", "n": 1}),
+        history_event("Render", {"video_id": "doc1-2", "n": 2}),
+        history_event("Narrate", {"video_id": "doc1-2", "n": 3}),
         {"type": "TaskStateExited", "stateExitedEventDetails": {"name": "Render"}},
     ]
 
@@ -61,7 +59,7 @@ def test_step_input_takes_the_named_step_of_the_named_video():
 
 
 def test_step_input_refuses_a_step_the_run_never_reached():
-    events = [history_event("Script", {"video": {"video_id": "doc1-1"}})]
+    events = [history_event("Script", {"video_id": "doc1-1"})]
 
     with pytest.raises(replay.ReplayRefused, match="never reached Render for doc1-1"):
         replay.step_input(events, "render", "doc1-1")
@@ -69,7 +67,18 @@ def test_step_input_refuses_a_step_the_run_never_reached():
 
 def test_replay_refuses_an_unknown_step(aws):
     with pytest.raises(replay.ReplayRefused, match="plan cannot be replayed"):
-        replay.replay_step("plan", {"video": {"video_id": "doc1-1"}}, "r1")
+        replay.replay_step("plan", {"video_id": "doc1-1"}, "r1")
+
+
+def test_replay_refuses_a_run_recorded_before_the_plan_was_stored_by_id(aws):
+    # Runs before plan.json carried the planned video in the state, which no step reads now.
+    old = {"document_id": "doc1", "video": {"video_id": "doc1-1", "title": "El ciclo"}}
+    events = [history_event("Script", old)]
+
+    with pytest.raises(replay.ReplayRefused, match="recorded before .*plan.json"):
+        replay.replay_step("script", replay.step_input(events, "script", "doc1-1"), "r1")
+
+    assert aws["bedrock-runtime"].calls == 0
 
 
 def test_replaying_narrate_writes_under_the_replay_prefix_and_keeps_the_run(aws, stored_run):
@@ -93,7 +102,11 @@ def test_a_replayed_model_step_records_its_spend_apart_from_the_run(aws, stored_
 
     before = set(aws["s3"].objects)
 
-    replay.replay_step("script", stored_run["Script"], "r1")
+    result = replay.replay_step("script", stored_run["Script"], "r1")
+
+    # The replay reads the run's planned video, and writes under its own id.
+    assert result["script_key"] == "videos/doc1-1-replay-r1/script.json"
+    assert stored_run["Script"]["video_id"] == "doc1-1"
 
     new_costs = [key for key in set(aws["s3"].objects) - before if key.startswith("costs/")]
     assert new_costs

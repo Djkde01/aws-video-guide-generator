@@ -30,7 +30,8 @@ def step_input(events: list[dict], step: str, video_id: str) -> dict:
         details = event.get("stateEnteredEventDetails")
         if event.get("type") == "TaskStateEntered" and details and details["name"] == name:
             state = json.loads(details["input"])
-            if state.get("video", {}).get("video_id") == video_id:
+            recorded = state.get("video_id", state.get("video", {}).get("video_id"))
+            if recorded == video_id:
                 found = state
     if found is None:
         raise ReplayRefused(f"The run never reached {name} for {video_id}")
@@ -42,7 +43,13 @@ def replay_step(step: str, state: dict, replay_id: str) -> dict:
     handler = REPLAYABLE.get(step)
     if handler is None:
         raise ReplayRefused(f"{step} cannot be replayed; replay one of: {', '.join(REPLAYABLE)}")
+    if "video_id" not in state:
+        raise ReplayRefused(
+            "This run was recorded before the plan was stored in plan.json and read by video id; "
+            "replay a run started after that change"
+        )
     replayed: dict[str, Any] = copy.deepcopy(state)
-    video_id = replayed["video"]["video_id"]
-    replayed["video"]["video_id"] = f"{video_id}-replay-{replay_id}"
+    video_id = replayed["video_id"]
+    replayed["video_id"] = f"{video_id}-replay-{replay_id}"
+    replayed["replay_of"] = state.get("replay_of", video_id)
     return handler(replayed, None)

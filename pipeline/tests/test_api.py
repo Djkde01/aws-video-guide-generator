@@ -496,9 +496,13 @@ def test_video_details_serve_what_the_pipeline_really_stores(s3):
     s3.objects[f"videos/{VIDEO_ID}/script.json"] = json.dumps(script).encode()
     s3.objects[f"costs/{VIDEO_ID}/script/one/0.50"] = b""
     s3.objects[f"costs/{DOCUMENT_ID}/plan/one/0.20"] = b""
+    plan_key = f"documents/{DOCUMENT_ID}/plan.json"
+    planned = {"video_id": VIDEO_ID, "title": "El ciclo", "position": 1, "total": 2}
+    s3.objects[plan_key] = json.dumps({"videos": [planned]}).encode()
     steps.store_metadata(
         {
-            "video": {"video_id": VIDEO_ID, "title": "El ciclo", "position": 1, "total": 2},
+            "video_id": VIDEO_ID,
+            "plan_key": plan_key,
             "document_id": DOCUMENT_ID,
             "document_key": DOCUMENT_KEY,
             "script_key": f"videos/{VIDEO_ID}/script.json",

@@ -15,6 +15,7 @@ from video_guide.extract import DocumentRejected
 from video_guide.handlers import steps
 from video_guide.render import narrated_zones, plan_segments
 from video_guide.script import LINE_BEATS, transcript
+from video_guide.stage import StageError
 
 FIXTURES = pathlib.Path(__file__).parent / "fixtures"
 BUCKET = "videoguide-test"
@@ -78,7 +79,9 @@ class FakePolly:
 
 @pytest.fixture
 def aws(monkeypatch):
-    return fake_aws(monkeypatch)
+    clients = fake_aws(monkeypatch)
+    store_plan(clients["s3"], PLANNED)
+    return clients
 
 
 def fake_aws(monkeypatch):
@@ -94,6 +97,24 @@ def fake_aws(monkeypatch):
     return clients
 
 
+# The plan the Plan stage left for doc1, which the per-video steps read by video id.
+PLAN_KEY = "documents/doc1/plan.json"
+PLANNED = {
+    "video_id": "doc1-1",
+    "title": "El ciclo",
+    "summary": "De la prueba al commit.",
+    "minutes": 5,
+    "position": 1,
+    "total": 1,
+}
+
+
+def store_plan(s3, *videos):
+    s3.objects[PLAN_KEY] = json.dumps({"videos": list(videos)}).encode()
+
+
+# The plan evaluator's answer when it has nothing to change.
+PLAN_PASSED = json.dumps({"pass": True, "remarks": []})
 # The fixture says Clara too soon in 2 moments; rewrites too short to use leave them as written.
 NAMES_KEPT = json.dumps({"narrations": ["", ""]})
 # The fixture says TXT and MD unexplained in one sentence; an empty rewrite leaves it as written.
@@ -112,14 +133,8 @@ def video_state(**extra):
         "document_key": DOCUMENT_KEY,
         "document_id": "doc1",
         "text_key": "documents/doc1/text.txt",
-        "video": {
-            "video_id": "doc1-1",
-            "title": "El ciclo",
-            "summary": "De la prueba al commit.",
-            "minutes": 5,
-            "position": 1,
-            "total": 1,
-        },
+        "plan_key": PLAN_KEY,
+        "video_id": "doc1-1",
         **extra,
     }
 
@@ -133,19 +148,16 @@ def test_every_step_finds_what_the_earlier_steps_left(aws):
     written = script_with_real_quote()
     aws["bedrock-runtime"].texts = [
         json.dumps({"videos": [planned]}),
+        PLAN_PASSED,
         json.dumps(written),
         NAMES_KEPT,
         TERMS_KEPT,
     ]
 
     document = steps.plan(steps.extract({"document_key": DOCUMENT_KEY}, None), None)
-    # The workflow's Map gives each video these fields of the state, and the video itself.
-    state = {
-        "document_key": document["document_key"],
-        "document_id": document["document_id"],
-        "text_key": document["text_key"],
-        "video": document["videos"][0],
-    }
+    # The workflow's Map over video_ids gives each video the plan's state and its own id.
+    state = {key: value for key, value in document.items() if key != "video_ids"}
+    state["video_id"] = document["video_ids"][0]
     for step in (steps.script, steps.narrate, steps.maps, steps.render_props):
         state = step(state, None)
     # The Remotion render Lambda in video/ adds the video it stores and its length.
@@ -175,36 +187,106 @@ def test_extract_rejects_an_unsupported_document(aws):
         steps.extract({"document_key": "uploads/doc1/guide.exe"}, None)
 
 
-def test_plan_lists_each_video_with_its_position_and_the_limits_of_the_deployment(aws, monkeypatch):
+PLAN_STATE = {
+    "document_key": DOCUMENT_KEY,
+    "document_id": "doc1",
+    "text_key": "documents/doc1/text.txt",
+}
+
+
+def test_plan_stores_the_plan_and_returns_its_key_and_the_video_ids(aws, monkeypatch):
     monkeypatch.setenv("MAX_VIDEOS", "1")
     monkeypatch.setenv("MAX_MINUTES", "4")
     planned = [
         {"title": "Uno", "summary": "S", "minutes": 9},
         {"title": "Dos", "summary": "S", "minutes": 5},
     ]
-    aws["bedrock-runtime"].texts = [json.dumps({"videos": planned})]
+    aws["bedrock-runtime"].texts = [json.dumps({"videos": planned}), PLAN_PASSED]
     aws["s3"].objects["documents/doc1/text.txt"] = DOCUMENT.encode()
 
-    state = steps.plan(
-        {
-            "document_key": DOCUMENT_KEY,
-            "document_id": "doc1",
-            "text_key": "documents/doc1/text.txt",
-        },
-        None,
-    )
+    state = steps.plan(PLAN_STATE, None)
 
-    assert state["videos"] == [
-        {
-            "video_id": "doc1-1",
-            "title": "Uno",
-            "summary": "S",
-            "minutes": 4,
-            "position": 1,
-            "total": 1,
-        }
-    ]
+    stored_plan = json.loads(aws["s3"].objects["documents/doc1/plan.json"])
+    assert stored_plan == {
+        "videos": [
+            {
+                "video_id": "doc1-1",
+                "title": "Uno",
+                "summary": "S",
+                "minutes": 4,
+                "position": 1,
+                "total": 1,
+            }
+        ]
+    }
+    assert state == {**PLAN_STATE, "plan_key": PLAN_KEY, "video_ids": ["doc1-1"]}
     assert len(cost_keys(aws["s3"], "costs/doc1/")) == 1
+
+
+def test_plan_writes_the_fragment_the_api_reads_with_the_open_remarks(aws):
+    remark = {"video": 1, "change": "Acota el tema."}
+    one = json.dumps({"videos": [{"title": "Uno", "summary": "S", "minutes": 5}]})
+    open_remarks = json.dumps({"pass": False, "remarks": [remark]})
+    aws["bedrock-runtime"].texts = [one, open_remarks] * 3
+    aws["s3"].objects["documents/doc1/text.txt"] = DOCUMENT.encode()
+
+    steps.plan(PLAN_STATE, None)
+
+    fragment = json.loads(aws["s3"].objects["documents/doc1/meta/plan.json"])
+    assert fragment["data"] == {
+        "videos": [{"video_id": "doc1-1", "title": "Uno", "position": 1, "total": 1}],
+        "evaluator": {"passed": False, "rounds": 3, "remarks": [remark]},
+    }
+
+
+def test_plan_records_a_fail_the_evaluator_gave_no_reason_for(aws):
+    one = json.dumps({"videos": [{"title": "Uno", "summary": "S", "minutes": 5}]})
+    aws["bedrock-runtime"].texts = [one, json.dumps({"pass": False, "remarks": []})]
+    aws["s3"].objects["documents/doc1/text.txt"] = DOCUMENT.encode()
+
+    steps.plan(PLAN_STATE, None)
+
+    fragment = json.loads(aws["s3"].objects["documents/doc1/meta/plan.json"])
+    assert fragment["data"]["evaluator"] == {"passed": False, "rounds": 1, "remarks": []}
+    assert aws["bedrock-runtime"].calls == 2
+
+
+@pytest.mark.parametrize(
+    ("step", "stage", "extra"),
+    [(steps.script, "script", {}),
+     (steps.store_metadata, "store_metadata",
+      {"script_key": "videos/doc1-9/script.json", "video_key": "v.mp4", "duration_seconds": 1.0})],
+    ids=["script", "store_metadata"],
+)  # fmt: skip
+def test_a_video_the_plan_does_not_hold_is_refused_before_any_model_call(aws, step, stage, extra):
+    aws["s3"].objects["documents/doc1/text.txt"] = DOCUMENT.encode()
+
+    with pytest.raises(StageError, match=f"{stage}: .*doc1-9") as refused:
+        step(video_state(**{**extra, "video_id": "doc1-9"}), None)
+
+    assert refused.value.stage == stage
+    assert aws["bedrock-runtime"].calls == 0
+    assert cost_keys(aws["s3"], "costs/") == []
+
+
+@pytest.mark.parametrize(
+    ("text", "variable", "value"),
+    [(b"  \n ", "MAX_VIDEOS", "5"), (DOCUMENT.encode(), "MAX_VIDEOS", "0"),
+     (DOCUMENT.encode(), "MIN_MINUTES", "11")],
+    ids=["empty text", "no videos allowed", "minimum over maximum"],
+)  # fmt: skip
+def test_plan_refuses_what_cannot_be_planned_before_any_model_call(
+    aws, monkeypatch, text, variable, value
+):
+    monkeypatch.setenv(variable, value)
+    aws["s3"].objects["documents/doc1/text.txt"] = text
+
+    with pytest.raises(StageError, match="plan"):
+        steps.plan(PLAN_STATE, None)
+
+    assert aws["bedrock-runtime"].calls == 0
+    assert cost_keys(aws["s3"], "costs/") == []
+    assert "documents/doc1/meta/plan.json" not in aws["s3"].objects
 
 
 def stored(s3, script, seconds=9.0):
@@ -337,7 +419,7 @@ def test_metadata_of_a_finished_video_holds_transcript_cost_duration_and_source(
         video_key="videos/doc1-1/video.mp4",
         duration_seconds=301.5,
     )
-    state["video"]["total"] = 2
+    store_plan(s3, {**PLANNED, "total": 2}, {**PLANNED, "video_id": "doc1-2", "position": 2})
 
     result = steps.store_metadata(state, None)
 

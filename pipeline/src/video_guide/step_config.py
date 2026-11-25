@@ -1,12 +1,13 @@
 """Which model, parameters and prompt each step used, so two runs compare step by step.
 
 The prompts are hashed from their templates, so a hash names a configuration and never holds
-document text.
+document text. The plan step's come from its files in pipeline/prompts/.
 """
 
 import hashlib
 
 from video_guide import config, quotes, script, series
+from video_guide.prompts import load_prompt
 
 
 def _sha256(*texts: str) -> str:
@@ -19,7 +20,11 @@ def step_config() -> dict:
         "plan": {
             **text_model,
             "max_tokens": series.MAX_OUTPUT_TOKENS,
-            "prompt_sha256": _sha256(series.SYSTEM_PROMPT),
+            "evaluator_max_tokens": series.EVALUATOR_MAX_TOKENS,
+            "max_reruns": series.MAX_RERUNS,
+            "prompt_sha256": _sha256(
+                *(load_prompt(name) for name in ("plan", "plan-feedback", "plan-evaluator"))
+            ),
         },
         "script": {
             **text_model,
