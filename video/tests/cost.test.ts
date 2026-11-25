@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { costKey, guardSpend, lambdaUsd, recordedUsd, SpendLimitExceeded } from "../lambda/cost.mjs";
-import { mediaKeys } from "../lambda/render.mjs";
 
 describe("AC-render-spend-recorded", () => {
   it("prices a render from its billed duration and memory, request included", () => {
@@ -29,22 +28,5 @@ describe("AC-render-spend-recorded", () => {
     expect(() => guardSpend(48.9, 0.2, 49)).toThrow(SpendLimitExceeded);
     expect(() => guardSpend(48.9, 0.2, 49)).toThrow(expect.objectContaining({ name: "SpendLimitExceeded" }));
     expect(() => guardSpend(48, 0.2, 49)).not.toThrow();
-  });
-});
-
-describe("render media", () => {
-  it("downloads every narration slot and every scene image the props name, once each", () => {
-    const props = {
-      audio: [
-        { src: "videos/v/audio/a.mp3", from: 0, frames: 10 },
-        { src: "videos/v/audio/b.mp3", from: 10, frames: 10 },
-      ],
-      shots: [
-        { kind: "image", image: "videos/v/scene-1.png" },
-        { kind: "card", card: {} },
-        { kind: "image", image: "videos/v/scene-1.png" },
-      ],
-    };
-    expect(mediaKeys(props)).toEqual(["videos/v/audio/a.mp3", "videos/v/audio/b.mp3", "videos/v/scene-1.png"]);
   });
 });

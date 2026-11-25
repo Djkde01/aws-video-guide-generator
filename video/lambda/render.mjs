@@ -1,5 +1,6 @@
-// The Render step: draws the render props the pipeline planned (videos/<id>/render-props.json)
-// with Remotion, stores videos/<id>/video.mp4 and records what the invocation cost.
+// The Render step, one chunk per invocation: draws the frames [chunk.from, chunk.to] (inclusive) of the render props
+// the pipeline planned (videos/<id>/render-props.json) with Remotion, video only, stores them as
+// videos/<id>/chunks/<index>.ts and records what the invocation cost. Concat joins the chunks and adds the audio.
 // It runs in the container built by video/Dockerfile, which holds the bundle and Chrome Headless Shell.
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
@@ -12,13 +13,22 @@ import { costKey, guardSpend, lambdaUsd, recordedUsd } from "./cost.mjs";
 // Built into the image by lambda/build.mjs. /var/task is read-only, so each render copies it.
 const SITE = fileURLToPath(new URL("../site", import.meta.url));
 
-/** Every S3 object the props play or show, once each. A URL plays as it is (src/props.ts). */
-export const mediaKeys = (props) => [
+// Each shot stays this many frames past its end, under the next one's fade in. Mirrors src/theme.ts.
+export const FADE_FRAMES = 12;
+
+/** The S3 images the chunk's frames show, once each. Audio is never needed: chunks are muted. A URL plays as it is. */
+export const chunkImageKeys = (props, { from, to }) => [
   ...new Set(
-    [...props.audio.map((slot) => slot.src), ...props.shots.filter((s) => s.kind === "image").map((s) => s.image)]
+    props.shots
+      .filter((shot) => shot.kind === "image" && shot.from <= to && shot.from + shot.frames + FADE_FRAMES > from)
+      .map((shot) => shot.image)
       .filter((src) => !/^https?:\/\//.test(src)),
   ),
 ];
+
+// The options every chunk renders with, so combineChunks can join them without re-encoding
+// (remotion.dev/docs/distributed-rendering; proved by scripts/check-chunks.mjs, which keeps its own copy).
+const CHUNK_OPTIONS = { codec: "h264-ts", muted: true, compositionStart: 0, numberOfGifLoops: null };
 
 // The render is cancelled this long before the Lambda timeout, so the handler can still record its cost.
 const DEADLINE_MARGIN_MS = 30_000;
@@ -96,7 +106,8 @@ export const makeHandler = ({
   const started = firstInvocation ? performance.timeOrigin : Date.now();
   firstInvocation = false;
   const memoryMb = Number(context.memoryLimitInMB);
-  const videoId = event.video.video_id;
+  const videoId = event.video_id;
+  const { index, from, to } = event.chunk;
   const work = await mkdtemp(join(tmpdir(), "render-"));
   const { cancelSignal, cancel } = makeCancelSignal();
   const deadline = setTimeout(cancel, Math.max(0, context.getRemainingTimeInMillis() - deadlineMarginMs));
@@ -106,11 +117,12 @@ export const makeHandler = ({
     const worstMs = Date.now() - started + context.getRemainingTimeInMillis();
     guardSpend(recordedUsd(await storage.listKeys("costs/")), lambdaUsd(worstMs, memoryMb), spendLimitUsd);
 
-    const props = JSON.parse(await storage.getText(event.render_props_key));
+    // Muted or not, Remotion fetches every <Audio> source it mounts; without the slots the frames are the same.
+    const props = { ...JSON.parse(await storage.getText(event.render_props_key)), audio: [] };
     const serveUrl = join(work, "site");
     await cp(site, serveUrl, { recursive: true });
     // staticFile(key) serves public/<key> from the bundle.
-    for (const key of mediaKeys(props)) {
+    for (const key of chunkImageKeys(props, { from, to })) {
       const file = join(serveUrl, "public", key);
       await mkdir(dirname(file), { recursive: true });
       await writeFile(file, await storage.getBytes(key));
@@ -119,20 +131,21 @@ export const makeHandler = ({
     // One browser for both, so a render opens Chrome once.
     browser = await launchChrome(open);
     const composition = await select({ serveUrl, id: "Video", inputProps: props, puppeteerInstance: browser });
-    const output = join(work, "video.mp4");
+    const output = join(work, "chunk.ts");
     await render({
+      ...CHUNK_OPTIONS,
       composition,
       serveUrl,
-      codec: "h264",
+      frameRange: [from, to],
       outputLocation: output,
       inputProps: props,
       cancelSignal,
       concurrency,
       puppeteerInstance: browser,
     });
-    const videoKey = `videos/${videoId}/video.mp4`;
-    await storage.put(videoKey, await readFile(output), "video/mp4");
-    return { ...event, video_key: videoKey, duration_seconds: props.durationInFrames / props.fps };
+    const chunkKey = `videos/${videoId}/chunks/${index}.ts`;
+    await storage.put(chunkKey, await readFile(output), "video/mp2t");
+    return { ...event, chunk_key: chunkKey };
   } finally {
     clearTimeout(deadline);
     if (browser) await bestEffort("close Chrome", () => browser.close({ silent: true }));
