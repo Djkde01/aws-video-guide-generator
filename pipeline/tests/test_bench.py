@@ -5,6 +5,7 @@ import sys
 from decimal import Decimal
 from pathlib import Path
 
+import pytest
 from conftest import SCRIPT_PASSED
 from test_script import DOCUMENT, video, with_words
 
@@ -190,6 +191,72 @@ def test_an_unexpected_error_stops_the_bench_and_keeps_the_runs_already_paid_for
     assert report["runs"] == 1
     assert Decimal(report["cost_usd"]) == 2 * USD_PER_CALL
     assert report["stopped"].startswith("guide run 2: IndexError")
+
+
+def test_the_bench_hands_over_the_report_so_far_after_every_finished_run(fake_bedrock, recorded):
+    good, _ = scripts(recorded)
+    client = fake_bedrock(*[json.dumps(good)] * 4)
+    cases = [
+        BenchCase(name="guide", document_text=DOCUMENT, video=video(5)),
+        BenchCase(name="other", document_text=DOCUMENT, video=video(5)),
+    ]
+    reports = []
+
+    report = bench_script(client, new_ledger, cases, runs=2, on_report=reports.append)
+
+    # Once per finished run, the case in progress included.
+    assert [r["runs"] for r in reports] == [1, 2, 3, 4]
+    assert [[d["name"] for d in r["documents"]] for r in reports] == [
+        ["guide"],
+        ["guide"],
+        ["guide", "other"],
+        ["guide", "other"],
+    ]
+    assert all(r["partial"] for r in reports)
+    assert Decimal(reports[0]["cost_usd"]) == 2 * USD_PER_CALL
+    assert "Partial: the bench is still running, or was stopped mid-run." in report_markdown(
+        reports[0]
+    )
+    # The finished report is the same as without the callback, and does not say partial.
+    assert "partial" not in report
+    assert {key: value for key, value in reports[-1].items() if key != "partial"} == report
+    assert "Partial" not in report_markdown(report)
+
+
+class _KilledAfter:
+    """Lets a number of model calls through, then stops the process as a time limit would."""
+
+    def __init__(self, client, calls):
+        self.client = client
+        self.calls = calls
+
+    def converse(self, **request):
+        if not self.calls:
+            raise KeyboardInterrupt
+        self.calls -= 1
+        return self.client.converse(**request)
+
+
+def test_a_bench_killed_mid_run_has_already_handed_over_every_finished_run(
+    fake_bedrock, recorded
+):
+    good, _ = scripts(recorded)
+    # Each run writes once and is evaluated once, so 4 calls finish 2 runs.
+    client = _KilledAfter(fake_bedrock(*[json.dumps(good)] * 3), calls=4)
+    case = BenchCase(name="guide", document_text=DOCUMENT, video=video(5))
+    reports = []
+
+    with pytest.raises(KeyboardInterrupt):
+        bench_script(client, new_ledger, [case], runs=3, on_report=reports.append)
+
+    last = reports[-1]
+    assert last["runs"] == 2
+    assert last["partial"] is True
+    assert Decimal(last["cost_usd"]) == 4 * USD_PER_CALL
+    # The check already refuses a partial report that holds fewer runs than asked for.
+    assert check_report(last, max_usd=Decimal("0.5"), min_runs=3) == [
+        "The bench holds 2 runs, fewer than 3"
+    ]
 
 
 def test_the_bench_refuses_a_call_that_would_pass_its_own_spend_cap(fake_bedrock, recorded):

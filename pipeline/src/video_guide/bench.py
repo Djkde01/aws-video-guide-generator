@@ -57,15 +57,52 @@ def _rates(counts: Counter, runs: int) -> dict[str, float]:
 
 
 def _bench_case(
-    client: Any, ledger_for: LedgerFor, case: BenchCase, runs: int, budget_usd: Decimal
+    client: Any,
+    ledger_for: LedgerFor,
+    case: BenchCase,
+    runs: int,
+    budget_usd: Decimal,
+    on_run: Callable[[dict], None],
 ) -> tuple[dict | None, str | None]:
-    """The case's report, or None when no run finished, and why the bench stopped, if it did."""
+    """The case's report, or None when no run finished, and why the bench stopped, if it did.
+
+    on_run gets the case's report so far after each finished run.
+    """
     target = case.video.minutes * script.WORDS_PER_MINUTE
     first, failed = Counter(), Counter()
     deviations, cycles, calls, rounds = [], [], [], []
     cost = Decimal(0)
     done = dropped = passed = 0
     stopped = None
+
+    def report() -> dict:
+        return {
+            "name": case.name,
+            "minutes": case.video.minutes,
+            "runs": done,
+            "accepted": len(cycles),
+            "first_answer_rejected": dict(sorted(first.items())),
+            "rejection_rate": _rates(first, done),
+            "failed": dict(sorted(failed.items())),
+            # Quotes still not in the document after the last rewrite, emptied in accepted scripts.
+            "quotes_dropped": dropped,
+            "words": {
+                "target": target,
+                "mean_deviation": round(sum(deviations) / len(deviations), 3),
+                "worst_deviation": max(deviations, key=abs),
+            }
+            if deviations
+            else None,
+            "cycles": {"mean": sum(cycles) / len(cycles), "min": min(cycles), "max": max(cycles)}
+            if cycles
+            else None,
+            "calls_per_script": sum(calls) / done,
+            # Over accepted scripts only: a rejected one never reached a verdict to keep.
+            "evaluator_passed": passed,
+            "rounds_per_script": sum(rounds) / len(rounds) if rounds else None,
+            "cost_usd": str(cost),
+        }
+
     rejections = _Rejections()
     script.LOGGER.addHandler(rejections)
     try:
@@ -107,57 +144,13 @@ def _bench_case(
                 words = sum(len(s.split()) for s in script.narrated_segments(written.script))
                 deviations.append(round((words - target) / target, 3))
                 cycles.append(len(written.script["cycles"]))
+            on_run(report())
     finally:
         script.LOGGER.removeHandler(rejections)
-    if not done:
-        return None, stopped
-    return {
-        "name": case.name,
-        "minutes": case.video.minutes,
-        "runs": done,
-        "accepted": len(cycles),
-        "first_answer_rejected": dict(sorted(first.items())),
-        "rejection_rate": _rates(first, done),
-        "failed": dict(sorted(failed.items())),
-        # Quotes still not in the document after the last rewrite, emptied in accepted scripts.
-        "quotes_dropped": dropped,
-        "words": {
-            "target": target,
-            "mean_deviation": round(sum(deviations) / len(deviations), 3),
-            "worst_deviation": max(deviations, key=abs),
-        }
-        if deviations
-        else None,
-        "cycles": {"mean": sum(cycles) / len(cycles), "min": min(cycles), "max": max(cycles)}
-        if cycles
-        else None,
-        "calls_per_script": sum(calls) / done,
-        # Over accepted scripts only: a rejected one never reached a verdict to keep.
-        "evaluator_passed": passed,
-        "rounds_per_script": sum(rounds) / len(rounds) if rounds else None,
-        "cost_usd": str(cost),
-    }, stopped
+    return (report() if done else None), stopped
 
 
-def bench_script(
-    client: Any,
-    ledger_for: LedgerFor,
-    cases: Iterable[BenchCase],
-    runs: int,
-    max_usd: Decimal = Decimal("0.5"),
-) -> dict:
-    """Bench every case, spending at most max_usd in all.
-
-    An error other than a rejection stops the bench, and the report keeps every finished run.
-    """
-    documents, stopped = [], None
-    for case in cases:
-        spent = sum((Decimal(d["cost_usd"]) for d in documents), Decimal(0))
-        document, stopped = _bench_case(client, ledger_for, case, runs, max_usd - spent)
-        if document:
-            documents.append(document)
-        if stopped:
-            break
+def _total(documents: list[dict], max_usd: Decimal, stopped: str | None) -> dict:
     accepted = sum(document["accepted"] for document in documents)
     rounds = sum((d["rounds_per_script"] or 0) * d["accepted"] for d in documents)
     return {
@@ -169,6 +162,40 @@ def bench_script(
         "stopped": stopped,
         "documents": documents,
     }
+
+
+def bench_script(
+    client: Any,
+    ledger_for: LedgerFor,
+    cases: Iterable[BenchCase],
+    runs: int,
+    max_usd: Decimal = Decimal("0.5"),
+    on_report: Callable[[dict], None] = lambda report: None,
+) -> dict:
+    """Bench every case, spending at most max_usd in all.
+
+    An error other than a rejection stops the bench, and the report keeps every finished run.
+    on_report gets the report so far, marked "partial", after each finished run, so a caller that
+    stores it loses at most the run in flight when the process is stopped.
+    """
+    documents, stopped = [], None
+    for case in cases:
+        spent = sum((Decimal(d["cost_usd"]) for d in documents), Decimal(0))
+        document, stopped = _bench_case(
+            client,
+            ledger_for,
+            case,
+            runs,
+            max_usd - spent,
+            lambda so_far: on_report(
+                {**_total([*documents, so_far], max_usd, None), "partial": True}
+            ),
+        )
+        if document:
+            documents.append(document)
+        if stopped:
+            break
+    return _total(documents, max_usd, stopped)
 
 
 def check_report(
@@ -202,6 +229,9 @@ def report_markdown(report: dict) -> str:
         f"Runs: {report['runs']}. Cost: {report['cost_usd']} USD.",
         evaluated,
         f"Stopped early, at {report['stopped']}." if report.get("stopped") else "",
+        "Partial: the bench is still running, or was stopped mid-run."
+        if report.get("partial")
+        else "",
         "",
         "| Document | Accepted | First answer rejected | Failed | Words off target "
         "(mean, worst) | Cycles (mean, min, max) | Quotes dropped | Calls per script | "
