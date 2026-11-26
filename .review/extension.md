@@ -40,7 +40,7 @@ A Step Functions workflow on AWS (`us-west-2`) turns an uploaded PDF, TXT or MD 
 - The API merges fragments as untrusted data (`api._from_fragments`): every field is type-checked and a malformed fragment hides the video rather than failing the list.
 - Narrate shares one `CostLedger` across threads: records go through `_record` under its lock, and an error the workflow matches by name (`NAMED_FOR_THE_WORKFLOW`) must be re-raised unchanged.
 - Render draws video-only chunks; Concat joins them with `combineChunks` and adds the narration once. `RenderInternals.callFf` is internal to the pinned Remotion version: bumping it must rerun `check:chunks`.
-- Commits are Conventional Commits with scopes `pipeline`, `infra`, `web`, `docs`, `agents` (`docs/STANDARDS.md`; no scope is documented for `video/`), with no AI attribution. The active DWP plan is the only planning document; flag any `odd/tasks/` file.
+- Commits are Conventional Commits with scopes `pipeline`, `infra`, `web`, `video`, `docs`, `agents` (`docs/STANDARDS.md`), with no AI attribution. The active DWP plan is the only planning document; flag any `odd/tasks/` file.
 
 ## Test-strategy expectations
 

@@ -72,7 +72,7 @@ The layout for application code is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.m
 
 ### Commits and delivery
 
-- Use Conventional Commits, `type(scope): description`, with the scopes `pipeline`, `infra`, `web`, `docs` or `agents`.
+- Use Conventional Commits, `type(scope): description`, with the scopes `pipeline`, `infra`, `web`, `video`, `docs` or `agents`.
 - Do not add `Co-Authored-By` or any AI attribution to commits.
 - A plan contract may grant commits on a feature branch. Push, pull requests, merges and releases belong to the owner.
 - After each work-unit commit, run `gentle-ai review assess` and follow its result. When a review is due, pass the task and its criteria as `--request-context` on the preflight `gentle-ai review status`.

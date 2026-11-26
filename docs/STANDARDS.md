@@ -34,7 +34,7 @@ When this page and the linter configuration disagree, the configuration wins and
 
 ## Commits
 
-Conventional Commits with the scopes `pipeline`, `infra`, `web`, `docs` and `agents`. Keep tests and docs in the same commit as the behavior they cover. Do not add AI attribution.
+Conventional Commits with the scopes `pipeline`, `infra`, `web`, `video`, `docs` and `agents`. Keep tests and docs in the same commit as the behavior they cover. Do not add AI attribution.
 
 ## Anti-patterns
 
