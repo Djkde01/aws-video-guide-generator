@@ -3,7 +3,6 @@ import re
 import subprocess
 import xml.etree.ElementTree as ElementTree
 
-import jsonschema
 import pytest
 from test_handlers import FakeS3, fake_aws, recorded_script, video_state
 
@@ -221,44 +220,63 @@ def test_nodes_and_background_have_color():
     assert all(node["fillcolor"].startswith("#") for node in graph["objects"])
 
 
+# AC-map-errors-clean: no map error carries a label, a node id or Graphviz output quoting them.
+# Ids and labels are model output that may restate the document, and the errors reach the logs.
+MARKER = "Marcador"
+
+
 @pytest.mark.parametrize("end", ["source", "target"])
-def test_edge_naming_an_unknown_node_raises(end):
+def test_error_for_an_edge_naming_an_unknown_node_names_the_edge_not_the_id(end):
     concept_map = two_nodes("Uno")
-    concept_map["edges"][0][end] = "fantasma"
-    with pytest.raises(MapError, match="fantasma"):
+    concept_map["edges"][0][end] = MARKER
+    with pytest.raises(MapError, match=f"Edge 1 names a {end} node") as raised:
         map_layout(concept_map)
+    assert MARKER not in str(raised.value)
 
 
-def test_duplicate_node_id_raises():
+def test_error_for_a_duplicate_node_id_names_its_position_not_the_id():
     concept_map = two_nodes("Uno")
-    concept_map["nodes"][1]["id"] = "a"
-    with pytest.raises(MapError, match="duplicate.*'a'"):
+    for node in concept_map["nodes"]:
+        node["id"] = MARKER
+    concept_map["edges"] = []
+    with pytest.raises(MapError, match="Node 2 repeats") as raised:
         map_layout(concept_map)
+    assert MARKER not in str(raised.value)
 
 
 @pytest.mark.parametrize("label", ["", "   ", "nul\x00byte", "escape\x1b[0m", "\ud800"])
 def test_label_that_cannot_be_drawn_raises(label):
-    with pytest.raises(MapError, match="label"):
+    with pytest.raises(MapError, match="label of node 1"):
         map_layout(two_nodes(label))
 
 
 def test_label_that_cannot_be_drawn_is_not_quoted_in_the_error():
-    # The label is model output that may restate the document, and the error reaches the logs.
     with pytest.raises(MapError) as raised:
         map_layout(two_nodes("Despliegue\x00continuo"))
     assert "Despliegue" not in str(raised.value)
     assert "continuo" not in str(raised.value)
 
 
-def test_graphviz_failure_raises_with_its_reason():
-    # Graphviz cannot parse a quoted string this long.
-    with pytest.raises(MapError, match="syntax error"):
-        map_layout(two_nodes("x" * 40_000))
+def test_caption_that_cannot_be_drawn_is_not_quoted_in_the_error():
+    with pytest.raises(MapError, match="The caption") as raised:
+        map_layout(two_nodes("Uno"), f"{MARKER}\x00")
+    assert MARKER not in str(raised.value)
 
 
-def test_map_outside_the_schema_raises():
-    with pytest.raises(jsonschema.ValidationError):
-        map_layout({"nodes": [], "edges": []})
+def test_error_from_graphviz_keeps_its_exit_status_and_not_its_output():
+    # Graphviz cannot parse a quoted string this long, and its message quotes the string.
+    with pytest.raises(MapError, match="exit status 1") as raised:
+        map_layout(two_nodes(MARKER + "x" * 40_000))
+    assert MARKER not in str(raised.value)
+    assert "syntax error" not in str(raised.value)
+
+
+def test_error_for_a_map_outside_the_schema_names_where_not_its_text():
+    concept_map = graph({"nodes": [{"id": MARKER, "label": MARKER, "anchor": ""}], "edges": []})
+    with pytest.raises(MapError, match="schema at nodes/0") as raised:
+        map_layout(concept_map)
+    assert MARKER not in str(raised.value)
+    assert raised.value.__cause__ is None
 
 
 def test_a_caption_sits_below_the_map():

@@ -35,16 +35,16 @@ class MapError(Exception):
     pass
 
 
-def _checked(label: str) -> str:
-    if not label.strip() or UNDRAWABLE.search(label):
-        # The label is model output that may restate the document, so the error names only the rule.
-        raise MapError("A label is blank or holds a character that cannot be drawn")
-    return label
+def _checked(text: str, what: str) -> str:
+    if not text.strip() or UNDRAWABLE.search(text):
+        # The text is model output that may restate the document, so the error names only where.
+        raise MapError(f"{what} is blank or holds a character that cannot be drawn")
+    return text
 
 
 def _escaped(label: str) -> str:
     """Graphviz also expands \\N and \\G and HTML entities inside a quoted label."""
-    return _checked(label).replace("\\", "\\\\").replace('"', '\\"').replace("&", "&amp;")
+    return label.replace("\\", "\\\\").replace('"', '\\"').replace("&", "&amp;")
 
 
 def parts_of(visual: dict) -> list[dict]:
@@ -114,10 +114,8 @@ def visual_problem(visual: dict) -> str | None:
 
 def _caption_attributes(caption: str) -> str:
     wrapped = textwrap.fill(f"“{caption.strip()}”", CAPTION_CHARACTERS_PER_LINE)
-    return (
-        f'label="{_escaped(wrapped)}", labelloc=b, fontname="{FONT}", fontsize=30, '
-        'fontcolor="#4a3a28", '
-    )
+    label = _escaped(_checked(wrapped, "The caption"))
+    return f'label="{label}", labelloc=b, fontname="{FONT}", fontsize=30, fontcolor="#4a3a28", '
 
 
 def _is_deep(visual: dict) -> bool:
@@ -149,17 +147,19 @@ def _graph_lines(visual: dict) -> list[str]:
     deep = _is_deep(visual)
     lines = ["rankdir=LR;"] if deep else []
     for index, node in enumerate(visual["nodes"]):
+        # Errors name a node or an edge by its position: its id and label are model output.
         if node["id"] in names:
-            raise MapError(f"The map has a duplicate node id {node['id']!r}")
+            raise MapError(f"Node {index + 1} repeats the id of an earlier node")
         names[node["id"]] = f"n{index}"
+        checked = _checked(node["label"], f"The label of node {index + 1}")
         # Wrapped before escaping, so a line break never splits an escape sequence.
-        pieces = textwrap.wrap(_checked(node["label"]), DEEP_LABEL_CHARACTERS_PER_LINE)
-        label = "\\n".join(map(_escaped, pieces)) if deep else _escaped(node["label"])
+        pieces = textwrap.wrap(checked, DEEP_LABEL_CHARACTERS_PER_LINE)
+        label = "\\n".join(map(_escaped, pieces)) if deep else _escaped(checked)
         lines.append(f'n{index} [label="{label}"];')
-    for edge in visual["edges"]:
-        for end in (edge["source"], edge["target"]):
-            if end not in names:
-                raise MapError(f"An edge names the unknown node {end!r}")
+    for index, edge in enumerate(visual["edges"], start=1):
+        for end in ("source", "target"):
+            if edge[end] not in names:
+                raise MapError(f"Edge {index} names a {end} node the map does not hold")
         lines.append(f"{names[edge['source']]} -> {names[edge['target']]};")
     return lines
 
@@ -194,8 +194,9 @@ def _dot(source: str, what: str, *options: str) -> bytes:
             ["dot", *options], input=source.encode("utf-8"), check=True, capture_output=True
         ).stdout
     except subprocess.CalledProcessError as error:
-        reason = error.stderr.decode("utf-8", "replace")[:500]
-        raise MapError(f"Graphviz could not render {what}: {reason}") from error
+        # Its output is dropped: near an error it quotes the source, labels included.
+        status = error.returncode
+        raise MapError(f"Graphviz could not render {what}: exit status {status}") from None
 
 
 def card_steps(card: dict) -> int:
@@ -208,7 +209,13 @@ def card_steps(card: dict) -> int:
 
 
 def _checked_visual(visual: dict) -> None:
-    jsonschema.validate(visual, VISUAL_SCHEMA)
+    try:
+        jsonschema.validate(visual, VISUAL_SCHEMA)
+    except jsonschema.ValidationError as error:
+        # Its text quotes the visual, so only the path and the failed keyword are kept.
+        where = "/".join(str(step) for step in error.absolute_path) or "its top"
+        failed = f"at {where} ({error.validator})"
+        raise MapError(f"The visual does not match its schema {failed}") from None
     problem = visual_problem(visual)
     if problem:
         raise MapError(f"The visual does not match its kind: {problem}")
