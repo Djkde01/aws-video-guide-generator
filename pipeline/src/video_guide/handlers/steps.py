@@ -208,6 +208,8 @@ def script(event: dict, _context: object) -> dict:
             "steps": step_config(),
             "evaluator": evaluator,
             "findings": written.findings,
+            # By cycle number only: the quote's text is the model's, maybe never in the document.
+            "quotes_dropped": written.quotes_dropped,
         },
     )
     return {**{key: event[key] for key in VIDEO_STATE if key in event}, "script_key": script_key}

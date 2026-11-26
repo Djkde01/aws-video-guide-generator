@@ -415,10 +415,12 @@ def test_a_concept_without_its_name_is_rejected_as_blank(fake_bedrock, script):
 
 
 def test_a_quote_too_long_to_read_on_screen_is_rejected(fake_bedrock, script):
-    script["cycles"][0]["concept"]["quote"] = "word " * 46
+    # In the document, so only its length breaks a rule: a quote not found would be dropped.
+    long = " ".join(f"word{number}" for number in range(46))
+    script["cycles"][0]["concept"]["quote"] = long
 
     with rejected_for("Cycle 1 quote"):
-        write(fake_bedrock, script)
+        write(fake_bedrock, script, document=f"{DOCUMENT}\n{long}")
 
 
 def test_an_opener_with_anything_not_spoken_is_rejected(fake_bedrock, script):

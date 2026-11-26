@@ -2,10 +2,21 @@ import json
 from decimal import Decimal
 
 import pytest
+from test_handlers import DOCUMENT as HANDLER_DOCUMENT
+from test_handlers import (
+    PLANNED,
+    SCRIPT_PASSED,
+    fake_aws,
+    script_without_findings,
+    store_plan,
+    video_state,
+)
 
 from video_guide.cost import CostLedger
+from video_guide.handlers import steps
 from video_guide.quotes import quote_in_document
-from video_guide.script import ScriptRejected, write_script
+from video_guide.render import plan_segments
+from video_guide.script import ScriptRejected, transcript, write_script
 from video_guide.series import PlannedVideo
 
 DOCUMENT = """Each layer   has a
@@ -86,25 +97,104 @@ def test_a_script_with_no_quote_at_all_is_refused(fake_bedrock, recorded):
     assert any("No concept has a quote" in message for message in refused.value.messages)
 
 
-def test_a_quote_not_in_the_document_is_a_blocking_finding(fake_bedrock, recorded):
-    def invented(cycles):
-        cycles[3]["concept"]["quote"] = "every change keeps two owners"
+# AC-quote-dropped: a quote still not found after the last rewrite is dropped, not blocking.
 
+INVENTED = "every change keeps two owners"
+
+
+def invented(cycles):
+    cycles[3]["concept"]["quote"] = INVENTED
+
+
+def only_invented(cycles):
+    """No verified quote left: cycle 1's is emptied, and cycle 4's is invented."""
+    cycles[0]["concept"]["quote"] = ""
+    invented(cycles)
+
+
+def test_a_quote_not_in_the_document_still_asks_each_rewrite_for_a_new_one(fake_bedrock, recorded):
+    client, _ = written(fake_bedrock, recorded, invented)
+
+    # The first answer and its two rewrites, each rewrite asked with the finding.
+    assert len(client.requests) == 3
+    for request in client.requests[1:]:
+        feedback = request["messages"][-1]["content"][0]["text"]
+        assert "Cycle 4 concept quote" in feedback
+
+
+def test_a_quote_still_not_found_after_the_last_rewrite_is_dropped_and_the_script_kept(
+    fake_bedrock, recorded
+):
+    _, result = written(fake_bedrock, recorded, invented)
+
+    assert quotes(result.script["cycles"])[0] == "Tests come first in this guide"
+    assert quotes(result.script["cycles"])[3] == ""
+    assert result.quotes_dropped == [4]
+    assert result.rounds == 3
+    assert not any(finding["rule"].startswith("quote") for finding in result.findings)
+    assert INVENTED not in transcript(result.script)
+
+
+def test_the_last_rewrite_without_its_quote_is_kept_over_an_earlier_passing_script(
+    fake_bedrock, recorded
+):
+    first = json.loads(recorded("script_cycles"))
+    rewrite = json.loads(recorded("script_cycles"))
+    rewrite["cycles"][3]["concept"]["point"] = "The rewrite's point."
+    invented(rewrite["cycles"])
+    remark = {"cycle": 4, "beat": "concept", "change": "Say why it matters."}
+    # The first script passes its checks but not the evaluator; both rewrites invent a quote.
+    client = fake_bedrock(
+        *(json.dumps(answer) for answer in (first, rewrite, rewrite)),
+        reviews=[json.dumps({"pass": False, "remarks": [remark]})],
+    )
+    planned = PlannedVideo(title="El ciclo", summary="De la prueba al commit.", minutes=5)
+
+    result = write_script(
+        client, CostLedger(Decimal(50)), "v", SCRIPT_DOCUMENT, planned, position=1, total=1
+    )
+
+    assert (result.rounds, result.passed, result.quotes_dropped) == (3, True, [4])
+    assert result.script["cycles"][3]["concept"]["point"] == "The rewrite's point."
+    assert quotes(result.script["cycles"])[3] == ""
+
+
+def test_a_concept_whose_quote_was_dropped_shows_no_quote_card(fake_bedrock, recorded):
+    _, result = written(fake_bedrock, recorded, invented)
+
+    shown = [segment.visual for segment in plan_segments(result.script)]
+
+    assert not any(visual.startswith("card-4-quote") for visual in shown)
+
+
+def test_a_script_left_with_no_verified_quote_still_fails(fake_bedrock, recorded):
     with pytest.raises(ScriptRejected) as refused:
-        written(fake_bedrock, recorded, invented)
+        written(fake_bedrock, recorded, only_invented)
 
     assert refused.value.rule == "quote_not_found"
     assert any("Cycle 4 concept quote" in message for message in refused.value.messages)
 
 
-def test_a_rejected_script_names_its_rules_and_never_the_quote_in_its_error(
-    fake_bedrock, recorded
-):
-    def invented(cycles):
-        cycles[3]["concept"]["quote"] = "every change keeps two owners"
+def test_the_script_fragment_records_a_dropped_quote_by_cycle_number_only(monkeypatch):
+    aws = fake_aws(monkeypatch)
+    store_plan(aws["s3"], PLANNED)
+    script = script_without_findings()
+    invented(script["cycles"])
+    aws["bedrock-runtime"].texts = [json.dumps(script)] * 3 + [SCRIPT_PASSED]
+    aws["s3"].objects["documents/doc1/text.txt"] = HANDLER_DOCUMENT.encode()
 
+    steps.script(video_state(), None)
+
+    fragment = json.loads(aws["s3"].objects["videos/doc1-1/meta/script.json"])
+    stored = json.loads(aws["s3"].objects["videos/doc1-1/script.json"])
+    assert fragment["data"]["quotes_dropped"] == [4]
+    assert stored["cycles"][3]["concept"]["quote"] == ""
+    assert not any(INVENTED.encode() in value for value in aws["s3"].objects.values())
+
+
+def test_a_rejected_script_names_its_rules_and_never_the_quote_in_its_error(fake_bedrock, recorded):
     with pytest.raises(ScriptRejected) as refused:
-        written(fake_bedrock, recorded, invented)
+        written(fake_bedrock, recorded, only_invented)
 
     # The error's text reaches CloudWatch and the execution's cause: docs/SECURITY.md.
     assert "quote_not_found" in str(refused.value)

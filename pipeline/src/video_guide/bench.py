@@ -64,7 +64,7 @@ def _bench_case(
     first, failed = Counter(), Counter()
     deviations, cycles, calls = [], [], []
     cost = Decimal(0)
-    done = 0
+    done = dropped = 0
     stopped = None
     rejections = _Rejections()
     script.LOGGER.addHandler(rejections)
@@ -85,7 +85,7 @@ def _bench_case(
                         case.video,
                         position=1,
                         total=1,
-                    ).script
+                    )
                 except script.ScriptRejected as rejection:
                     failed[rejection.rule] += 1
                     written = None
@@ -101,9 +101,10 @@ def _bench_case(
             first.update(rejections.rules)
             calls.append(counting.calls)
             if written is not None:
-                words = sum(len(s.split()) for s in script.narrated_segments(written))
+                dropped += len(written.quotes_dropped)
+                words = sum(len(s.split()) for s in script.narrated_segments(written.script))
                 deviations.append(round((words - target) / target, 3))
-                cycles.append(len(written["cycles"]))
+                cycles.append(len(written.script["cycles"]))
     finally:
         script.LOGGER.removeHandler(rejections)
     if not done:
@@ -116,6 +117,8 @@ def _bench_case(
         "first_answer_rejected": dict(sorted(first.items())),
         "rejection_rate": _rates(first, done),
         "failed": dict(sorted(failed.items())),
+        # Quotes still not in the document after the last rewrite, emptied in accepted scripts.
+        "quotes_dropped": dropped,
         "words": {
             "target": target,
             "mean_deviation": round(sum(deviations) / len(deviations), 3),
@@ -183,8 +186,8 @@ def report_markdown(report: dict) -> str:
         f"Stopped early, at {report['stopped']}." if report.get("stopped") else "",
         "",
         "| Document | Accepted | First answer rejected | Failed | Words off target "
-        "(mean, worst) | Cycles (mean, min, max) | Calls per script | Cost USD |",
-        "|---|---|---|---|---|---|---|---|",
+        "(mean, worst) | Cycles (mean, min, max) | Quotes dropped | Calls per script | Cost USD |",
+        "|---|---|---|---|---|---|---|---|---|",
     ]
     for d in report["documents"]:
         words = (
@@ -199,6 +202,7 @@ def report_markdown(report: dict) -> str:
         lines.append(
             f"| {d['name']} | {d['accepted']}/{d['runs']} | {rejected or 'none'} | "
             f"{failed or 'none'} | {words or 'n/a'} | {counts or 'n/a'} | "
+            f"{d.get('quotes_dropped', 0)} | "
             f"{d['calls_per_script']:.1f} | {d['cost_usd']} |"
         )
     return "\n".join(lines) + "\n"

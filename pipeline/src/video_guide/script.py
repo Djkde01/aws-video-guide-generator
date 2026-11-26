@@ -148,6 +148,8 @@ class WrittenScript:
     passed: bool
     remarks: list[dict] = field(default_factory=list)
     findings: list[dict] = field(default_factory=list)
+    # The cycles whose quote, still not in the document after the last rewrite, was emptied.
+    quotes_dropped: list[int] = field(default_factory=list)
 
 
 def cycles_for(minutes: int) -> tuple[int, int]:
@@ -230,18 +232,22 @@ def write_script(
             )
     # The last script whose blocking checks passed, with what the evaluator said of it.
     kept: WrittenScript | None = None
+    dropped: list[int] = []
     for rounds in range(1, MAX_REWRITES + 2):
+        if rounds > MAX_REWRITES:
+            option, dropped = _quotes_dropped((answer, script, findings), assessed)
+            answer, script, findings = option
         if not any(finding.blocking for finding in findings):
             try:
                 verdict = review_script(client, ledger, video_id, document_text, script)
             except ModelResponseInvalid:
-                kept = _kept(script, rounds, {"pass": False, "remarks": []}, findings)
+                kept = _kept(script, rounds, {"pass": False, "remarks": []}, findings, dropped)
                 kept.findings.append(_unusable("evaluator_invalid"))
                 break
             findings += [
                 _remark_finding(remark, len(script["cycles"])) for remark in verdict["remarks"]
             ]
-            kept = _kept(script, rounds, verdict, findings)
+            kept = _kept(script, rounds, verdict, findings, dropped)
         if not findings or rounds > MAX_REWRITES:
             break
         reply, parts = _rewrite_request(findings)
@@ -280,14 +286,38 @@ def _opener_rule(total: int) -> str:
     return f"{rule} {load_prompt('script-opener-series')}" if total > 1 else rule
 
 
-def _kept(script: dict, rounds: int, verdict: dict, findings: list[Finding]) -> WrittenScript:
-    """The script to keep, its evaluator's verdict, and the code findings still open in it."""
+def _kept(
+    script: dict, rounds: int, verdict: dict, findings: list[Finding], dropped: list[int]
+) -> WrittenScript:
+    """The script to keep, its verdict, its open code findings, and its cycles' dropped quotes."""
     open_findings = [
         {"rule": finding.rule, "message": finding.message}
         for finding in findings
         if finding.rule != "evaluator"
     ]
-    return WrittenScript(script, rounds, verdict["pass"], verdict["remarks"], open_findings)
+    return WrittenScript(
+        script, rounds, verdict["pass"], verdict["remarks"], open_findings, list(dropped)
+    )
+
+
+def _quotes_dropped(option: tuple, assessed: Any) -> tuple[tuple, list[int]]:
+    """The option with every quote not found in the document emptied, and their cycles.
+
+    Only after the last rewrite, and only when that leaves nothing blocking: so the script still
+    keeps a verified quote, since none at all is blocking. On the bench of 2026-11-26 all 3 failed
+    scripts of 10 failed on one quote alone (owner, 2026-11-26). Otherwise the option is unchanged.
+    """
+    answer, _, findings = option
+    unfound = [f.parts[0][0] for f in findings if f.rule == "quote_not_found"]
+    if not unfound:
+        return option, []
+    without = copy.deepcopy(answer)
+    for number in unfound:
+        without["cycles"][number - 1]["concept"]["quote"] = ""
+    dropped = assessed(without)
+    if any(finding.blocking for finding in dropped[2]):
+        return option, []
+    return dropped, unfound
 
 
 def _unusable(rule: str) -> dict:

@@ -86,6 +86,22 @@ def test_a_script_rejected_after_its_two_rewrites_counts_as_failed(fake_bedrock,
     assert document["calls_per_script"] == 3
 
 
+def test_a_script_kept_with_a_dropped_quote_counts_as_accepted_with_its_drop(
+    fake_bedrock, recorded
+):
+    good, _ = scripts(recorded)
+    good["cycles"][3]["concept"]["quote"] = "every change keeps two owners"
+    client = fake_bedrock(*[json.dumps(good)] * 3)
+    case = BenchCase(name="guide", document_text=DOCUMENT, video=video(5))
+
+    report = bench_script(client, new_ledger, [case], runs=1)
+
+    [document] = report["documents"]
+    assert document["accepted"] == 1
+    assert document["failed"] == {}
+    assert document["quotes_dropped"] == 1
+
+
 def test_the_check_passes_a_report_with_enough_runs_under_the_limit():
     assert check_report({"runs": 10, "cost_usd": "0.31"}, max_usd=Decimal("0.5"), min_runs=10) == []
 

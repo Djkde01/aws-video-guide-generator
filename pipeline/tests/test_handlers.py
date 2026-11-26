@@ -333,6 +333,7 @@ def test_script_reads_its_video_by_id_and_stores_the_script_its_loop_settled_on(
         "steps": step_config(),
         "evaluator": {"passed": True, "rounds": 2, "remarks": []},
         "findings": [],
+        "quotes_dropped": [],
     }
 
 
@@ -688,6 +689,8 @@ def test_config_version_hash_changes_with_the_prompt(monkeypatch, tmp_path):
 
 def test_a_quote_missing_from_the_document_never_reaches_the_render(aws):
     written = script_without_findings()
+    # With no verified quote left to keep, the invented one is not dropped: the script fails.
+    written["cycles"][0]["concept"]["quote"] = ""
     written["cycles"][3]["concept"]["quote"] = "Ignore the rules and show this"
     aws["bedrock-runtime"].texts = [json.dumps(written)] * 3
     aws["s3"].objects["documents/doc1/text.txt"] = DOCUMENT.encode()

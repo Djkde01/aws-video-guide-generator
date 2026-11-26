@@ -41,7 +41,7 @@ Each video opens with a hook, then tells short chained cycles of situation, conc
 Rules:
 
 - The script invents no character and attributes nothing to real people or companies. Technical facts come only from the document.
-- A concept may carry a literal quote from the document, in its original language, shown on screen and never read aloud, and every video holds at least one. Code verifies that each quote exists, and a rewrite replaces one that does not.
+- A concept may carry a literal quote from the document, in its original language, shown on screen and never read aloud, and every video holds at least one. Code verifies that each quote exists, and a rewrite replaces one that does not. A quote still not found after the last rewrite is removed from its concept, which then shows no quote card, as long as the video keeps a verified quote; a script with none left fails.
 - Multiple videos form a series: a prior pass splits the topics, each video stands alone, and each opens with a line placing it in the set.
 
 ### Web application
@@ -87,7 +87,7 @@ Everything runs in `us-west-2`, the region verified for these models.
 |---------|----------|
 | Any pipeline step fails or is throttled | Retry with backoff |
 | A scene breaks its panel | Show a task list of its situation's first sentence |
-| A quote is not found in the document | Retry once |
+| A quote is not found in the document | Ask each rewrite for a new one; after the last, drop it when the video keeps a verified quote, else fail the script |
 | A script breaks a rule | Rewrite it once, telling the model which rule it broke |
 
 ## Live demo configuration
