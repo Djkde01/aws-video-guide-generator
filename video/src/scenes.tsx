@@ -1,24 +1,13 @@
 import type { ReactNode } from "react";
 import { interpolate } from "remotion";
+import { BackdropView } from "./backdrops";
+import { propsOf, settingOf } from "./catalog";
+import { PropLabels, PropsView } from "./drawings";
 import type { Character, Mood, Panel, Scene } from "./props";
-import { COLORS, entered, FONT } from "./theme";
+import { COLORS, entered, FONT, SCENE_COLORS as C } from "./theme";
 
 // Presentational, like the cards: every part draws from the frame it is given.
-// One fixed cast and one setting, the desk, so a character looks the same in every scene.
-const C = {
-  wall: "#f6e6cc",
-  desk: "#d9a066",
-  deskEdge: "#b97f48",
-  laptop: "#5b4a3a",
-  panel: "#fffaf1",
-  ink: COLORS.text,
-  accent: COLORS.cardAccent,
-  soft: COLORS.accent,
-  red: "#c0392b",
-  green: "#2e8b57",
-  amber: "#d68910",
-  warnBack: "#fdebd0",
-};
+// One fixed cast in one setting of the catalog, so a character looks the same in every scene.
 const MONO = "DejaVu Sans Mono, monospace";
 const LOOKS = {
   female: { skin: "#c98f68", hair: "#3b2a1e", shirt: "#2f6f73", longHair: true },
@@ -69,7 +58,7 @@ const Icon = ({ state, size = 56 }: { state: "done" | "failed" | "pending" | "wa
   );
 };
 
-const Human = ({ who, mood, frame }: { who: "female" | "male"; mood: Mood; frame: number }) => {
+const Human = ({ who, mood, frame, laptop }: { who: "female" | "male"; mood: Mood; frame: number; laptop: boolean }) => {
   const look = LOOKS[who];
   const breath = Math.sin(frame / 18) * 4;
   const blink = frame % BLINK_EVERY < BLINK_FRAMES ? 0.1 : 1;
@@ -130,9 +119,13 @@ const Human = ({ who, mood, frame }: { who: "female" | "male"; mood: Mood; frame
           </text>
         </g>
       )}
-      {/* The laptop, seen from behind, and the hands on its keys. */}
-      <rect x="395" y="650" width="250" height="160" rx="14" fill={C.laptop} />
-      <circle cx="520" cy="728" r="14" fill={C.soft} opacity="0.7" />
+      {/* The laptop, seen from behind, on the office desk, and the hands on its keys or the surface. */}
+      {laptop && (
+        <>
+          <rect x="395" y="650" width="250" height="160" rx="14" fill={C.laptop} />
+          <circle cx="520" cy="728" r="14" fill={C.soft} opacity="0.7" />
+        </>
+      )}
       <ellipse cx="380" cy={790 + leftHand} rx="38" ry="22" fill={look.skin} />
       <ellipse cx="660" cy={790 + rightHand} rx="38" ry="22" fill={look.skin} />
     </g>
@@ -199,22 +192,11 @@ const Robot = ({ mood, frame }: { mood: Mood; frame: number }) => {
   );
 };
 
-/** One character in one mood. Tests find it by data-character and data-mood. */
-export const CharacterView = ({ character, mood, frame }: { character: Character; mood: Mood; frame: number }) => (
+/** One character in one mood. Tests find it by data-character and data-mood. A human has a laptop at the office. */
+export const CharacterView = ({ character, mood, frame, laptop = true }: { character: Character; mood: Mood; frame: number; laptop?: boolean }) => (
   <g data-character={character} data-mood={mood}>
-    {character === "robot" ? <Robot mood={mood} frame={frame} /> : <Human who={character} mood={mood} frame={frame} />}
+    {character === "robot" ? <Robot mood={mood} frame={frame} /> : <Human who={character} mood={mood} frame={frame} laptop={laptop} />}
   </g>
-);
-
-const Room = () => (
-  <>
-    <rect width="1920" height="1080" fill={C.wall} />
-    {/* High on the wall, so the companion's head never overlaps it. */}
-    <rect x="70" y="40" width="160" height="200" rx="12" fill={C.panel} opacity="0.6" />
-    <circle cx="1780" cy="150" r="70" fill={C.soft} opacity="0.25" />
-    <rect x="0" y="790" width="1920" height="290" fill={C.desk} />
-    <rect x="0" y="790" width="1920" height="18" fill={C.deskEdge} />
-  </>
 );
 
 type PanelProps = { panel: Panel; frame: number; fps: number; stagger: number };
@@ -369,18 +351,28 @@ const PanelView = ({ panel, frame, fps, frames }: Omit<PanelProps, "stagger"> & 
   );
 };
 
-/** A full frame: the room, the protagonist, an optional companion, and the panel. */
-export const SceneView = ({ scene, frame, fps, frames }: { scene: Scene; frame: number; fps: number; frames?: number }) => (
-  <div style={{ position: "relative", width: 1920, height: 1080, overflow: "hidden", fontFamily: FONT, color: C.ink }}>
-    <svg viewBox="0 0 1920 1080" width="1920" height="1080" style={{ position: "absolute", left: 0, top: 0 }}>
-      <Room />
-      {scene.companion && (
-        <g transform={COMPANION}>
-          <CharacterView character={scene.companion} mood={scene.mood} frame={frame} />
-        </g>
-      )}
-      <CharacterView character={scene.protagonist} mood={scene.mood} frame={frame} />
-    </svg>
-    <PanelView panel={scene.panel} frame={frame} fps={fps} frames={frames} />
-  </div>
-);
+/**
+ * A full frame: the setting's backdrop, the protagonist, an optional companion, and beside them
+ * either the panel, which only the office draws, or the props the scene names from its setting.
+ */
+export const SceneView = ({ scene, frame, fps, frames }: { scene: Scene; frame: number; fps: number; frames?: number }) => {
+  const setting = settingOf(scene.setting);
+  const office = setting.id === "office";
+  const panel = office ? scene.panel : null;
+  const placed = panel ? [] : propsOf(setting, scene.props);
+  return (
+    <div data-setting={setting.id} style={{ position: "relative", width: 1920, height: 1080, overflow: "hidden", fontFamily: FONT, color: C.ink }}>
+      <svg viewBox="0 0 1920 1080" width="1920" height="1080" style={{ position: "absolute", left: 0, top: 0 }}>
+        <BackdropView setting={setting.id} frame={frame} />
+        {scene.companion && (
+          <g transform={COMPANION}>
+            <CharacterView character={scene.companion} mood={scene.mood} frame={frame} laptop={office} />
+          </g>
+        )}
+        <CharacterView character={scene.protagonist} mood={scene.mood} frame={frame} laptop={office} />
+        <PropsView props={placed} frame={frame} fps={fps} />
+      </svg>
+      {panel ? <PanelView panel={panel} frame={frame} fps={fps} frames={frames} /> : <PropLabels props={placed} frame={frame} fps={fps} />}
+    </div>
+  );
+};

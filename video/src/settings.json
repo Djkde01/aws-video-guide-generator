@@ -1,0 +1,72 @@
+{
+  "limits": { "props_per_scene": 3, "label_chars": 24 },
+  "fallback": "generic",
+  "settings": [
+    {
+      "id": "office",
+      "description": "An office desk with a computer, for software, business, data and work processes.",
+      "props": [
+        { "id": "computer", "description": "A desktop computer whose screen is off or on, showing lines of code.", "states": ["off", "on"] },
+        { "id": "papers", "description": "A stack of papers, a draft or approved with a check stamp.", "states": ["draft", "approved"] },
+        { "id": "chart", "description": "A bar chart on an easel whose bars go up or down.", "states": ["up", "down"] },
+        { "id": "phone", "description": "A desk phone, idle or ringing.", "states": ["idle", "ringing"] },
+        { "id": "server", "description": "A server rack whose lights are green when it works or red when it fails.", "states": ["ok", "failed"] }
+      ]
+    },
+    {
+      "id": "lab",
+      "description": "A laboratory workbench with instruments, for science, physics, engineering and how things work.",
+      "props": [
+        { "id": "coil", "description": "A cable coiled around a tube, with no current or with current running through it.", "states": ["off", "on"] },
+        { "id": "dewar", "description": "An insulated tank of liquid helium or nitrogen, warm or cold with vapor.", "states": ["warm", "cold"] },
+        { "id": "power_supply", "description": "A power supply with a switch, off or on.", "states": ["off", "on"] },
+        { "id": "gauge", "description": "A dial gauge whose needle reads low or high.", "states": ["low", "high"] },
+        { "id": "flask", "description": "A glass flask, empty or full of bubbling liquid.", "states": ["empty", "full"] }
+      ]
+    },
+    {
+      "id": "clinic",
+      "description": "A clinic examination room, for health, medicine, the human body and care.",
+      "props": [
+        { "id": "heart_monitor", "description": "A heart monitor whose trace is a normal beat or an alarm.", "states": ["normal", "alarm"] },
+        { "id": "thermometer", "description": "A thermometer reading a normal temperature or a fever.", "states": ["normal", "fever"] },
+        { "id": "pills", "description": "A bottle of pills, full or empty.", "states": ["full", "empty"] },
+        { "id": "syringe", "description": "A syringe, empty or full of medicine.", "states": ["empty", "full"] },
+        { "id": "xray", "description": "An X-ray lightbox, off or lit showing a bone.", "states": ["off", "on"] }
+      ]
+    },
+    {
+      "id": "classroom",
+      "description": "A classroom with a board and a table, for education, concepts, history and learning.",
+      "props": [
+        { "id": "book", "description": "A book, closed or open.", "states": ["closed", "open"] },
+        { "id": "globe", "description": "A globe on a stand, still or spinning.", "states": ["still", "spinning"] },
+        { "id": "lightbulb", "description": "A light bulb for an idea, off or lit.", "states": ["off", "on"] },
+        { "id": "scroll", "description": "A historical scroll, rolled or open.", "states": ["rolled", "open"] },
+        { "id": "hourglass", "description": "An hourglass whose sand is at the start or has run out.", "states": ["start", "end"] }
+      ]
+    },
+    {
+      "id": "site",
+      "description": "Outdoors with sky and ground, for nature, construction, agriculture and energy.",
+      "props": [
+        { "id": "tree", "description": "A tree, bare or leafy.", "states": ["bare", "leafy"] },
+        { "id": "wind_turbine", "description": "A wind turbine, still or spinning.", "states": ["still", "spinning"] },
+        { "id": "solar_panel", "description": "A solar panel, idle or charging in the sun.", "states": ["idle", "charging"] },
+        { "id": "bricks", "description": "A brick wall, half built or built.", "states": ["half", "built"] },
+        { "id": "sprout", "description": "A crop in the soil, a seed or grown.", "states": ["seed", "grown"] }
+      ]
+    },
+    {
+      "id": "generic",
+      "description": "A neutral room with a table, for any topic that fits none of the other settings.",
+      "props": [
+        { "id": "box", "description": "A cardboard box, closed or open.", "states": ["closed", "open"] },
+        { "id": "lamp", "description": "A table lamp, off or on.", "states": ["off", "on"] },
+        { "id": "clock", "description": "A clock showing early or late.", "states": ["early", "late"] },
+        { "id": "scale", "description": "A balance scale, balanced or tipped.", "states": ["balanced", "tipped"] },
+        { "id": "sign", "description": "A sign showing a green check or a red cross.", "states": ["ok", "failed"] }
+      ]
+    }
+  ]
+}

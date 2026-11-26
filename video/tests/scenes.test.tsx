@@ -1,7 +1,9 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import type { Character, Mood, Panel, Scene } from "../src/props";
+import settingsFixture from "../fixtures/settings.props.json";
+import type { Character, Mood, Panel, RenderProps, Scene, SceneProp, SceneShot } from "../src/props";
 import { CharacterView, SceneView } from "../src/scenes";
+import { CATALOG } from "../src/catalog";
 
 const FPS = 30;
 const CHARACTERS: Character[] = ["female", "male", "robot"];
@@ -122,6 +124,13 @@ describe("SceneView", () => {
     }
   });
 
+  it("draws a scene recorded before settings existed exactly as the office setting with its panel", () => {
+    const before = renderToStaticMarkup(<SceneView scene={scene()} frame={45} fps={FPS} />);
+    expect(before).toContain('data-setting="office"');
+    expect(before).toContain('data-panel="tasks"');
+    expect(renderToStaticMarkup(<SceneView scene={scene({ setting: "office" })} frame={45} fps={FPS} />)).toBe(before);
+  });
+
   it("puts the human protagonist on screen, and at most one companion beside them", () => {
     const count = (markup: string) => markup.match(/data-character=/g)?.length ?? 0;
     const alone = renderToStaticMarkup(<SceneView scene={scene({ protagonist: "male" })} frame={30} fps={FPS} />);
@@ -133,6 +142,100 @@ describe("SceneView", () => {
       expect(count(markup)).toBe(2);
       expect(markup).toContain('data-character="female"');
       expect(markup).toContain(`data-character="${companion}"`);
+    }
+  });
+});
+
+// A scene in a setting, with no panel, showing these props.
+const placed = (setting: string, props: SceneProp[], overrides: Partial<Scene> = {}): Scene =>
+  scene({ setting, props, panel: null, ...overrides });
+const drawn = (value: Scene, frame = 90) => renderToStaticMarkup(<SceneView scene={value} frame={frame} fps={FPS} />);
+const propsOf = (markup: string) => [...markup.matchAll(/data-prop="([^"]+)" data-state="([^"]+)"/g)].map((match) => `${match[1]}:${match[2]}`);
+
+describe("settings", () => {
+  it("lists about five settings plus the generic one, each with about five props in two states", () => {
+    const ids = CATALOG.settings.map((setting) => setting.id);
+    expect(ids).toContain("generic");
+    expect(ids).toContain("office");
+    expect(ids.length).toBeGreaterThanOrEqual(5);
+    const propIds = CATALOG.settings.flatMap((setting) => setting.props.map((prop) => prop.id));
+    expect(new Set([...ids, ...propIds]).size).toBe(ids.length + propIds.length);
+    for (const setting of CATALOG.settings) {
+      expect(setting.description.length).toBeGreaterThan(20);
+      expect(setting.props.length).toBeGreaterThanOrEqual(4);
+      for (const prop of setting.props) {
+        expect(prop.id).toMatch(/^[a-z][a-z_]*$/);
+        expect(prop.description.length).toBeGreaterThan(10);
+        expect(prop.states.length).toBe(2);
+      }
+    }
+  });
+
+  for (const setting of CATALOG.settings) {
+    it(`draws the ${setting.id} setting with the figure, a companion and each of its props in each state`, () => {
+      const bare = drawn(placed(setting.id, []));
+      expect(bare).toContain(`data-setting="${setting.id}"`);
+      expect(bare).toContain('data-character="female"');
+      expect(bare).not.toContain("data-panel");
+      expect(propsOf(bare)).toEqual([]);
+      expect(drawn(placed(setting.id, [], { companion: "robot" }))).toContain('data-character="robot"');
+
+      for (const prop of setting.props) {
+        const stills = prop.states.map((state) => drawn(placed(setting.id, [{ id: prop.id, state, label: `Etiqueta ${prop.id}` }])));
+        for (const [index, still] of stills.entries()) {
+          expect(propsOf(still)).toEqual([`${prop.id}:${prop.states[index]}`]);
+          expect(textOf(still)).toContain(`Etiqueta ${prop.id}`);
+        }
+        expect(stills[0].replace(/ data-state="\w+"/g, "")).not.toBe(stills[1].replace(/ data-state="\w+"/g, ""));
+      }
+    });
+  }
+
+  it("gives every setting its own backdrop", () => {
+    const backdrops = CATALOG.settings.map((setting) => drawn(placed(setting.id, [])).replace(/ data-setting="\w+"/, ""));
+    expect(new Set(backdrops).size).toBe(CATALOG.settings.length);
+  });
+
+  it("lays out at most the catalog's limit of props, in the order the scene names them", () => {
+    const lab = CATALOG.settings.find((setting) => setting.id === "lab")!;
+    const all = lab.props.map((prop) => ({ id: prop.id, state: prop.states[1], label: "" }));
+    expect(propsOf(drawn(placed("lab", all)))).toEqual(all.slice(0, CATALOG.limits.props_per_scene).map((prop) => `${prop.id}:${prop.state}`));
+  });
+
+  it("pops the props in as the shot starts, from the frame alone", () => {
+    const value = placed("lab", [{ id: "coil", state: "on", label: "" }]);
+    expect(drawn(value, 0)).not.toBe(drawn(value, 90));
+    expect(drawn(value, 90)).toBe(drawn(value, 90));
+  });
+
+  it("draws the generic setting for an unknown setting, and skips unknown props, without failing", () => {
+    for (const name of ["spaceship", "", "__proto__", "constructor", "../office", "url(x)"]) {
+      const markup = drawn(placed(name, [{ id: "box", state: "open", label: "" }]));
+      expect(markup).toContain('data-setting="generic"');
+      expect(markup).toContain('data-character="female"');
+      expect(propsOf(markup)).toEqual(["box:open"]);
+    }
+    const odd = ["laser", "__proto__", "constructor", "toString", "computer", ""].map((id) => ({ id, state: "on", label: "Nada" }));
+    const markup = drawn(placed("lab", [...odd, { id: "flask", state: "boiling", label: "" }]));
+    expect(markup).toContain('data-setting="lab"');
+    expect(propsOf(markup)).toEqual(["flask:empty"]);
+    expect(textOf(markup)).not.toContain("Nada");
+  });
+
+  it("ignores a panel outside the office, and draws the office's props when it has no panel", () => {
+    expect(drawn(scene({ setting: "clinic" }))).not.toContain("data-panel");
+    const office = drawn(placed("office", [{ id: "computer", state: "on", label: "" }]));
+    expect(office).not.toContain("data-panel");
+    expect(propsOf(office)).toEqual(["computer:on"]);
+  });
+
+  it("records one scene per setting in the settings fixture, and draws each one", () => {
+    const shots = (settingsFixture as RenderProps).shots.filter((shot): shot is SceneShot => shot.kind === "scene");
+    expect(shots.map((shot) => shot.scene.setting)).toEqual(CATALOG.settings.map((setting) => setting.id));
+    for (const shot of shots) {
+      const markup = drawn(shot.scene);
+      expect(markup).toContain(`data-setting="${shot.scene.setting}"`);
+      expect(propsOf(markup).length).toBe(shot.scene.props?.length);
     }
   });
 });

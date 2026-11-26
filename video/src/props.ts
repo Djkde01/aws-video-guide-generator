@@ -25,8 +25,19 @@ export type Panel = {
   outcome: "success" | "failure" | "warning";
   text: string;
 };
+// One prop of the scene's setting (src/settings.json), in one of its states, with a label ("" for none).
+export type SceneProp = { id: string; state: string; label: string };
 // companion is "" when the protagonist is alone, so two characters at most share the screen.
-export type Scene = { protagonist: "female" | "male"; companion: Character | ""; mood: Mood; panel: Panel };
+// setting names a place in src/settings.json; a scene without one is the office, as before settings
+// existed. Only the office draws a panel; with no panel, the setting draws the scene's props.
+export type Scene = {
+  protagonist: "female" | "male";
+  companion: Character | "";
+  mood: Mood;
+  panel?: Panel | null;
+  setting?: string;
+  props?: SceneProp[];
+};
 export type SceneShot = { kind: "scene"; from: number; frames: number; scene: Scene };
 // A concept map, steps or a table, as the script wrote it. A stage reveals nodes, or table rows.
 export type Visual = {
