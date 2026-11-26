@@ -4,8 +4,6 @@ Bedrock structured output requires additionalProperties: false on every object, 
 does not support numeric or length constraints, so limits are checked in code.
 """
 
-import copy
-
 SERIES_SCHEMA = {
     "type": "object",
     "properties": {
@@ -50,9 +48,9 @@ PLAN_REVIEW_SCHEMA = {
     "additionalProperties": False,
 }
 
-# One visual per concept and expansion beat. Every field is required, so the model always
+# The map of a concept that names two or more parts. Every field is required, so the model always
 # states its kind, and the fields of the other kinds stay empty. maps.visual_problem checks that.
-# A node's or row's anchor is a phrase copied from the beat's narration, where it is named.
+# A node's or row's anchor is a phrase copied from the concept's narration, where it is named.
 VISUAL_KINDS = ["graph", "steps", "table"]
 VISUAL_SCHEMA = {
     "type": "object",
@@ -103,58 +101,12 @@ VISUAL_SCHEMA = {
     "additionalProperties": False,
 }
 
-# The on-screen card of a moment. Every field is required, so the model always states its
-# template and leaves the fields of the others empty. script.shown_card checks it against its
-# template. anchors holds one phrase per bullet, copied from the moment's narration that names it.
-CARD_TEMPLATES = ["statement", "hierarchy", "sections", "number", "comparison", "quote"]
-CARD_SCHEMA = {
-    "type": "object",
-    "properties": {
-        "template": {"type": "string", "enum": CARD_TEMPLATES},
-        "title": {"type": "string"},
-        "subtitle": {"type": "string"},
-        "text": {"type": "string"},
-        "bullets": {"type": "array", "items": {"type": "string"}},
-        "anchors": {"type": "array", "items": {"type": "string"}},
-        "sections": {
-            "type": "array",
-            "items": {
-                "type": "object",
-                "properties": {"heading": {"type": "string"}, "text": {"type": "string"}},
-                "required": ["heading", "text"],
-                "additionalProperties": False,
-            },
-        },
-        "numbers": {
-            "type": "array",
-            "items": {
-                "type": "object",
-                "properties": {"value": {"type": "string"}, "label": {"type": "string"}},
-                "required": ["value", "label"],
-                "additionalProperties": False,
-            },
-        },
-        "source": {"type": "string"},
-    },
-    "required": [
-        "template",
-        "title",
-        "subtitle",
-        "text",
-        "bullets",
-        "anchors",
-        "sections",
-        "numbers",
-        "source",
-    ],
-    "additionalProperties": False,
-}
-# The vector scene of a moment: the protagonist's mood, an optional companion, and one panel.
+# The vector scene of a situation: the figure's mood, an optional companion, and one panel.
 # Every panel field is required, so the model always states its kind and leaves the fields of
 # the others empty. scenes.drawn_scene checks it against its kind.
 PROTAGONISTS = ["female", "male"]
 MOODS = ["neutral", "puzzled", "focused", "happy"]
-# teammate is the human who is not the protagonist.
+# teammate is the human who is not the figure.
 COMPANIONS = ["none", "robot", "teammate"]
 PANEL_KINDS = ["tasks", "code", "result", "message", "review"]
 TASK_STATES = ["done", "failed", "pending"]
@@ -192,52 +144,10 @@ SCENE_SCHEMA = {
     "required": ["mood", "companion", "panel"],
     "additionalProperties": False,
 }
-# One moment of an illustrated beat: a sentence or two, the card that restates them, and the
-# scene that shows them. The beat is read as its moments' narrations, in order.
-MOMENTS_SCHEMA = {
-    "type": "array",
-    "items": {
-        "type": "object",
-        "properties": {
-            "narration": {"type": "string"},
-            "card": CARD_SCHEMA,
-            "scene": SCENE_SCHEMA,
-        },
-        "required": ["narration", "card", "scene"],
-        "additionalProperties": False,
-    },
-}
-
-# The visual as the model writes it: each part is timed by the moment that names it, so the
-# script step adds its anchor. Asked for an anchor phrase, the real model named few parts aloud.
-SCRIPT_VISUAL_SCHEMA = copy.deepcopy(VISUAL_SCHEMA)
-for _parts in ("nodes", "rows"):
-    _part = SCRIPT_VISUAL_SCHEMA["properties"][_parts]["items"]
-    del _part["properties"]["anchor"]
-    _part["required"].remove("anchor")
-# One moment of a map beat: the map part it introduces, or "" when it says more about one
-# introduced already, then what is read while that part is on screen.
-MAP_MOMENTS_SCHEMA = {
-    "type": "array",
-    "items": {
-        "type": "object",
-        "properties": {
-            "part": {"type": "string"},
-            "narration": {"type": "string"},
-        },
-        "required": ["part", "narration"],
-        "additionalProperties": False,
-    },
-}
-
 SCRIPT_SCHEMA = {
     "type": "object",
     "properties": {
         "opener": {"type": "string"},
-        # Named once, before the cycles, so every scene shows the same person.
-        "protagonist": {"type": "string", "enum": PROTAGONISTS},
-        # Code finds the crowded mentions of the protagonist by it.
-        "name": {"type": "string"},
         # Code checks that each is explained where the narration first says it.
         "terms": {"type": "array", "items": {"type": "string"}},
         "cycles": {
@@ -245,62 +155,88 @@ SCRIPT_SCHEMA = {
             "minItems": 1,
             "items": {
                 "type": "object",
+                # With narration as the only field, Mistral Large 3 often kept writing that string
+                # until max_tokens. A field after it ended that in 5 of 5 runs, so no narration is
+                # the last field of its beat.
                 "properties": {
-                    "anecdote": {
+                    "situation": {
                         "type": "object",
-                        "properties": {"moments": MOMENTS_SCHEMA},
-                        "required": ["moments"],
+                        "properties": {"narration": {"type": "string"}, "scene": SCENE_SCHEMA},
+                        "required": ["narration", "scene"],
                         "additionalProperties": False,
                     },
-                    # The map first, so each moment can name a part of it.
+                    # The narration first, so each map part's anchor is copied from it.
                     "concept": {
                         "type": "object",
                         "properties": {
-                            "map": SCRIPT_VISUAL_SCHEMA,
-                            "moments": MAP_MOMENTS_SCHEMA,
+                            "name": {"type": "string"},
+                            "narration": {"type": "string"},
+                            "point": {"type": "string"},
+                            "map": VISUAL_SCHEMA,
                             "quote": {"type": "string"},
                         },
-                        "required": ["map", "moments", "quote"],
+                        "required": ["name", "narration", "point", "map", "quote"],
                         "additionalProperties": False,
                     },
-                    # With narration as the only field, Mistral Large 3 often kept writing
-                    # that string until max_tokens. A field after it ended that in 5 of 5 runs,
-                    # so a moment's narration comes before its card.
-                    "connection": {
+                    "consequence": {
                         "type": "object",
                         "properties": {
-                            "moments": MOMENTS_SCHEMA,
-                            "anecdote_callback": {"type": "string"},
+                            "narration": {"type": "string"},
+                            "statement": {"type": "string"},
                         },
-                        "required": ["moments", "anecdote_callback"],
-                        "additionalProperties": False,
-                    },
-                    "expansion": {
-                        "type": "object",
-                        "properties": {
-                            "map": SCRIPT_VISUAL_SCHEMA,
-                            "moments": MAP_MOMENTS_SCHEMA,
-                            "next_link": {"type": "string"},
-                        },
-                        "required": ["map", "moments", "next_link"],
+                        "required": ["narration", "statement"],
                         "additionalProperties": False,
                     },
                 },
-                "required": ["anecdote", "concept", "connection", "expansion"],
+                "required": ["situation", "concept", "consequence"],
                 "additionalProperties": False,
             },
         },
-        "closing": {"type": "string"},
+        # concepts lists the cycles' concept names the summary names, which its card shows.
+        "closing": {
+            "type": "object",
+            "properties": {
+                "summary": {"type": "string"},
+                "concepts": {"type": "array", "items": {"type": "string"}},
+                "cta": {"type": "string"},
+            },
+            "required": ["summary", "concepts", "cta"],
+            "additionalProperties": False,
+        },
     },
-    "required": ["opener", "protagonist", "name", "terms", "cycles", "closing"],
+    "required": ["opener", "terms", "cycles", "closing"],
     "additionalProperties": False,
 }
 
-QUOTE_RETRY_SCHEMA = {
+# The script evaluator's answer: pass, or one remark per problem. cycle is the number of the
+# cycle it concerns, or 0 for the opener or the closing; beat names the part it concerns.
+SCRIPT_REVIEW_SCHEMA = {
     "type": "object",
     "properties": {
-        "quote": {"type": "string"},
+        "pass": {"type": "boolean"},
+        "remarks": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "cycle": {"type": "integer"},
+                    "beat": {
+                        "type": "string",
+                        "enum": [
+                            "opener",
+                            "situation",
+                            "concept",
+                            "consequence",
+                            "closing",
+                        ],
+                    },
+                    "change": {"type": "string"},
+                },
+                "required": ["cycle", "beat", "change"],
+                "additionalProperties": False,
+            },
+        },
     },
-    "required": ["quote"],
+    "required": ["pass", "remarks"],
     "additionalProperties": False,
 }

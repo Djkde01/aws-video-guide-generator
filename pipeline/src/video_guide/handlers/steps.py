@@ -25,9 +25,7 @@ from video_guide.extract import (
     extract_plain_text,
 )
 from video_guide.limits import Limits
-from video_guide.names import spare_name
 from video_guide.narration import narrate_segment
-from video_guide.quotes import verify_quotes
 from video_guide.render import narrated_zones, plan_segments
 from video_guide.render_props import render_props as plan_render_props
 from video_guide.script import transcript, write_script
@@ -35,6 +33,7 @@ from video_guide.series import PlannedVideo, plan_series
 from video_guide.stage import (
     StageError,
     bucket,
+    meta_key,
     planned_video,
     read,
     read_json,
@@ -43,7 +42,6 @@ from video_guide.stage import (
     write_meta,
 )
 from video_guide.step_config import step_config
-from video_guide.terms import explain_terms
 
 # A slow call fails here, well before Lambda's timeout, because a killed function records no spend.
 # The workflow's retries with backoff take over.
@@ -181,16 +179,22 @@ def plan(event: dict, _context: object) -> dict:
     }
 
 
+# What a per-video stage passes on: ids and keys, never the plan, the script or the text.
+VIDEO_STATE = ("document_key", "document_id", "text_key", "plan_key", "video_id", "replay_of")
+
+
 def script(event: dict, _context: object) -> dict:
+    """Write the video's script, store it with its fragment, and return its key."""
     s3 = boto3.client("s3")
     video_id = event["video_id"]
+    # Checked before any paid call: a replay id that cannot name the fragment's key.
+    meta_key(video_id, "script")
     # A replay writes under its own id but plans from the run's video.
     video = planned_video(s3, event["plan_key"], event.get("replay_of", video_id), "script")
     text = read(s3, event["text_key"]).decode("utf-8")
-    client = boto3.client("bedrock-runtime", config=BEDROCK_CONFIG)
     with step_ledger(s3, video_id, "script") as ledger:
         written = write_script(
-            client,
+            boto3.client("bedrock-runtime", config=BEDROCK_CONFIG),
             ledger,
             video_id,
             text,
@@ -198,12 +202,21 @@ def script(event: dict, _context: object) -> dict:
             position=video["position"],
             total=video["total"],
         )
-        verified = verify_quotes(client, ledger, video_id, text, written)
-        spared = spare_name(client, ledger, video_id, verified)
-        explained = explain_terms(client, ledger, video_id, spared, text)
     script_key = f"videos/{video_id}/script.json"
-    write_json(s3, script_key, explained)
-    return {**event, "script_key": script_key}
+    write_json(s3, script_key, written.script)
+    evaluator = {"passed": written.passed, "rounds": written.rounds, "remarks": written.remarks}
+    write_meta(
+        s3,
+        video_id,
+        "script",
+        {
+            "transcript": transcript(written.script),
+            "steps": step_config(),
+            "evaluator": evaluator,
+            "findings": written.findings,
+        },
+    )
+    return {**{key: event[key] for key in VIDEO_STATE if key in event}, "script_key": script_key}
 
 
 def maps(event: dict, _context: object) -> dict:

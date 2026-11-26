@@ -3,11 +3,10 @@ import json
 import pytest
 from test_handlers import (
     DOCUMENT_KEY,
-    NAMES_KEPT,
     PLAN_PASSED,
-    TERMS_KEPT,
+    SCRIPT_PASSED,
     fake_aws,
-    script_with_real_quote,
+    script_without_findings,
 )
 
 from video_guide import replay
@@ -29,13 +28,12 @@ def history_event(name, state):
 @pytest.fixture
 def stored_run(aws):
     """A whole run on the fakes, and the input state each step received."""
-    written = script_with_real_quote()
+    written = script_without_findings()
     aws["bedrock-runtime"].texts = [
         json.dumps({"videos": [{"title": "El ciclo", "summary": "S", "minutes": 5}]}),
         PLAN_PASSED,
         json.dumps(written),
-        NAMES_KEPT,
-        TERMS_KEPT,
+        SCRIPT_PASSED,
     ]
     document = steps.plan(steps.extract({"document_key": DOCUMENT_KEY}, None), None)
     state = {key: value for key, value in document.items() if key != "video_ids"}
@@ -97,8 +95,8 @@ def test_replaying_narrate_writes_under_the_replay_prefix_and_keeps_the_run(aws,
 
 
 def test_a_replayed_model_step_records_its_spend_apart_from_the_run(aws, stored_run):
-    written = script_with_real_quote()
-    aws["bedrock-runtime"].texts = [json.dumps(written), NAMES_KEPT, TERMS_KEPT]
+    written = script_without_findings()
+    aws["bedrock-runtime"].texts = [json.dumps(written), SCRIPT_PASSED]
 
     before = set(aws["s3"].objects)
 

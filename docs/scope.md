@@ -20,27 +20,28 @@ The thesis to prove: **a 5-minute explainer video costs under 1 USD on AWS.** Th
 | Output | 1 to 5 MP4 videos of 3 to 10 minutes. The system decides how many and how long. |
 | Language | Spanish with one narrator. English documents are narrated in Spanish. |
 | Visual format | Narrated slideshow of animated vector scenes, cards and beat visuals. No generative video. |
-| Pacing | A beat visual shows its next stage or highlight at least every 10 seconds. Illustrated beats are written as moments of one or two sentences, about 18 to 25 words or 7 to 10 seconds, and each moment is one full frame for as long as its narration is read. The first moment of each anecdote and connection and every 3rd after it shows its scene; the others show a card that restates, in fewer words, what that moment says, so the screen follows the narration, as the owner asked on 2026-11-06. Bullets, sections and the other parts of a card reveal inside its moment without moving. A scene holds its words in a panel beside its characters, in real and legible text; a card holds its text alone on the frame. |
+| Pacing | A beat visual shows its next stage or highlight at least every 10 seconds. Each beat is read in zones of at most 20 words, and each zone is its own audio. A cycle reads in 10 to 20 seconds, up to 30 to 40 seconds when its concept is dense, so the screen changes with each beat: the situation's scene, the concept's card or map, the consequence's statement. Bullets and the other parts of a card reveal inside its beat without moving. A scene holds its words in a panel beside its figure, in real and legible text; a card holds its text alone on the frame. |
 | Beat visuals | A concept map, numbered steps or a table, chosen by the model per beat: a table for comparisons, steps for sequences, a map otherwise. Generated from JSON, rendered with Graphviz and revealed zone by zone in sync with the narration. Once every stage is shown, its nodes or rows are marked in turn. |
-| Visual style | One fixed style, with no selector: flat animated vector scenes in the card palette and font, drawn by the `video/` package. The owner replaced the Stable Image illustrations with them on 2026-11-16 ("Reemplazo total"), after the illustrations drew made-up text and cost about 0.32 USD a 5-minute video. One setting, the desk. Three characters, female, male and robot, one fixed look each, in four moods: neutral, puzzled, focused and happy. The script model names the human protagonist once per video, matching the name its anecdote uses; a scene may add one companion, the robot when an agent or a tool acts or the other human as a teammate, so at most two characters share the screen. Five panels: a task list of up to 4 items with checks and crosses, code of up to 5 lines of 40 characters, a result (success, failure or warning), a message, and a review comment over up to 3 lines of code. Characters breathe and blink, and panel text types or pops in. |
-| Cards | Full frame on the cream background, with no border, in Atkinson Hyperlegible, the projection font the owner picked on 2026-11-06 for every text on screen. Six templates, picked by the script model per card: statement (up to 14 words, also the opener and the closing), hierarchy (a title of up to 8 words, an optional subtitle and text, up to 3 bullets of up to 8 words), sections (a title, then 2 to 3 headings with descriptions of up to 15 words), number, comparison of two numbers, and quote with its source. Numbers and quotes appear verbatim in the document, or the card is not shown. A card that breaks its template becomes a statement, and two card frames in a row never share a template. A card that cannot be shown leaves its moment showing its own scene. Every card is centered on the frame; hierarchies and sections read from the left of their centered block. |
+| Visual style | One fixed style, with no selector: flat animated vector scenes in the card palette and font, drawn by the `video/` package. The owner replaced the Stable Image illustrations with them on 2026-11-16 ("Reemplazo total"), after the illustrations drew made-up text and cost about 0.32 USD a 5-minute video. One setting, the desk. Three characters, female, male and robot, one fixed look each, in four moods: neutral, puzzled, focused and happy. Every scene shows the same neutral figure, the female character, since the script names no one; a scene may add one companion, the robot when an agent or a tool acts or the other human as a teammate, so at most two characters share the screen. Five panels: a task list of up to 4 items with checks and crosses, code of up to 5 lines of 40 characters, a result (success, failure or warning), a message, and a review comment over up to 3 lines of code. Characters breathe and blink, and panel text types or pops in. |
+| Cards | Full frame on the cream background, with no border, in Atkinson Hyperlegible, the projection font the owner picked on 2026-11-06 for every text on screen. Six templates, drawn by `video/`: statement (up to 14 words), hierarchy (a title of up to 8 words, an optional subtitle and text, bullets of up to 8 words), sections, number, comparison of two numbers, and quote with its source. The script uses four of them, built in code from each beat: the opener, each consequence and the call to action are statements; a concept without a map is a hierarchy of its name and point; the summary is a hierarchy listing its concepts; a concept's quote is a quote card, verbatim from the document. Two cards in a row never share a template. Every card is centered on the frame; hierarchies and sections read from the left of their centered block. |
 | Deployment | Open source reference architecture, deployed per account. Single-tenant. MIT license. |
 
 ### Narrative
 
-Each video repeats one cycle, about one cycle at 3 minutes and up to three at 10 minutes. The expansion links to the next cycle. Every video ends with a closing: an open question or a concrete action for the viewer that leads to the next session, read aloud last and shown on its own card.
+Each video opens with a hook, then tells short chained cycles of situation, concept and consequence, in the second person, with no named character. Each later situation mitigates or resolves the consequence before it, and the last consequence stays open. Every video ends with a closing: a summary naming the cycles' concepts, then a call to action that answers the open consequence, read aloud last and shown on its own card. The script asks for 4 to 15 cycles at 3 minutes, 6 to 21 at 4, 7 to 27 at 5 and 15 to 57 at 10: the fewest when every cycle is dense, the most when every one is at its shortest.
 
 | Beat | Purpose | Visual |
 |------|---------|--------|
-| Anecdote | Fictional, illustrative story derived from the document's context | Moments: a scene on the first and every 3rd, a card restating its moment on the others |
-| Concept | Explanation based on the document | Concept map, numbered steps or table |
-| Connection | Ties the concept back to the anecdote | Moments like the anecdote's, with the anecdote's protagonist in its scenes |
-| Expansion | Deepens the concept or connects it to a new one | Concept map, numbered steps or table |
+| Opener | A question or a surprising fact from the document, in one line | A statement card of its text |
+| Situation | A supposition told to the viewer in plain words, before any term is named; after the first cycle, it answers the consequence before it | A vector scene: the fixed figure at the desk beside one panel |
+| Concept | Names the situation and explains it from the document | A card naming it, or its concept map, numbered steps or table when it names 2 or more parts |
+| Consequence | What happens if the situation is left as it is; open in the last cycle | A statement card of one sentence |
+| Closing | A summary of the concepts, then a call to action | A card listing the concepts, then a statement card of the call to action |
 
 Rules:
 
-- Anecdotes are not attributed to real people or companies. Technical facts come only from the document.
-- Each concept segment carries a literal quote from the document, in its original language, shown as text below the beat's visual and never read aloud. Code verifies that the quote exists, with one retry.
+- The script invents no character and attributes nothing to real people or companies. Technical facts come only from the document.
+- A concept may carry a literal quote from the document, in its original language, shown on screen and never read aloud, and every video holds at least one. Code verifies that each quote exists, and a rewrite replaces one that does not.
 - Multiple videos form a series: a prior pass splits the topics, each video stands alone, and each opens with a line placing it in the set.
 
 ### Web application
@@ -85,7 +86,7 @@ Everything runs in `us-west-2`, the region verified for these models.
 | Failure | Behavior |
 |---------|----------|
 | Any pipeline step fails or is throttled | Retry with backoff |
-| A scene breaks its panel | Show a task list that restates its moment |
+| A scene breaks its panel | Show a task list of its situation's first sentence |
 | A quote is not found in the document | Retry once |
 | A script breaks a rule | Rewrite it once, telling the model which rule it broke |
 

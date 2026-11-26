@@ -5,12 +5,11 @@ import sys
 from decimal import Decimal
 from pathlib import Path
 
-from test_script import DOCUMENT, video, with_spoken_words
+from test_script import DOCUMENT, video, with_words
 
 from video_guide import config
 from video_guide.bench import BenchCase, bench_script, check_report
 from video_guide.cost import CostLedger
-from video_guide.script import LINE_BEATS
 
 BENCH_SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "bench_script.py"
 
@@ -27,25 +26,16 @@ def new_ledger(_owner_id):
 
 def scripts(recorded):
     """A script that passes at 5 minutes, and one far too short for them."""
-    base = json.loads(recorded("script_two_cycles"))
-    return with_spoken_words(base, 850), with_spoken_words(base, 400)
+    base = json.loads(recorded("script_cycles"))
+    short = json.loads(recorded("script_cycles"))
+    for cycle in short["cycles"]:
+        cycle["concept"]["narration"] = " ".join(cycle["concept"]["narration"].split()[:10])
+    return with_words(base, 850), short
 
 
-def templates(script):
-    return {
-        moment["card"]["template"]
-        for cycle in script["cycles"]
-        for beat in LINE_BEATS
-        for moment in cycle[beat]["moments"]
-        if moment["card"]
-    }
-
-
-def test_the_bench_reports_rejections_per_rule_words_templates_calls_and_cost(
-    fake_bedrock, recorded
-):
+def test_the_bench_reports_rejections_per_rule_words_cycles_calls_and_cost(fake_bedrock, recorded):
     good, short = scripts(recorded)
-    # Run 1 passes at once. Run 2 is short, and its rewrite passes.
+    # Run 1 passes at once. Run 2 is short, and its rewrite passes. The evaluator passes both.
     client = fake_bedrock(*(json.dumps(answer) for answer in (good, short, good)))
     case = BenchCase(name="guide", document_text=DOCUMENT, video=video(5))
 
@@ -66,24 +56,23 @@ def test_the_bench_reports_rejections_per_rule_words_templates_calls_and_cost(
     assert document["rejection_rate"] == {"word_total": 0.5}
     assert document["failed"] == {}
     assert document["words"] == {"target": 850, "mean_deviation": 0.0, "worst_deviation": 0.0}
-    assert document["templates"] == {
-        "mean_distinct": len(templates(good)),
-        "min_distinct": len(templates(good)),
-    }
-    assert document["calls_per_script"] == 1.5
-    assert Decimal(document["cost_usd"]) == 3 * USD_PER_CALL
+    assert document["cycles"] == {"mean": 9, "min": 9, "max": 9}
+    # Run 1 writes once and is evaluated once; run 2 writes twice and is evaluated once.
+    assert document["calls_per_script"] == 2.5
+    assert len(client.review_requests) == 2
+    assert Decimal(document["cost_usd"]) == 5 * USD_PER_CALL
     assert report["runs"] == 2
-    assert Decimal(report["cost_usd"]) == 3 * USD_PER_CALL
+    assert Decimal(report["cost_usd"]) == 5 * USD_PER_CALL
     # Each run's spend is recorded under the id its ledger was opened for, so it gets stored.
     assert [ledger.video_total(owner_id) for owner_id, ledger in opened] == [
-        USD_PER_CALL,
         2 * USD_PER_CALL,
+        3 * USD_PER_CALL,
     ]
 
 
-def test_a_script_rejected_again_after_its_rewrite_counts_as_failed(fake_bedrock, recorded):
+def test_a_script_rejected_after_its_two_rewrites_counts_as_failed(fake_bedrock, recorded):
     _, short = scripts(recorded)
-    client = fake_bedrock(json.dumps(short), json.dumps(short))
+    client = fake_bedrock(*[json.dumps(short)] * 3)
     case = BenchCase(name="guide", document_text=DOCUMENT, video=video(5))
 
     report = bench_script(client, new_ledger, [case], runs=1)
@@ -93,8 +82,8 @@ def test_a_script_rejected_again_after_its_rewrite_counts_as_failed(fake_bedrock
     assert document["first_answer_rejected"] == {"word_total": 1}
     assert document["failed"] == {"word_total": 1}
     assert document["words"] is None
-    assert document["templates"] is None
-    assert document["calls_per_script"] == 2
+    assert document["cycles"] is None
+    assert document["calls_per_script"] == 3
 
 
 def test_the_check_passes_a_report_with_enough_runs_under_the_limit():
@@ -126,9 +115,10 @@ def test_an_unexpected_error_stops_the_bench_and_keeps_the_runs_already_paid_for
     [document] = report["documents"]
     assert document["runs"] == 1
     assert document["accepted"] == 1
-    assert document["calls_per_script"] == 1
+    # The script and its evaluator.
+    assert document["calls_per_script"] == 2
     assert report["runs"] == 1
-    assert Decimal(report["cost_usd"]) == USD_PER_CALL
+    assert Decimal(report["cost_usd"]) == 2 * USD_PER_CALL
     assert report["stopped"].startswith("guide run 2: IndexError")
 
 

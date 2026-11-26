@@ -13,8 +13,9 @@ from typing import Any
 
 # Both become part of an S3 key, so neither may hold a slash, a dot or anything else.
 STAGE_NAME = re.compile(r"[a-z][a-z_]{0,31}")
-# A document id, or a video id: the document id and the video's position in the series.
-OWNER_ID = re.compile(r"[A-Za-z0-9]+(-\d+)?")
+# A document id, or a video id: the document id and the video's position in the series, and
+# -replay-<id> for a step replay.replay_step runs again apart from its run.
+OWNER_ID = re.compile(r"[A-Za-z0-9]+(-\d+(-replay-[A-Za-z0-9]+)?)?")
 
 
 class StageError(Exception):

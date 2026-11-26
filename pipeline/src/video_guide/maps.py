@@ -21,8 +21,6 @@ BACKGROUND = "#fbf3e4"
 ACCENT = "#e9a15b"
 # The one font of every text on screen, made for low vision and read well from far away.
 FONT = "Atkinson Hyperlegible"
-# The beats that carry a visual.
-MAP_BEATS = ("concept", "expansion")
 # The counts stay small, so that the largest steps and tables still fit the frame.
 MIN_STEPS, MAX_STEPS = 2, 6
 MIN_TABLE_COLUMNS, MAX_TABLE_COLUMNS, MAX_TABLE_ROWS = 2, 4, 6

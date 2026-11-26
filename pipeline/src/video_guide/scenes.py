@@ -1,8 +1,8 @@
-"""Check the vector scene of each moment, and resolve its characters for the render.
+"""Check the vector scene of each situation, and resolve its characters for the render.
 
-A scene is the protagonist at the desk, an optional companion, and one panel the script model
+A scene is one fixed figure at the desk, an optional companion, and one panel the script model
 fills. video/src/scenes.tsx draws it. A scene that breaks its panel falls back to a task list
-that restates its moment, so a frame never shows text that overflows or makes no sense.
+that restates its situation, so a frame never shows text that overflows or makes no sense.
 """
 
 from video_guide.narration import sentences
@@ -17,6 +17,9 @@ MAX_CODE_LINES = 5
 MAX_REVIEW_LINES = 3
 # A monospaced line this long fills the panel's width.
 MAX_CODE_CHARS = 40
+# The narration speaks to the viewer, and no script names a character, so every scene shows the
+# same person: the female figure scenes.tsx draws, which scripts without one already defaulted to.
+FIGURE = PROTAGONISTS[0]
 
 
 def _words(text: str, limit: int, required: bool) -> bool:
@@ -70,20 +73,16 @@ def _fits(panel: dict) -> bool:
     return False
 
 
-def _restated(moment: dict) -> str:
-    """The moment in a few words: its card's headline, or the start of its narration."""
-    card = moment.get("card")
-    headline = card and card["template"] != "quote" and (card["title"] or card["text"]).strip()
-    said = headline or next(iter(sentences(moment["narration"])), "")
-    return " ".join(said.split()[:MAX_PANEL_WORDS])
+def _restated(narration: str) -> str:
+    """The situation in a few words: the start of its narration."""
+    return " ".join(next(iter(sentences(narration)), "").split()[:MAX_PANEL_WORDS])
 
 
-def drawn_scene(scene: dict | None, moment: dict) -> dict:
+def drawn_scene(scene: dict | None, situation: dict) -> dict:
     """The scene as it may be drawn.
 
-    An unknown mood or companion becomes neutral or none. A panel that breaks its kind, or a
-    moment with no scene at all, as in scripts stored before scenes, shows a task list that
-    restates the moment.
+    An unknown mood or companion becomes neutral or none. A panel that breaks its kind, or no
+    scene at all, shows a task list that restates the situation.
     """
     scene = scene or {}
     mood = scene.get("mood") if scene.get("mood") in MOODS else "neutral"
@@ -97,7 +96,7 @@ def drawn_scene(scene: dict | None, moment: dict) -> dict:
         panel = {
             "kind": "tasks",
             "title": "",
-            "items": [{"text": _restated(moment), "state": "pending"}],
+            "items": [{"text": _restated(situation["narration"]), "state": "pending"}],
             "lines": [],
             "outcome": "success",
             "text": "",
@@ -105,19 +104,13 @@ def drawn_scene(scene: dict | None, moment: dict) -> dict:
     return {"mood": mood, "companion": companion, "panel": panel}
 
 
-def protagonist_of(script: dict) -> str:
-    """The video's human protagonist. Scripts stored before scenes default to the female one."""
-    protagonist = script.get("protagonist")
-    return protagonist if protagonist in PROTAGONISTS else PROTAGONISTS[0]
-
-
-def scene_props(scene: dict | None, moment: dict, protagonist: str) -> dict:
+def scene_props(scene: dict | None, situation: dict) -> dict:
     """What video/ draws for a scene: the characters by look, and at most one companion."""
-    drawn = drawn_scene(scene, moment)
-    teammate = next(human for human in PROTAGONISTS if human != protagonist)
+    drawn = drawn_scene(scene, situation)
+    teammate = next(human for human in PROTAGONISTS if human != FIGURE)
     companion = {"robot": "robot", "teammate": teammate, "none": ""}[drawn["companion"]]
     return {
-        "protagonist": protagonist,
+        "protagonist": FIGURE,
         "companion": companion,
         "mood": drawn["mood"],
         "panel": drawn["panel"],

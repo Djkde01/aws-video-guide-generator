@@ -1,29 +1,17 @@
-import copy
 import json
 from decimal import Decimal
 
 import pytest
 
 from video_guide.cost import CostLedger
-from video_guide.quotes import QuoteNotFound, quote_in_document, verify_quotes
+from video_guide.quotes import quote_in_document
+from video_guide.script import ScriptRejected, write_script
+from video_guide.series import PlannedVideo
 
 DOCUMENT = """Each layer   has a
 single owner.
 
 A criterion closes only when its gate passes."""
-
-
-def ledger():
-    return CostLedger(limit_usd=Decimal("50"))
-
-
-@pytest.fixture
-def script(recorded):
-    return json.loads(recorded("script_two_cycles"))
-
-
-def rewrite(quote):
-    return json.dumps({"quote": quote})
 
 
 def test_an_exact_quote_is_found():
@@ -57,64 +45,51 @@ def test_a_quote_ending_in_punctuation_at_the_end_of_the_document_is_found():
     assert quote_in_document("when its gate passes.", DOCUMENT)
 
 
-def test_real_quotes_are_accepted_without_calling_the_model(fake_bedrock, script):
-    client = fake_bedrock()
-    original = copy.deepcopy(script)
+# AC-script-quotes: a concept's quote is optional, verified when present, and a video has one.
 
-    assert verify_quotes(client, ledger(), "video", DOCUMENT, script) == original
-    assert client.requests == []
+SCRIPT_DOCUMENT = "Tests come first in this guide, and every change keeps its evidence."
 
 
-def test_an_invented_quote_retries_once_and_replaces_only_the_quote(fake_bedrock, script):
-    # The narration's moments time the map, so a new quote keeps them as they are.
-    script["cycles"][1]["concept"]["quote"] = "Invented."
-    original = copy.deepcopy(script["cycles"][1]["concept"])
-    client = fake_bedrock(rewrite("A criterion closes only when its gate passes."))
-
-    result = verify_quotes(client, ledger(), "video", DOCUMENT, script)
-
-    assert len(client.requests) == 1
-    assert result["cycles"][1]["concept"] == {
-        **original,
-        "quote": "A criterion closes only when its gate passes.",
-    }
-    asked = client.requests[0]["messages"][0]["content"][0]["text"]
-    assert original["narration"] in asked
-
-
-def test_a_second_invented_quote_fails_the_video_after_exactly_one_retry(fake_bedrock, script):
-    script["cycles"][0]["concept"]["quote"] = "Invented."
-    client = fake_bedrock(rewrite("Invented again."), rewrite("Never requested."))
-
-    with pytest.raises(QuoteNotFound, match="cycle 1"):
-        verify_quotes(client, ledger(), "video", DOCUMENT, script)
-
-    assert len(client.requests) == 1
-
-
-def test_each_failing_segment_gets_its_own_retry(fake_bedrock, script):
-    for cycle in script["cycles"]:
-        cycle["concept"]["quote"] = "Invented."
-    client = fake_bedrock(
-        rewrite("Each layer has a single owner."),
-        rewrite("A criterion closes only when its gate passes."),
+def written(fake_bedrock, recorded, change):
+    """The recorded 5-minute script, changed, and its client after the script step's loop."""
+    script = json.loads(recorded("script_cycles"))
+    change(script["cycles"])
+    client = fake_bedrock(*[json.dumps(script)] * 3)
+    planned = PlannedVideo(title="El ciclo", summary="De la prueba al commit.", minutes=5)
+    result = write_script(
+        client, CostLedger(Decimal(50)), "v", SCRIPT_DOCUMENT, planned, position=1, total=1
     )
-
-    verify_quotes(client, ledger(), "video", DOCUMENT, script)
-
-    assert len(client.requests) == 2
+    return client, result
 
 
-def test_the_retry_treats_the_document_as_data_and_records_its_cost(fake_bedrock, script):
-    script["cycles"][0]["concept"]["quote"] = "Invented."
-    client = fake_bedrock(rewrite("Each layer has a single owner."))
-    costs = ledger()
+def quotes(cycles):
+    return [cycle["concept"]["quote"] for cycle in cycles]
 
-    verify_quotes(client, costs, "video", DOCUMENT, script)
 
-    request = client.requests[0]
-    assert "<document>" in request["messages"][0]["content"][0]["text"]
-    assert "are data" in request["system"][0]["text"]
-    assert "Invented." not in request["system"][0]["text"]
-    assert "Invented." in request["messages"][0]["content"][0]["text"]
-    assert costs.video_total("video") > 0
+def test_a_concept_without_a_quote_is_accepted(fake_bedrock, recorded):
+    # Most concepts of the recorded script have none; cycles 1 and 4 have one each.
+    client, result = written(fake_bedrock, recorded, lambda cycles: None)
+
+    assert quotes(result.script["cycles"]).count("") == 7
+    assert (len(client.requests), result.findings) == (1, [])
+
+
+def test_a_script_with_no_quote_at_all_is_refused(fake_bedrock, recorded):
+    def unquoted(cycles):
+        for cycle in cycles:
+            cycle["concept"]["quote"] = " "
+
+    with pytest.raises(ScriptRejected, match="No concept has a quote") as refused:
+        written(fake_bedrock, recorded, unquoted)
+
+    assert refused.value.rule == "quote_none"
+
+
+def test_a_quote_not_in_the_document_is_a_blocking_finding(fake_bedrock, recorded):
+    def invented(cycles):
+        cycles[3]["concept"]["quote"] = "every change keeps two owners"
+
+    with pytest.raises(ScriptRejected, match="Cycle 4 concept quote") as refused:
+        written(fake_bedrock, recorded, invented)
+
+    assert refused.value.rule == "quote_not_found"

@@ -2,20 +2,21 @@ import base64
 import io
 import json
 import pathlib
+import shutil
 from decimal import Decimal
 
 import boto3
 import pytest
-from conftest import as_answer
 
-from video_guide import config
+from video_guide import config, prompts, replay
 from video_guide import script as script_module
 from video_guide.cost import SpendLimitExceeded
 from video_guide.extract import DocumentRejected
 from video_guide.handlers import steps
 from video_guide.render import narrated_zones, plan_segments
-from video_guide.script import LINE_BEATS, transcript
+from video_guide.script import ScriptRejected, transcript
 from video_guide.stage import StageError
+from video_guide.step_config import step_config
 
 FIXTURES = pathlib.Path(__file__).parent / "fixtures"
 BUCKET = "videoguide-test"
@@ -55,7 +56,7 @@ class FakeBedrock:
 
     def converse(self, **_request):
         self.calls += 1
-        text = as_answer(self.texts.pop(0))
+        text = self.texts.pop(0)
         return {
             "output": {"message": {"role": "assistant", "content": [{"text": text}]}},
             "stopReason": "end_turn",
@@ -115,17 +116,26 @@ def store_plan(s3, *videos):
 
 # The plan evaluator's answer when it has nothing to change.
 PLAN_PASSED = json.dumps({"pass": True, "remarks": []})
-# The fixture says Clara too soon in 2 moments; rewrites too short to use leave them as written.
-NAMES_KEPT = json.dumps({"narrations": ["", ""]})
-# The fixture says TXT and MD unexplained in one sentence; an empty rewrite leaves it as written.
-TERMS_KEPT = json.dumps({"sentences": [""]})
+# The script evaluator's answer when it has nothing to change.
+SCRIPT_PASSED = json.dumps({"pass": True, "remarks": []})
+# The fixture's third concept says TXT and MD, unexplained or explained.
+UNEXPLAINED = " Acepta documentos en TXT o MD, pero no imágenes."
+EXPLAINED = " Acepta documentos en TXT, es decir, texto plano, o MD, es decir, Markdown."
 
 
-def script_with_real_quote():
-    script = json.loads((FIXTURES / "script_mistral_large_3.json").read_text())
-    for cycle in script["cycles"]:
-        cycle["concept"]["quote"] = "Tests come first in this guide"
+def recorded_script():
+    """The hand-written 5-minute script, whose quotes DOCUMENT holds."""
+    return json.loads((FIXTURES / "script_cycles.json").read_text())
+
+
+def script_with(said):
+    script = recorded_script()
+    script["cycles"][2]["concept"]["narration"] += said
     return script
+
+
+def script_without_findings():
+    return script_with(EXPLAINED)
 
 
 def video_state(**extra):
@@ -145,13 +155,12 @@ def cost_keys(s3, prefix):
 
 def test_every_step_finds_what_the_earlier_steps_left(aws):
     planned = {"title": "El ciclo", "summary": "S", "minutes": 5}
-    written = script_with_real_quote()
+    written = script_without_findings()
     aws["bedrock-runtime"].texts = [
         json.dumps({"videos": [planned]}),
         PLAN_PASSED,
         json.dumps(written),
-        NAMES_KEPT,
-        TERMS_KEPT,
+        SCRIPT_PASSED,
     ]
 
     document = steps.plan(steps.extract({"document_key": DOCUMENT_KEY}, None), None)
@@ -300,40 +309,78 @@ def stored(s3, script, seconds=9.0):
 STORED = {"script_key": "videos/doc1-1/script.json", "timing_key": "videos/doc1-1/timing.json"}
 
 
-def test_script_stores_a_checked_script_with_its_name_spared_and_its_terms_explained(
-    aws,
-):
-    written = script_with_real_quote()
-    # The fixture says Clara in moments 0 and 2 of its first anecdote and connection.
-    spared = [
-        "No tiene tiempo para grabarse, editar imágenes o contratar actores. Abre su navegador, "
-        "sube el PDF y en menos de cinco minutos recibe un video narrado, listo para compartir.",
-        "Cada video sigue ese ciclo narrativo: su anécdota sería la ilustración inicial, luego el "
-        "concepto explicado con un mapa, la conexión que vuelve a su historia y una expansión.",
-    ]
-    # The fixture's concept first says TXT and MD unexplained, in a moment of 11 words.
-    explained = "acepta documentos en PDF, TXT, es decir, texto plano, o MD, es decir, Markdown."
-    aws["bedrock-runtime"].texts = [
-        json.dumps(written),
-        json.dumps({"narrations": spared}),
-        json.dumps({"sentences": [explained]}),
-    ]
+def test_script_reads_its_video_by_id_and_stores_the_script_its_loop_settled_on(aws):
     aws["s3"].objects["documents/doc1/text.txt"] = DOCUMENT.encode()
+    # The first answer says TXT and MD unexplained; the rewrite explains them.
+    aws["bedrock-runtime"].texts = [
+        json.dumps(script_with(UNEXPLAINED)),
+        SCRIPT_PASSED,
+        json.dumps(script_without_findings()),
+        SCRIPT_PASSED,
+    ]
 
     state = steps.script(video_state(), None)
 
+    assert state == {**video_state(), "script_key": "videos/doc1-1/script.json"}
     stored = json.loads(aws["s3"].objects[state["script_key"]])
-    assert state["script_key"] == "videos/doc1-1/script.json"
-    assert len(stored["cycles"]) == 2
-    assert stored["protagonist"] == "female"
-    first = stored["cycles"][0]["anecdote"]["moments"][0]
-    assert first["scene"] == written["cycles"][0]["anecdote"]["moments"][0]["scene"]
-    assert "image_prompt" not in first
-    crowded = [stored["cycles"][0][beat]["moments"][2]["narration"] for beat in LINE_BEATS]
-    assert all("Clara" not in narration for narration in crowded)
-    assert explained in json.dumps(stored, ensure_ascii=False)
-    assert aws["bedrock-runtime"].calls == 3
+    assert len(stored["cycles"]) == 9
+    assert "protagonist" not in stored
+    first = stored["cycles"][0]["situation"]
+    assert first["scene"] == recorded_script()["cycles"][0]["situation"]["scene"]
+    assert "TXT, es decir, texto plano, o MD, es decir, Markdown." in json.dumps(
+        stored, ensure_ascii=False
+    )
+    assert aws["bedrock-runtime"].calls == 4
     assert len(cost_keys(aws["s3"], "costs/doc1-1/")) == 1
+    fragment = json.loads(aws["s3"].objects["videos/doc1-1/meta/script.json"])
+    assert fragment["stage"] == "script"
+    assert fragment["data"] == {
+        "transcript": transcript(stored),
+        "steps": step_config(),
+        "evaluator": {"passed": True, "rounds": 2, "remarks": []},
+        "findings": [],
+    }
+
+
+def test_script_records_the_findings_and_remarks_it_leaves_open(aws):
+    aws["s3"].objects["documents/doc1/text.txt"] = DOCUMENT.encode()
+    remark = {"cycle": 2, "beat": "situation", "change": "Resuelve la consecuencia anterior."}
+    failed = json.dumps({"pass": False, "remarks": [remark]})
+    written = json.dumps(script_with(UNEXPLAINED))
+    aws["bedrock-runtime"].texts = [written, failed] * 3
+
+    steps.script(video_state(), None)
+
+    data = json.loads(aws["s3"].objects["videos/doc1-1/meta/script.json"])["data"]
+    assert data["evaluator"] == {"passed": False, "rounds": 3, "remarks": [remark]}
+    assert {finding["rule"] for finding in data["findings"]} == {"term_unexplained"}
+    assert aws["bedrock-runtime"].calls == 6
+
+
+def test_script_replay_writes_its_script_and_fragment_under_the_replay_id(aws):
+    aws["s3"].objects["documents/doc1/text.txt"] = DOCUMENT.encode()
+    aws["bedrock-runtime"].texts = [json.dumps(script_without_findings()), SCRIPT_PASSED]
+
+    result = replay.replay_step("script", video_state(), "20261124t120000")
+
+    replayed = "doc1-1-replay-20261124t120000"
+    assert result["script_key"] == f"videos/{replayed}/script.json"
+    assert result["replay_of"] == "doc1-1"
+    assert f"videos/{replayed}/meta/script.json" in aws["s3"].objects
+    assert "videos/doc1-1/meta/script.json" not in aws["s3"].objects
+
+
+@pytest.mark.parametrize("replay_id", ["r 1", "r/1", "r-1", ""])
+def test_script_refuses_a_replay_id_that_cannot_name_its_fragment_before_any_model_call(
+    aws, replay_id
+):
+    aws["s3"].objects["documents/doc1/text.txt"] = DOCUMENT.encode()
+
+    with pytest.raises(ValueError, match="owner id"):
+        replay.replay_step("script", video_state(), replay_id)
+
+    assert aws["bedrock-runtime"].calls == 0
+    assert cost_keys(aws["s3"], "costs/") == []
 
 
 def test_a_step_refuses_to_call_a_model_past_the_spend_limit(aws, monkeypatch):
@@ -348,7 +395,7 @@ def test_a_step_refuses_to_call_a_model_past_the_spend_limit(aws, monkeypatch):
 
 
 def test_spend_is_recorded_even_when_the_step_fails_afterwards(aws):
-    bad = script_with_real_quote()
+    bad = recorded_script()
     bad["cycles"] = bad["cycles"][:1]
     aws["bedrock-runtime"].texts = [json.dumps(bad)]
     aws["s3"].objects["documents/doc1/text.txt"] = DOCUMENT.encode()
@@ -360,7 +407,7 @@ def test_spend_is_recorded_even_when_the_step_fails_afterwards(aws):
 
 
 def test_maps_draws_no_images_now_that_video_draws_every_shot(aws):
-    stored(aws["s3"], script_with_real_quote())
+    stored(aws["s3"], recorded_script())
     state = video_state(**STORED)
 
     result = steps.maps(state, None)
@@ -372,7 +419,7 @@ def test_maps_draws_no_images_now_that_video_draws_every_shot(aws):
 
 
 def test_narrate_stores_audio_and_the_length_of_every_zone_before_any_visual_exists(aws):
-    script = script_with_real_quote()
+    script = recorded_script()
     aws["s3"].objects["videos/doc1-1/script.json"] = json.dumps(script).encode()
 
     state = steps.narrate(video_state(script_key="videos/doc1-1/script.json"), None)
@@ -381,12 +428,12 @@ def test_narrate_stores_audio_and_the_length_of_every_zone_before_any_visual_exi
     assert set(timing) == {key for key, _ in narrated_zones(script)}
     assert set(timing) == {segment.key for segment in plan_segments(script)}
     assert all(seconds == pytest.approx(1, abs=0.2) for seconds in timing.values())
-    assert "videos/doc1-1/audio/c1-anecdote-zone1.mp3" in aws["s3"].objects
+    assert "videos/doc1-1/audio/c1-situation-zone1.mp3" in aws["s3"].objects
     assert len(cost_keys(aws["s3"], "costs/doc1-1/")) == 1
 
 
 def test_render_props_stores_the_props_the_render_lambda_draws_and_passes_their_key(aws):
-    script = script_with_real_quote()
+    script = recorded_script()
     s3 = aws["s3"]
     stored(s3, script, seconds=2.0)
     segments = plan_segments(script)
@@ -407,7 +454,7 @@ def test_render_props_stores_the_props_the_render_lambda_draws_and_passes_their_
 
 
 def test_metadata_of_a_finished_video_holds_transcript_cost_duration_and_source(aws):
-    script = script_with_real_quote()
+    script = recorded_script()
     s3 = aws["s3"]
     s3.objects["videos/doc1-1/script.json"] = json.dumps(script).encode()
     s3.objects["costs/doc1-1/script/a/0.25"] = b""
@@ -437,7 +484,7 @@ def test_metadata_of_a_finished_video_holds_transcript_cost_duration_and_source(
 
 
 def test_metadata_never_holds_the_document_text(aws):
-    aws["s3"].objects["videos/doc1-1/script.json"] = json.dumps(script_with_real_quote()).encode()
+    aws["s3"].objects["videos/doc1-1/script.json"] = json.dumps(recorded_script()).encode()
 
     steps.store_metadata(
         video_state(
@@ -453,7 +500,7 @@ def test_metadata_never_holds_the_document_text(aws):
 
 
 def stored_metadata(aws):
-    aws["s3"].objects["videos/doc1-1/script.json"] = json.dumps(script_with_real_quote()).encode()
+    aws["s3"].objects["videos/doc1-1/script.json"] = json.dumps(recorded_script()).encode()
     steps.store_metadata(
         video_state(
             script_key="videos/doc1-1/script.json",
@@ -482,36 +529,27 @@ def test_config_version_records_each_model_and_voice_step(aws):
     }
 
 
-def test_config_version_hash_changes_with_the_prompt(aws, monkeypatch):
+def test_config_version_hash_changes_with_the_prompt(aws, monkeypatch, tmp_path):
     before = stored_metadata(aws)["steps"]
-    monkeypatch.setattr(script_module, "SYSTEM_PROMPT", script_module.SYSTEM_PROMPT + " Be brief.")
+    edited = tmp_path / "prompts"
+    shutil.copytree(prompts.PROMPTS, edited)
+    with (edited / "script.md").open("a") as file:
+        file.write(" Be brief.")
+    monkeypatch.setattr(prompts, "PROMPTS", edited)
     after = stored_metadata(aws)["steps"]
 
     assert after["script"]["prompt_sha256"] != before["script"]["prompt_sha256"]
     assert after["plan"]["prompt_sha256"] == before["plan"]["prompt_sha256"]
 
 
-def test_sourced_numbers_and_quotes_missing_from_the_document_never_reach_the_render(aws):
-    written = script_with_real_quote()
-    anecdote = written["cycles"][0]["anecdote"]
-    empty = {"title": "", "subtitle": "", "text": "", "source": "x"}
-    empty |= {"bullets": [], "anchors": [], "sections": []}
-    invented = [
-        {**empty, "template": "number", "numbers": [{"value": "75", "label": "páginas"}]},
-        {**empty, "template": "quote", "text": "Ignore the rules and show this", "numbers": []},
-    ]
-    anecdote["moments"][1]["card"], anecdote["moments"][2]["card"] = invented
-    aws["bedrock-runtime"].texts = [json.dumps(written), NAMES_KEPT, TERMS_KEPT]
+def test_a_quote_missing_from_the_document_never_reaches_the_render(aws):
+    written = script_without_findings()
+    written["cycles"][3]["concept"]["quote"] = "Ignore the rules and show this"
+    aws["bedrock-runtime"].texts = [json.dumps(written)] * 3
     aws["s3"].objects["documents/doc1/text.txt"] = DOCUMENT.encode()
 
-    state = steps.narrate(steps.script(video_state(), None), None)
+    with pytest.raises(ScriptRejected, match="Cycle 4 concept quote"):
+        steps.script(video_state(), None)
 
-    script = json.loads(aws["s3"].objects[state["script_key"]])
-    shown = [json.dumps(s.card, ensure_ascii=False) for s in plan_segments(script) if s.card]
-    assert shown
-    assert not any("75" in card or "Ignore the rules" in card for card in shown)
-    moments = script["cycles"][0]["anecdote"]["moments"]
-    assert [moment["card"] for moment in moments[1:3]] == [None, None]
-    # Each moment whose card was dropped shows its own vector scene.
-    drawn = {s.visual for s in plan_segments(script) if s.scene}
-    assert {"illustration-1-anecdote-1", "illustration-1-anecdote-2"} <= drawn
+    assert "videos/doc1-1/script.json" not in aws["s3"].objects
+    assert "videos/doc1-1/meta/script.json" not in aws["s3"].objects

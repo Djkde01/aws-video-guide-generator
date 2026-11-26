@@ -2,191 +2,89 @@
   "fps": 30,
   "width": 1920,
   "height": 1080,
-  "durationInFrames": 3245,
+  "durationInFrames": 1292,
   "shots": [
     {
       "kind": "map",
       "from": 0,
-      "frames": 1522,
+      "frames": 704,
       "map": {
         "kind": "graph",
         "nodes": [
           {
-            "id": "Dueño del plan",
-            "label": "Dueño del plan",
+            "id": "n1",
+            "label": "Prueba que falla",
             "stage": 1,
-            "anchor": "dueño del plan"
+            "anchor": "una prueba que falla"
           },
           {
-            "id": "Entrevista de aclaración",
-            "label": "Entrevista de aclaración",
+            "id": "n2",
+            "label": "Código mínimo",
             "stage": 2,
-            "anchor": "entrevista de aclaración"
+            "anchor": "el código mínimo"
           },
           {
-            "id": "Plan con criterios",
-            "label": "Plan con criterios",
+            "id": "n3",
+            "label": "Mejora segura",
             "stage": 3,
-            "anchor": "plan detallado con criterios"
-          },
-          {
-            "id": "Desarrollo test-first",
-            "label": "Desarrollo test-first",
-            "stage": 4,
-            "anchor": "Durante el desarrollo"
-          },
-          {
-            "id": "Evidencia observable",
-            "label": "Evidencia observable",
-            "stage": 6,
-            "anchor": "evidencia observable"
-          },
-          {
-            "id": "Cierre de criterios",
-            "label": "Cierre de criterios",
-            "stage": 5,
-            "anchor": "vinculada a un criterio"
+            "anchor": "mejoras ese código"
           }
         ],
         "edges": [
           {
-            "source": "Dueño del plan",
-            "target": "Entrevista de aclaración"
+            "source": "n1",
+            "target": "n2"
           },
           {
-            "source": "Entrevista de aclaración",
-            "target": "Plan con criterios"
-          },
-          {
-            "source": "Plan con criterios",
-            "target": "Desarrollo test-first"
-          },
-          {
-            "source": "Desarrollo test-first",
-            "target": "Evidencia observable"
-          },
-          {
-            "source": "Evidencia observable",
-            "target": "Cierre de criterios"
+            "source": "n2",
+            "target": "n3"
           }
         ],
         "columns": [],
         "rows": []
       },
-      "caption": "Deep Work Plan (DWP) owns the plan and the record",
+      "caption": "Tests come first in this guide",
       "layout": {
         "nodes": [
           {
-            "x": 209.19,
-            "y": 508.6,
-            "width": 326.55,
-            "height": 93.16,
+            "x": 360.05,
+            "y": 488.76,
+            "width": 570.3,
+            "height": 152.02,
             "lines": [
               {
-                "x": 209.19,
-                "y": 519.15,
-                "text": "Dueño del plan",
-                "size": 40.81
+                "x": 360.05,
+                "y": 505.98,
+                "text": "Prueba que falla",
+                "size": 66.59
               }
             ]
           },
           {
-            "x": 560.12,
-            "y": 508.6,
-            "width": 283.5,
-            "height": 149.6,
+            "x": 989.64,
+            "y": 488.76,
+            "width": 539.07,
+            "height": 152.02,
             "lines": [
               {
-                "x": 560.12,
-                "y": 490.93,
-                "text": "Entrevista de",
-                "size": 40.81
-              },
-              {
-                "x": 560.12,
-                "y": 547.36,
-                "text": "aclaración",
-                "size": 40.81
+                "x": 989.64,
+                "y": 505.98,
+                "text": "Código mínimo",
+                "size": 66.59
               }
             ]
           },
           {
-            "x": 847.45,
-            "y": 508.6,
-            "width": 199.33,
-            "height": 149.6,
+            "x": 1589.61,
+            "y": 488.76,
+            "width": 510.98,
+            "height": 152.02,
             "lines": [
               {
-                "x": 847.45,
-                "y": 490.93,
-                "text": "Plan con",
-                "size": 40.81
-              },
-              {
-                "x": 847.45,
-                "y": 547.36,
-                "text": "criterios",
-                "size": 40.81
-              }
-            ]
-          },
-          {
-            "x": 1158.21,
-            "y": 508.6,
-            "width": 330.37,
-            "height": 149.6,
-            "lines": [
-              {
-                "x": 1158.21,
-                "y": 490.93,
-                "text": "Desarrollo test-",
-                "size": 40.81
-              },
-              {
-                "x": 1158.21,
-                "y": 547.36,
-                "text": "first",
-                "size": 40.81
-              }
-            ]
-          },
-          {
-            "x": 1493.4,
-            "y": 508.6,
-            "width": 248.12,
-            "height": 149.6,
-            "lines": [
-              {
-                "x": 1493.37,
-                "y": 490.93,
-                "text": "Evidencia",
-                "size": 40.81
-              },
-              {
-                "x": 1493.37,
-                "y": 547.36,
-                "text": "observable",
-                "size": 40.81
-              }
-            ]
-          },
-          {
-            "x": 1768.75,
-            "y": 508.6,
-            "width": 210.81,
-            "height": 149.6,
-            "lines": [
-              {
-                "x": 1768.75,
-                "y": 490.93,
-                "text": "Cierre de",
-                "size": 40.81
-              },
-              {
-                "x": 1768.75,
-                "y": 547.36,
-                "text": "criterios",
-                "size": 40.81
+                "x": 1589.61,
+                "y": 505.98,
+                "text": "Mejora segura",
+                "size": 66.59
               }
             ]
           }
@@ -197,34 +95,34 @@
             "target": 1,
             "path": [
               [
-                372.93,
-                508.6
+                645.58,
+                488.75
               ],
               [
-                383.17,
-                508.6
+                662.27,
+                488.75
               ],
               [
-                393.48,
-                508.6
+                679.08,
+                488.75
               ],
               [
-                403.69,
-                508.6
+                695.81,
+                488.75
               ]
             ],
             "arrow": [
               [
-                403.37,
-                504.13
+                695.42,
+                481.46
               ],
               [
-                416.13,
-                508.6
+                716.23,
+                488.75
               ],
               [
-                403.37,
-                513.06
+                695.42,
+                496.03
               ]
             ]
           },
@@ -233,243 +131,99 @@
             "target": 2,
             "path": [
               [
-                702.12,
-                508.6
+                1260.0,
+                488.75
               ],
               [
-                712.38,
-                508.6
+                1276.59,
+                488.75
               ],
               [
-                722.65,
-                508.6
+                1293.3,
+                488.75
               ],
               [
-                732.72,
-                508.6
+                1309.9,
+                488.75
               ]
             ],
             "arrow": [
               [
-                732.64,
-                504.13
+                1309.38,
+                481.46
               ],
               [
-                745.39,
-                508.6
+                1330.19,
+                488.75
               ],
               [
-                732.64,
-                513.06
-              ]
-            ]
-          },
-          {
-            "source": 2,
-            "target": 3,
-            "path": [
-              [
-                947.51,
-                508.6
-              ],
-              [
-                957.33,
-                508.6
-              ],
-              [
-                967.5,
-                508.6
-              ],
-              [
-                977.8,
-                508.6
-              ]
-            ],
-            "arrow": [
-              [
-                977.78,
-                504.13
-              ],
-              [
-                990.53,
-                508.6
-              ],
-              [
-                977.78,
-                513.06
-              ]
-            ]
-          },
-          {
-            "source": 3,
-            "target": 4,
-            "path": [
-              [
-                1323.85,
-                508.6
-              ],
-              [
-                1334.08,
-                508.6
-              ],
-              [
-                1344.31,
-                508.6
-              ],
-              [
-                1354.39,
-                508.6
-              ]
-            ],
-            "arrow": [
-              [
-                1354.38,
-                504.13
-              ],
-              [
-                1367.13,
-                508.6
-              ],
-              [
-                1354.38,
-                513.06
-              ]
-            ]
-          },
-          {
-            "source": 4,
-            "target": 5,
-            "path": [
-              [
-                1617.89,
-                508.6
-              ],
-              [
-                1627.95,
-                508.6
-              ],
-              [
-                1638.1,
-                508.6
-              ],
-              [
-                1648.13,
-                508.6
-              ]
-            ],
-            "arrow": [
-              [
-                1648.02,
-                504.13
-              ],
-              [
-                1660.78,
-                508.6
-              ],
-              [
-                1648.02,
-                513.06
+                1309.38,
+                496.03
               ]
             ]
           }
         ],
         "caption": [
           {
-            "x": 960.03,
-            "y": 624.84,
-            "text": "“Deep Work Plan (DWP) owns the plan and the record”",
-            "size": 38.26
+            "x": 959.99,
+            "y": 632.39,
+            "text": "“Tests come first in this guide”",
+            "size": 62.43
           }
         ]
       },
       "reveals": [
-        73,
-        504,
-        714,
-        840,
-        1166,
-        1092
+        168,
+        304,
+        399
       ],
       "highlights": [
         {
-          "at": 1354,
+          "at": 578,
           "part": 0
         }
       ]
     },
     {
       "kind": "map",
-      "from": 1522,
-      "frames": 1723,
+      "from": 704,
+      "frames": 588,
       "map": {
         "kind": "table",
         "nodes": [],
         "edges": [],
         "columns": [
-          "Herramienta",
-          "Propósito",
-          "Tipo de evidencia"
+          "Forma",
+          "Quién prueba"
         ],
         "rows": [
           {
             "cells": [
-              "Playwright",
-              "Ejecutar pruebas de extremo a extremo",
-              "Videos y trazas"
-            ],
-            "stage": 2,
-            "anchor": "herramientas como Playwright"
-          },
-          {
-            "cells": [
-              "RDD",
-              "Revisar commits individuales",
-              "Resultado de revisión"
-            ],
-            "stage": 3,
-            "anchor": "Receipt-Driven Development"
-          },
-          {
-            "cells": [
-              "AI Diff Reviewer",
-              "Analizar conjunto de cambios",
-              "Hallazgos de seguridad"
-            ],
-            "stage": 4,
-            "anchor": "el AI Diff Reviewer analiza"
-          },
-          {
-            "cells": [
-              "DWP Gate Runner",
-              "Generar evidencia observable",
-              "Resultados de pruebas"
-            ],
-            "stage": 5,
-            "anchor": "Playwright genera evidencia observable"
-          },
-          {
-            "cells": [
-              "Dueño del plan",
-              "Validar evidencia",
-              "Aprobación final"
+              "A mano",
+              "Cada persona"
             ],
             "stage": 1,
-            "anchor": "el dueño del plan es quien"
+            "anchor": "A mano"
+          },
+          {
+            "cells": [
+              "Con CI",
+              "Una máquina"
+            ],
+            "stage": 2,
+            "anchor": "Con CI"
           }
         ]
       },
       "caption": "",
       "layout": null,
       "reveals": [
-        557,
-        809,
-        1082,
-        1334,
-        232
+        220,
+        346
       ],
       "highlights": [
         {
-          "at": 1513,
+          "at": 493,
           "part": 0
         }
       ]
@@ -479,117 +233,52 @@
     {
       "src": "videos/v/audio/c1-concept-zone1.mp3",
       "from": 0,
-      "frames": 73
+      "frames": 168
     },
     {
       "src": "videos/v/audio/c1-concept-zone2.mp3",
-      "from": 73,
-      "frames": 211
+      "from": 168,
+      "frames": 136
     },
     {
       "src": "videos/v/audio/c1-concept-zone3.mp3",
-      "from": 284,
-      "frames": 31
-    },
-    {
-      "src": "videos/v/audio/c1-concept-zone4.mp3",
-      "from": 315,
-      "frames": 189
-    },
-    {
-      "src": "videos/v/audio/c1-concept-zone5.mp3",
-      "from": 504,
-      "frames": 210
-    },
-    {
-      "src": "videos/v/audio/c1-concept-zone6.mp3",
-      "from": 714,
-      "frames": 126
-    },
-    {
-      "src": "videos/v/audio/c1-concept-zone7.mp3",
-      "from": 840,
-      "frames": 168
-    },
-    {
-      "src": "videos/v/audio/c1-concept-zone8.mp3",
-      "from": 1008,
-      "frames": 84
-    },
-    {
-      "src": "videos/v/audio/c1-concept-zone9.mp3",
-      "from": 1092,
-      "frames": 74
-    },
-    {
-      "src": "videos/v/audio/c1-concept-zone10.mp3",
-      "from": 1166,
-      "frames": 188
-    },
-    {
-      "src": "videos/v/audio/c1-concept-zone11.mp3",
-      "from": 1354,
-      "frames": 168
-    },
-    {
-      "src": "videos/v/audio/c1-expansion-zone1.mp3",
-      "from": 1522,
-      "frames": 210
-    },
-    {
-      "src": "videos/v/audio/c1-expansion-zone2.mp3",
-      "from": 1732,
-      "frames": 22
-    },
-    {
-      "src": "videos/v/audio/c1-expansion-zone3.mp3",
-      "from": 1754,
-      "frames": 199
-    },
-    {
-      "src": "videos/v/audio/c1-expansion-zone4.mp3",
-      "from": 1953,
-      "frames": 126
-    },
-    {
-      "src": "videos/v/audio/c1-expansion-zone5.mp3",
-      "from": 2079,
-      "frames": 126
-    },
-    {
-      "src": "videos/v/audio/c1-expansion-zone6.mp3",
-      "from": 2205,
-      "frames": 126
-    },
-    {
-      "src": "videos/v/audio/c1-expansion-zone7.mp3",
-      "from": 2331,
+      "from": 304,
       "frames": 95
     },
     {
-      "src": "videos/v/audio/c1-expansion-zone8.mp3",
-      "from": 2426,
-      "frames": 178
-    },
-    {
-      "src": "videos/v/audio/c1-expansion-zone9.mp3",
-      "from": 2604,
-      "frames": 189
-    },
-    {
-      "src": "videos/v/audio/c1-expansion-zone10.mp3",
-      "from": 2793,
-      "frames": 63
-    },
-    {
-      "src": "videos/v/audio/c1-expansion-zone11.mp3",
-      "from": 2856,
+      "src": "videos/v/audio/c1-concept-zone4.mp3",
+      "from": 399,
       "frames": 179
     },
     {
-      "src": "videos/v/audio/c1-expansion-zone12.mp3",
-      "from": 3035,
-      "frames": 210
+      "src": "videos/v/audio/c1-concept-zone5.mp3",
+      "from": 578,
+      "frames": 126
+    },
+    {
+      "src": "videos/v/audio/c2-concept-zone1.mp3",
+      "from": 704,
+      "frames": 167
+    },
+    {
+      "src": "videos/v/audio/c2-concept-zone2.mp3",
+      "from": 871,
+      "frames": 53
+    },
+    {
+      "src": "videos/v/audio/c2-concept-zone3.mp3",
+      "from": 924,
+      "frames": 126
+    },
+    {
+      "src": "videos/v/audio/c2-concept-zone4.mp3",
+      "from": 1050,
+      "frames": 147
+    },
+    {
+      "src": "videos/v/audio/c2-concept-zone5.mp3",
+      "from": 1197,
+      "frames": 95
     }
   ]
 }

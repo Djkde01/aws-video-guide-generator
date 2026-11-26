@@ -65,7 +65,17 @@ def test_a_stage_name_that_could_change_the_key_is_refused(s3, name):
     assert s3.objects == OTHERS
 
 
-@pytest.mark.parametrize("owner", ["", "../doc1", "doc1/x", "doc1-1/meta", "doc1-", "doc 1"])
+def test_a_replayed_video_writes_its_fragment_under_its_replay_id(s3):
+    # replay.replay_step runs a video's step again as <video id>-replay-<replay id>.
+    key = write_meta(s3, "doc1-1-replay-20261124t120000", "script", {})
+
+    assert key == "videos/doc1-1-replay-20261124t120000/meta/script.json"
+
+
+@pytest.mark.parametrize(
+    "owner",
+    ["", "../doc1", "doc1/x", "doc1-1/meta", "doc1-", "doc 1", "doc1-replay-r1", "doc1-1-replay-"],
+)
 def test_an_owner_id_that_could_change_the_key_is_refused(s3, owner):
     with pytest.raises(ValueError, match="owner id"):
         write_meta(s3, owner, "plan", {})

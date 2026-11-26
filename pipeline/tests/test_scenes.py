@@ -1,4 +1,4 @@
-"""Vector scenes: the script asks each moment for one, code checks it, and render props draw it."""
+"""Vector scenes: the script asks each situation for one, code checks it, render props draw it."""
 
 import copy
 import json
@@ -10,6 +10,7 @@ from video_guide.cost import CostLedger
 from video_guide.render import plan_segments
 from video_guide.render_props import render_props
 from video_guide.scenes import (
+    FIGURE,
     MAX_CODE_CHARS,
     MAX_CODE_LINES,
     MAX_PANEL_TEXT_WORDS,
@@ -19,10 +20,10 @@ from video_guide.scenes import (
     drawn_scene,
 )
 from video_guide.schemas import SCRIPT_SCHEMA
-from video_guide.script import LINE_BEATS, shows_scene, write_script
+from video_guide.script import write_script
 from video_guide.series import PlannedVideo
 
-DOCUMENT = "Document text. Tests come first in this guide, and every change keeps its evidence."
+DOCUMENT = "Tests come first in this guide, and every change keeps its evidence."
 
 
 def panel(kind, **fields):
@@ -51,105 +52,61 @@ def scene(of="tasks", mood="focused", companion="none", **fields):
     return {"mood": mood, "companion": companion, "panel": {**PANELS[of], **fields}}
 
 
-def moment(narration="Clara abre su portátil. Lee la tarea con calma.", card=None, shown=None):
-    return {"narration": narration, "card": card, "scene": shown or scene()}
-
-
-def headline_card(title):
-    empty = {"subtitle": "", "text": "", "source": "", "bullets": [], "sections": [], "numbers": []}
-    return {"template": "hierarchy", "title": title, **empty}
+def situation(narration="Abres tu portátil. Lees la tarea con calma.", shown=None):
+    return {"narration": narration, "scene": shown or scene()}
 
 
 @pytest.fixture
 def recorded_script(recorded):
-    return json.loads(recorded("script_paced"))
+    return json.loads(recorded("script_cycles"))
 
 
-def scene_moments(script):
-    return [
-        moment
-        for cycle in script["cycles"]
-        for beat in LINE_BEATS
-        for index, moment in enumerate(cycle[beat]["moments"])
-        if shows_scene(index, moment)
-    ]
+def written(fake_bedrock, script):
+    client = fake_bedrock(json.dumps(script))
+    video = PlannedVideo(title="El ciclo", summary="Pruebas primero.", minutes=5)
+    ledger = CostLedger(limit_usd=Decimal("50"))
+    return client, write_script(client, ledger, "v", DOCUMENT, video, position=1, total=1).script
 
 
 # The schema
 
 
-def test_schema_asks_each_moment_for_a_scene_instead_of_an_image_prompt():
+def test_schema_asks_each_situation_for_a_scene_and_names_no_protagonist():
     beats = SCRIPT_SCHEMA["properties"]["cycles"]["items"]["properties"]
-    for beat in LINE_BEATS:
-        item = beats[beat]["properties"]["moments"]["items"]
-        assert item["required"] == ["narration", "card", "scene"]
-        shown = item["properties"]["scene"]
-        assert shown["required"] == ["mood", "companion", "panel"]
-        assert shown["properties"]["mood"]["enum"] == ["neutral", "puzzled", "focused", "happy"]
-        assert shown["properties"]["companion"]["enum"] == ["none", "robot", "teammate"]
-        kinds = shown["properties"]["panel"]["properties"]["kind"]["enum"]
-        assert kinds == ["tasks", "code", "result", "message", "review"]
+    shown = beats["situation"]["properties"]["scene"]
+
+    assert beats["situation"]["required"] == ["narration", "scene"]
+    assert shown["required"] == ["mood", "companion", "panel"]
+    assert shown["properties"]["mood"]["enum"] == ["neutral", "puzzled", "focused", "happy"]
+    assert shown["properties"]["companion"]["enum"] == ["none", "robot", "teammate"]
+    kinds = shown["properties"]["panel"]["properties"]["kind"]["enum"]
+    assert kinds == ["tasks", "code", "result", "message", "review"]
+    assert "protagonist" not in json.dumps(SCRIPT_SCHEMA)
     assert "image_prompt" not in json.dumps(SCRIPT_SCHEMA)
 
 
-def test_schema_names_the_human_protagonist_once_per_video():
-    protagonist = SCRIPT_SCHEMA["properties"]["protagonist"]
-
-    assert protagonist == {"type": "string", "enum": ["female", "male"]}
-    assert "protagonist" in SCRIPT_SCHEMA["required"]
-
-
 def test_schema_adds_no_array_bound_bedrock_does_not_document():
-    beats = SCRIPT_SCHEMA["properties"]["cycles"]["items"]["properties"]
-    shown = beats["anecdote"]["properties"]["moments"]["items"]["properties"]["scene"]
+    shown = SCRIPT_SCHEMA["properties"]["cycles"]["items"]["properties"]["situation"]
 
     assert "minItems" not in json.dumps(shown)
     assert "maxItems" not in json.dumps(shown)
 
 
-def test_prompt_asks_for_scenes_within_their_word_limits(fake_bedrock, recorded_script):
-    client = fake_bedrock(json.dumps(recorded_script))
-    ledger = CostLedger(limit_usd=Decimal("50"))
-    video = PlannedVideo(title="El filtro", summary="Pruebas primero.", minutes=3)
-
-    write_script(client, ledger, "video", DOCUMENT, video, position=1, total=1)
-
-    system = " ".join(client.requests[0]["system"][0]["text"].split())
-    assert "protagonist names the anecdote's protagonist once for the whole video" in system
-    assert "matching the name the anecdote gives them" in system
-    assert (
-        "mood: the protagonist's face in this moment: neutral, puzzled, focused or happy" in system
-    )
-    assert "companion: robot when an agent or a tool acts" in system
-    assert f"1 to {MAX_TASKS} items" in system
-    assert f"1 to {MAX_CODE_LINES} lines of at most {MAX_CODE_CHARS} characters" in system
-    assert f"0 to {MAX_REVIEW_LINES} lines" in system
-    assert "image_prompt" not in system
-    assert "image prompt" not in system
-
-
 # Code checks every scene
 
 
-def test_a_recorded_script_keeps_its_scenes_and_protagonist(fake_bedrock, recorded_script):
-    client = fake_bedrock(json.dumps(recorded_script))
-    ledger = CostLedger(limit_usd=Decimal("50"))
-    video = PlannedVideo(title="El filtro", summary="Pruebas primero.", minutes=3)
+def test_a_recorded_script_keeps_its_scenes(fake_bedrock, recorded_script):
+    _, script = written(fake_bedrock, recorded_script)
 
-    written = write_script(client, ledger, "video", DOCUMENT, video, position=1, total=1)
-
-    assert written["protagonist"] == recorded_script["protagonist"] == "female"
-    for beat in LINE_BEATS:
-        stored = [m["scene"] for m in written["cycles"][0][beat]["moments"]]
-        asked = [m["scene"] for m in recorded_script["cycles"][0][beat]["moments"]]
-        assert stored == asked
+    stored = [cycle["situation"]["scene"] for cycle in script["cycles"]]
+    assert stored == [cycle["situation"]["scene"] for cycle in recorded_script["cycles"]]
 
 
 @pytest.mark.parametrize("kind", list(PANELS))
 def test_a_scene_within_its_limits_is_drawn_as_written(kind):
     asked = scene(kind, mood="puzzled", companion="robot")
 
-    assert drawn_scene(copy.deepcopy(asked), moment(shown=asked)) == asked
+    assert drawn_scene(copy.deepcopy(asked), situation()) == asked
 
 
 over = " ".join(["palabra"] * (MAX_PANEL_WORDS + 1))
@@ -183,27 +140,28 @@ item = {"text": "Una tarea", "state": "pending"}
         ("review", {"kind": "chart"}),
     ],
 )
-def test_a_scene_that_breaks_its_panel_falls_back_to_a_task_list_restating_its_moment(kind, fields):
+def test_a_scene_that_breaks_its_panel_falls_back_to_a_task_list_restating_its_situation(
+    kind, fields
+):
     broken = scene(kind, mood="happy", companion="teammate", **fields)
-    card = headline_card("Primero la prueba que falla")
 
-    drawn = drawn_scene(broken, moment(card=card, shown=broken))
+    drawn = drawn_scene(broken, situation("Primero la prueba que falla. Luego el código."))
 
     assert drawn == {
         "mood": "happy",
         "companion": "teammate",
         "panel": panel(
-            "tasks", items=[{"text": "Primero la prueba que falla", "state": "pending"}]
+            "tasks", items=[{"text": "Primero la prueba que falla.", "state": "pending"}]
         ),
     }
 
 
-def test_a_fallback_without_a_card_restates_the_first_sentence_of_its_narration():
-    narration = "Clara abre su portátil y busca la tarea de hoy en la lista. Luego duda."
+def test_a_fallback_restates_the_first_sentence_of_its_situation():
+    narration = "Abres tu portátil y buscas la tarea de hoy en la lista. Luego dudas."
 
-    drawn = drawn_scene(None, moment(narration=narration))
+    drawn = drawn_scene(None, situation(narration))
 
-    words = "Clara abre su portátil y busca la tarea de hoy en la lista".split()
+    words = "Abres tu portátil y buscas la tarea de hoy en la lista".split()
     restated = " ".join(words[:MAX_PANEL_WORDS])
     assert drawn == {
         "mood": "neutral",
@@ -215,25 +173,20 @@ def test_a_fallback_without_a_card_restates_the_first_sentence_of_its_narration(
 def test_a_scene_with_an_unknown_mood_or_companion_keeps_its_panel_with_safe_defaults():
     asked = scene("code", mood="angry", companion="dog")
 
-    drawn = drawn_scene(copy.deepcopy(asked), moment(shown=asked))
+    drawn = drawn_scene(copy.deepcopy(asked), situation())
 
     assert drawn == {**asked, "mood": "neutral", "companion": "none"}
 
 
 def test_the_script_step_stores_the_fallback_for_a_broken_scene(fake_bedrock, recorded_script):
     broken = copy.deepcopy(recorded_script)
-    first = broken["cycles"][0]["anecdote"]["moments"][0]
-    first["scene"]["panel"] = panel("code", lines=[])
-    client = fake_bedrock(json.dumps(broken))
-    ledger = CostLedger(limit_usd=Decimal("50"))
-    video = PlannedVideo(title="El filtro", summary="Pruebas primero.", minutes=3)
+    broken["cycles"][0]["situation"]["scene"]["panel"] = panel("code", lines=[])
 
-    written = write_script(client, ledger, "video", DOCUMENT, video, position=1, total=1)
+    client, script = written(fake_bedrock, broken)
 
-    stored = written["cycles"][0]["anecdote"]["moments"][0]["scene"]
-    restated = first["card"]["title"] or first["card"]["text"]
-    assert stored["panel"] == panel(
-        "tasks", items=[{"text": " ".join(restated.split()[:MAX_PANEL_WORDS]), "state": "pending"}]
+    restated = broken["cycles"][0]["situation"]["narration"].split()[:MAX_PANEL_WORDS]
+    assert script["cycles"][0]["situation"]["scene"]["panel"] == panel(
+        "tasks", items=[{"text": " ".join(restated), "state": "pending"}]
     )
     assert len(client.requests) == 1
 
@@ -241,65 +194,25 @@ def test_the_script_step_stores_the_fallback_for_a_broken_scene(fake_bedrock, re
 # Render props draw scenes as their own shot kind
 
 
-def test_plan_attaches_each_scene_moment_its_scene_with_the_characters_resolved(recorded_script):
-    script = copy.deepcopy(recorded_script)
-    moments = script["cycles"][0]["anecdote"]["moments"]
-    moments[0]["scene"]["companion"] = "teammate"
-    moments[3]["scene"]["companion"] = "robot"
-    for index in (1, 2, 4, 5):
-        moments[index]["card"] = None
-        moments[index]["scene"]["companion"] = "none"
+def test_plan_shows_one_fixed_figure_and_resolves_each_companion(recorded_script):
+    shown = {s.visual: s.scene for s in plan_segments(recorded_script) if s.scene}
 
-    shown = {
-        s.key: s.scene
-        for s in plan_segments(script)
-        if s.key.startswith("c1-anecdote-") and s.scene
-    }
-
-    assert shown
+    assert len(shown) == len(recorded_script["cycles"])
     companions = {(scene["protagonist"], scene["companion"]) for scene in shown.values()}
-    assert companions == {("female", "male"), ("female", "robot"), ("female", "")}
+    # The teammate is the other human that video/ draws.
+    assert companions == {(FIGURE, ""), (FIGURE, "robot"), (FIGURE, "male")}
     for drawn in shown.values():
         assert set(drawn) == {"protagonist", "companion", "mood", "panel"}
 
 
-def test_plan_gives_the_other_human_as_teammate_of_a_male_protagonist(recorded_script):
-    script = copy.deepcopy(recorded_script)
-    script["protagonist"] = "male"
-    script["cycles"][0]["anecdote"]["moments"][0]["scene"]["companion"] = "teammate"
-
-    first = next(s for s in plan_segments(script) if s.scene)
-
-    assert (first.scene["protagonist"], first.scene["companion"]) == ("male", "female")
-
-
-def test_render_props_draw_scene_moments_as_scene_shots(recorded_script):
+def test_render_props_draw_one_scene_shot_per_situation(recorded_script):
     segments = plan_segments(recorded_script)
     durations = {segment.key: 3.0 for segment in segments}
-    visuals = {segment.visual: f"videos/v/visuals/{segment.visual}.png" for segment in segments}
 
-    props = render_props(segments, durations, visuals, "videos/v/audio")
+    props = render_props(segments, durations, {}, "videos/v/audio")
 
     shots = [shot for shot in props["shots"] if shot["kind"] == "scene"]
-    assert len(shots) == len(scene_moments(recorded_script))
+    assert len(shots) == len(recorded_script["cycles"])
     for shot in shots:
         assert set(shot) == {"kind", "from", "frames", "scene"}
-        assert shot["scene"]["protagonist"] == "female"
-        assert shot["scene"]["companion"] in {"", "robot", "male"}
-    assert not [s for s in props["shots"] if s["kind"] == "image" and "illustration" in s["image"]]
-
-
-def test_an_old_stored_script_without_scenes_still_plans_with_fallback_scenes(recorded):
-    old = json.loads(recorded("script_mistral_large_3"))
-    del old["protagonist"]
-    for cycle in old["cycles"]:
-        for beat in LINE_BEATS:
-            for moment in cycle[beat]["moments"]:
-                moment["image_prompt"] = moment.pop("scene") and "A developer at her desk"
-
-    drawn = [s.scene for s in plan_segments(old) if s.scene]
-
-    assert drawn
-    assert all(scene["protagonist"] == "female" for scene in drawn)
-    assert all(scene["panel"]["kind"] == "tasks" for scene in drawn)
-    assert all(scene["panel"]["items"][0]["text"].strip() for scene in drawn)
+        assert shot["scene"]["protagonist"] == FIGURE

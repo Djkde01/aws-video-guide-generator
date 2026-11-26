@@ -28,7 +28,7 @@ class BenchCase:
 
 
 class _Rejections(logging.Handler):
-    """Collects the rule of each first answer that write_script rejects and rewrites."""
+    """Collects every blocking rule the first answer of write_script breaks."""
 
     def __init__(self) -> None:
         super().__init__()
@@ -52,18 +52,6 @@ class _CountingClient:
         return self.client.converse(**request)
 
 
-def _templates(written: dict) -> int:
-    return len(
-        {
-            moment["card"]["template"]
-            for cycle in written["cycles"]
-            for beat in script.LINE_BEATS
-            for moment in cycle[beat]["moments"]
-            if moment["card"]
-        }
-    )
-
-
 def _rates(counts: Counter, runs: int) -> dict[str, float]:
     return {rule: count / runs for rule, count in sorted(counts.items())}
 
@@ -74,7 +62,7 @@ def _bench_case(
     """The case's report, or None when no run finished, and why the bench stopped, if it did."""
     target = case.video.minutes * script.WORDS_PER_MINUTE
     first, failed = Counter(), Counter()
-    deviations, variety, calls = [], [], []
+    deviations, cycles, calls = [], [], []
     cost = Decimal(0)
     done = 0
     stopped = None
@@ -97,7 +85,7 @@ def _bench_case(
                         case.video,
                         position=1,
                         total=1,
-                    )
+                    ).script
                 except script.ScriptRejected as rejection:
                     failed[rejection.rule] += 1
                     written = None
@@ -115,7 +103,7 @@ def _bench_case(
             if written is not None:
                 words = sum(len(s.split()) for s in script.narrated_segments(written))
                 deviations.append(round((words - target) / target, 3))
-                variety.append(_templates(written))
+                cycles.append(len(written["cycles"]))
     finally:
         script.LOGGER.removeHandler(rejections)
     if not done:
@@ -124,7 +112,7 @@ def _bench_case(
         "name": case.name,
         "minutes": case.video.minutes,
         "runs": done,
-        "accepted": len(variety),
+        "accepted": len(cycles),
         "first_answer_rejected": dict(sorted(first.items())),
         "rejection_rate": _rates(first, done),
         "failed": dict(sorted(failed.items())),
@@ -135,8 +123,8 @@ def _bench_case(
         }
         if deviations
         else None,
-        "templates": {"mean_distinct": sum(variety) / len(variety), "min_distinct": min(variety)}
-        if variety
+        "cycles": {"mean": sum(cycles) / len(cycles), "min": min(cycles), "max": max(cycles)}
+        if cycles
         else None,
         "calls_per_script": sum(calls) / done,
         "cost_usd": str(cost),
@@ -195,7 +183,7 @@ def report_markdown(report: dict) -> str:
         f"Stopped early, at {report['stopped']}." if report.get("stopped") else "",
         "",
         "| Document | Accepted | First answer rejected | Failed | Words off target "
-        "(mean, worst) | Templates (mean, min) | Calls per script | Cost USD |",
+        "(mean, worst) | Cycles (mean, min, max) | Calls per script | Cost USD |",
         "|---|---|---|---|---|---|---|---|",
     ]
     for d in report["documents"]:
@@ -203,15 +191,14 @@ def report_markdown(report: dict) -> str:
             d["words"]
             and f"{d['words']['mean_deviation']:+.0%}, {d['words']['worst_deviation']:+.0%}"
         )
-        variety = (
-            d["templates"]
-            and f"{d['templates']['mean_distinct']:.1f}, {d['templates']['min_distinct']}"
+        counts = d["cycles"] and (
+            f"{d['cycles']['mean']:.1f}, {d['cycles']['min']}, {d['cycles']['max']}"
         )
         rejected = ", ".join(f"{rule} {rate:.0%}" for rule, rate in d["rejection_rate"].items())
         failed = ", ".join(f"{rule} {count}" for rule, count in d["failed"].items())
         lines.append(
             f"| {d['name']} | {d['accepted']}/{d['runs']} | {rejected or 'none'} | "
-            f"{failed or 'none'} | {words or 'n/a'} | {variety or 'n/a'} | "
+            f"{failed or 'none'} | {words or 'n/a'} | {counts or 'n/a'} | "
             f"{d['calls_per_script']:.1f} | {d['cost_usd']} |"
         )
     return "\n".join(lines) + "\n"

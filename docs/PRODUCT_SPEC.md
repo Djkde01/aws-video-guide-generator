@@ -15,7 +15,7 @@ Long documents go unread, and explainer videos are expensive to make. Generative
 
 - Accepts a PDF with a text layer, a TXT file or a Markdown file, up to about 50 pages.
 - Decides how many videos to make (1 to 5) and how long each should be (3 to 10 minutes).
-- Tells each video in a repeating cycle: a fictional anecdote, a concept from the document, a connection between the two, and an expansion into the next idea.
+- Tells each video as a hook, then short chained cycles spoken to the viewer: a situation, the concept from the document that names it, and its consequence, which the next situation answers; it closes with a summary and a call to action.
 - Narrates in Spanish with one voice, over animated vector scenes, cards and concept maps that reveal zone by zone.
 - Shows progress during generation, then a player with the transcript.
 - Lists finished videos grouped by document, each with its real cost.

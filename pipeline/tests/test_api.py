@@ -492,7 +492,7 @@ def test_video_details_return_the_stored_transcript_and_real_cost(s3):
 
 
 def test_video_details_serve_what_the_pipeline_really_stores(s3):
-    script = json.loads((FIXTURES / "script_mistral_large_3.json").read_text())
+    script = json.loads((FIXTURES / "script_cycles.json").read_text())
     s3.objects[f"videos/{VIDEO_ID}/script.json"] = json.dumps(script).encode()
     s3.objects[f"costs/{VIDEO_ID}/script/one/0.50"] = b""
     s3.objects[f"costs/{DOCUMENT_ID}/plan/one/0.20"] = b""
