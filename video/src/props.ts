@@ -29,7 +29,8 @@ export type Panel = {
 export type SceneProp = { id: string; state: string; label: string };
 // companion is "" when the protagonist is alone, so two characters at most share the screen.
 // setting names a place in src/settings.json; a scene without one is the office, as before settings
-// existed. Only the office draws a panel; with no panel, the setting draws the scene's props.
+// existed. Only the office draws a panel; with no panel, the setting stages the scene's props around a
+// standing figure in a pose from the catalog (pose; none or an unknown one follows the mood).
 export type Scene = {
   protagonist: "female" | "male";
   companion: Character | "";
@@ -37,6 +38,7 @@ export type Scene = {
   panel?: Panel | null;
   setting?: string;
   props?: SceneProp[];
+  pose?: string;
 };
 export type SceneShot = { kind: "scene"; from: number; frames: number; scene: Scene };
 // A concept map, steps or a table, as the script wrote it. A stage reveals nodes, or table rows.

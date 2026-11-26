@@ -4,6 +4,8 @@ import settingsFixture from "../fixtures/settings.props.json";
 import type { Character, Mood, Panel, RenderProps, Scene, SceneProp, SceneShot } from "../src/props";
 import { CharacterView, SceneView } from "../src/scenes";
 import { CATALOG } from "../src/catalog";
+import { drawingOf } from "../src/drawings";
+import { outfitOf, Person, POSES } from "../src/figures";
 
 const FPS = 30;
 const CHARACTERS: Character[] = ["female", "male", "robot"];
@@ -237,5 +239,71 @@ describe("settings", () => {
       expect(markup).toContain(`data-setting="${shot.scene.setting}"`);
       expect(propsOf(markup).length).toBe(shot.scene.props?.length);
     }
+  });
+
+  it("stands a full figure in every setting, with no table across the frame, and a work surface only in the office and the lab", () => {
+    for (const setting of CATALOG.settings) {
+      const markup = drawn(placed(setting.id, []));
+      expect(markup).toContain("data-pose=");
+      expect(markup).not.toContain('width="1920" height="18"');
+      expect(markup.includes("data-surface=")).toBe(["office", "lab"].includes(setting.id));
+    }
+  });
+
+  it("dresses the figure for each setting, and draws more than one person in each", () => {
+    const dressed = CATALOG.settings.map((setting) =>
+      renderToStaticMarkup(
+        <svg>
+          <Person who="female" mood="neutral" pose="present" outfit={outfitOf(setting.id)} frame={30} />
+        </svg>,
+      ),
+    );
+    expect(new Set(dressed).size).toBe(CATALOG.settings.length);
+    for (const setting of CATALOG.settings) {
+      const female = drawn(placed(setting.id, []));
+      const male = drawn(placed(setting.id, [], { protagonist: "male" }));
+      expect(female).toContain('data-character="female"');
+      expect(male).toContain('data-character="male"');
+      const human = drawn(placed(setting.id, [], { companion: "male" }));
+      expect(human.match(/data-character=/g)?.length).toBe(2);
+    }
+  });
+
+  it("takes a pose from the catalog, or the mood's own, and falls back from an unknown one", () => {
+    expect(CATALOG.poses.map((pose) => pose.id)).toEqual([...POSES]);
+    const poseOfMarkup = (markup: string) => markup.match(/data-pose="(\w+)"/)?.[1];
+    for (const pose of POSES) expect(poseOfMarkup(drawn(placed("site", [], { pose })))).toBe(pose);
+    for (const mood of MOODS) {
+      for (const pose of [undefined, "dance", "__proto__", "constructor"]) {
+        expect(poseOfMarkup(drawn(placed("lab", [], { mood, pose })))).toBe(CATALOG.pose_for_mood[mood]);
+      }
+    }
+    const stills = POSES.map((pose) => drawn(placed("site", [], { pose })).replace(/ data-pose="\w+"/, ""));
+    expect(new Set(stills).size).toBe(POSES.length);
+  });
+
+  it("moves every prop in at least one of its states while it is on screen", () => {
+    for (const prop of CATALOG.settings.flatMap((setting) => setting.props)) {
+      const { Drawn } = drawingOf(prop.id)!;
+      const at = (state: string, frame: number) =>
+        renderToStaticMarkup(
+          <svg>
+            <Drawn state={state} frame={frame} />
+          </svg>,
+        );
+      expect(prop.states.some((state) => at(state, 40) !== at(state, 47)), prop.id).toBe(true);
+    }
+  });
+
+  it("brings the props in one after another across a long shot, and moves the camera over it", () => {
+    const value = placed("lab", ["coil", "dewar", "flask"].map((id) => ({ id, state: "full", label: "" })));
+    const hidden = (markup: string, id: string) => new RegExp(`data-prop="${id}"[^>]*><g transform="scale\\(0\\)"`).test(markup);
+    const early = renderToStaticMarkup(<SceneView scene={value} frame={40} fps={FPS} frames={300} />);
+    const late = renderToStaticMarkup(<SceneView scene={value} frame={200} fps={FPS} frames={300} />);
+    expect(hidden(early, "coil")).toBe(false);
+    expect(hidden(early, "flask")).toBe(true);
+    expect(hidden(late, "flask")).toBe(false);
+    const camera = (markup: string) => markup.match(/translate\(960 540\) scale\(([\d.]+)\)/)?.[1];
+    expect(Number(camera(late))).toBeGreaterThan(Number(camera(early)));
   });
 });

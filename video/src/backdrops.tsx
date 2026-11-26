@@ -1,107 +1,222 @@
 import type { ReactNode } from "react";
 import { SCENE_COLORS as C } from "./theme";
 
-// One backdrop per setting of the catalog (settings.json). Each has a wall or sky above, and a surface
-// from y 790 down that the figure stands behind. Decoration stays high on the wall or far left, clear
-// of the figure (x 380 to 670) and of the props beside it (x 880 to 1800, from y 420 down).
-const Surface = ({ top, edge }: { top: string; edge: string }) => (
+// How each setting of the catalog (settings.json) is staged: a back layer (wall or sky, floor, what
+// hangs on the wall), a middle layer (furniture), where the figure stands, and three places for props
+// at different depths. The component decides all of it; the model only names the setting and props.
+// Layers move at different speeds under the camera, so each prop sits in the layer of what holds it.
+export type Layer = "back" | "mid" | "front";
+export type Slot = { x: number; y: number; scale: number; layer: Layer };
+type Part = (props: { frame: number }) => ReactNode;
+export type Layout = { figure: { x: number; y: number }; slots: Slot[]; Back: Part; Mid: Part };
+
+// Wider than the frame, so the camera's pan and zoom never show an edge.
+const WIDE = { x: -160, width: 2240 };
+const HORIZON = 640;
+
+const Room = ({ wall, floor }: { wall: string; floor: string }) => (
   <>
-    <rect x="0" y="790" width="1920" height="290" fill={top} />
-    <rect x="0" y="790" width="1920" height="18" fill={edge} />
+    <rect x={WIDE.x} y="-40" width={WIDE.width} height={HORIZON + 40} fill={wall} />
+    <path d={`M${WIDE.x} ${HORIZON} L2080 ${HORIZON} L2080 1120 L${WIDE.x} 1120 Z`} fill={floor} />
+    <path d={`M${WIDE.x} ${HORIZON} L2080 ${HORIZON}`} stroke={C.ink} strokeWidth="4" opacity="0.15" />
+  </>
+);
+const Shelf = ({ x, y, width }: { x: number; y: number; width: number }) => (
+  <g data-support="shelf">
+    <rect x={x} y={y} width={width} height="16" rx="6" fill={C.deskEdge} />
+    <path d={`M${x + 30} ${y + 16} L${x + 30} ${y + 60} L${x + 70} ${y + 16} M${x + width - 30} ${y + 16} L${x + width - 30} ${y + 60} L${x + width - 70} ${y + 16}`} stroke={C.deskEdge} strokeWidth="8" fill="none" />
+  </g>
+);
+const Window = ({ x, y }: { x: number; y: number }) => (
+  <>
+    <rect x={x} y={y} width="260" height="220" rx="10" fill={C.sky} stroke={C.panel} strokeWidth="12" />
+    <path d={`M${x + 130} ${y} L${x + 130} ${y + 220} M${x} ${y + 110} L${x + 260} ${y + 110}`} stroke={C.panel} strokeWidth="10" />
   </>
 );
 
-// The desk room every scene was drawn in before settings existed, unchanged.
-const Office = () => (
-  <>
-    <rect width="1920" height="1080" fill={C.wall} />
-    {/* High on the wall, so the companion's head never overlaps it. */}
-    <rect x="70" y="40" width="160" height="200" rx="12" fill={C.panel} opacity="0.6" />
-    <circle cx="1780" cy="150" r="70" fill={C.soft} opacity="0.25" />
-    <Surface top={C.desk} edge={C.deskEdge} />
-  </>
-);
-
-const Lab = () => (
-  <>
-    <rect width="1920" height="1080" fill="#e4ebe3" />
-    {/* Tiles, and a shelf of bottles. */}
-    {[0, 1, 2, 3].map((row) => (
-      <line key={row} x1="0" y1={120 + row * 160} x2="1920" y2={120 + row * 160} stroke={C.panel} strokeWidth="6" />
-    ))}
-    <rect x="1040" y="250" width="700" height="16" rx="6" fill={C.steelDark} />
-    {[0, 1, 2, 3, 4].map((n) => (
-      <rect key={n} x={1080 + n * 130} y={170 - (n % 2) * 30} width="60" height={80 + (n % 2) * 30} rx="14" fill={[C.water, C.leaf, C.soft][n % 3]} opacity="0.6" />
-    ))}
-    <Surface top={C.steel} edge={C.steelDark} />
-  </>
-);
-
-const Clinic = () => (
-  <>
-    <rect width="1920" height="1080" fill="#e4f0f2" />
-    <rect x="0" y="560" width="1920" height="230" fill="#cfe3e6" />
-    {/* A cross on the wall and a curtain rail with its curtain. */}
-    <g transform="translate(150 150)" fill={C.red} opacity="0.75">
-      <rect x="-22" y="-60" width="44" height="120" rx="8" />
-      <rect x="-60" y="-22" width="120" height="44" rx="8" />
+const office: Layout = {
+  figure: { x: 540, y: 1000 },
+  slots: [
+    { x: 1060, y: 720, scale: 0.8, layer: "mid" },
+    { x: 1500, y: 800, scale: 0.8, layer: "mid" },
+    { x: 1770, y: 1045, scale: 0.9, layer: "front" },
+  ],
+  Back: () => (
+    <>
+      <Room wall={C.wall} floor="#dcb98f" />
+      <rect x="70" y="40" width="160" height="200" rx="12" fill={C.panel} opacity="0.6" />
+      <Window x={1240} y={90} />
+      <circle cx="1800" cy="150" r="60" fill={C.soft} opacity="0.25" />
+    </>
+  ),
+  Mid: () => (
+    <g data-surface="desk">
+      <rect x="840" y="744" width="440" height="140" fill={C.deskEdge} />
+      <rect x="850" y="884" width="26" height="80" fill={C.laptop} />
+      <rect x="1244" y="884" width="26" height="80" fill={C.laptop} />
+      <rect x="820" y="720" width="480" height="26" rx="8" fill={C.desk} />
     </g>
-    <rect x="1500" y="40" width="380" height="10" rx="5" fill={C.steelDark} />
-    <path d="M1520 50 Q1560 220 1530 360 L1880 360 Q1850 220 1880 50 Z" fill="#a9cfd4" opacity="0.6" />
-    <Surface top="#f4f7f7" edge="#a9c2c6" />
-  </>
-);
+  ),
+};
 
-const Classroom = () => (
-  <>
-    <rect width="1920" height="1080" fill="#f3e3c3" />
-    {/* The board, above the props, with chalk lines and nothing written that could be read. */}
-    <rect x="760" y="60" width="1080" height="290" rx="14" fill={C.deskEdge} />
-    <rect x="780" y="80" width="1040" height="250" rx="8" fill={C.board} />
-    {[0, 1, 2].map((row) => (
-      <line key={row} x1="840" y1={140 + row * 60} x2={1400 - row * 150} y2={140 + row * 60} stroke={C.panel} strokeWidth="8" strokeLinecap="round" opacity="0.5" />
-    ))}
-    <circle cx="1650" cy="200" r="70" fill="none" stroke={C.panel} strokeWidth="8" opacity="0.4" />
-    <Surface top="#c98f56" edge="#9c6a3a" />
-  </>
-);
+const lab: Layout = {
+  figure: { x: 520, y: 1000 },
+  slots: [
+    { x: 960, y: 930, scale: 0.9, layer: "mid" },
+    { x: 1390, y: 720, scale: 0.8, layer: "mid" },
+    { x: 1780, y: 1045, scale: 0.9, layer: "front" },
+  ],
+  Back: () => (
+    <>
+      <Room wall="#e4ebe3" floor="#c3cccb" />
+      {[0, 1, 2].map((row) => (
+        <line key={row} x1={WIDE.x} y1={160 + row * 160} x2="2080" y2={160 + row * 160} stroke={C.panel} strokeWidth="6" />
+      ))}
+      <rect x="1100" y="250" width="640" height="16" rx="6" fill={C.steelDark} />
+      {[0, 1, 2, 3, 4].map((n) => (
+        <rect key={n} x={1140 + n * 120} y={170 - (n % 2) * 30} width="56" height={80 + (n % 2) * 30} rx="14" fill={[C.water, C.leaf, C.soft][n % 3]} opacity="0.6" />
+      ))}
+    </>
+  ),
+  Mid: () => (
+    <g data-surface="bench">
+      <rect x="1200" y="744" width="380" height="216" fill={C.steelDark} />
+      {[0, 1].map((n) => (
+        <rect key={n} x={1220 + n * 180} y="770" width="160" height="80" rx="6" fill={C.steel} />
+      ))}
+      <rect x="1180" y="720" width="420" height="26" rx="6" fill={C.steel} />
+    </g>
+  ),
+};
 
-const Site = ({ frame }: { frame: number }) => (
-  <>
-    <rect width="1920" height="1080" fill={C.sky} />
-    <circle cx="200" cy="170" r="90" fill={C.soft} opacity="0.8" />
-    {/* Clouds drift from the frame alone. */}
-    {[0, 1].map((n) => (
-      <ellipse key={n} cx={((900 + n * 700 + frame * 0.6) % 2200) - 140} cy={110 + n * 90} rx="120" ry="34" fill={C.panel} opacity="0.85" />
-    ))}
-    <path d="M0 640 Q300 520 700 610 Q1100 690 1500 580 Q1750 520 1920 600 L1920 790 L0 790 Z" fill="#a7c48a" />
-    <Surface top={C.soil} edge="#7d5534" />
-  </>
-);
+const clinic: Layout = {
+  figure: { x: 520, y: 1000 },
+  slots: [
+    { x: 1000, y: 800, scale: 0.8, layer: "mid" },
+    { x: 1490, y: 560, scale: 0.55, layer: "back" },
+    { x: 1770, y: 1045, scale: 0.9, layer: "front" },
+  ],
+  Back: () => (
+    <>
+      <Room wall="#e4f0f2" floor="#d3e2e4" />
+      <rect x={WIDE.x} y="440" width={WIDE.width} height="200" fill="#cfe3e6" />
+      <g transform="translate(150 150)" fill={C.red} opacity="0.75">
+        <rect x="-22" y="-60" width="44" height="120" rx="8" />
+        <rect x="-60" y="-22" width="120" height="44" rx="8" />
+      </g>
+      <rect x="1700" y="40" width="300" height="10" rx="5" fill={C.steelDark} />
+      <path d="M1720 50 Q1750 300 1730 620 L1960 620 L1960 50 Z" fill="#a9cfd4" opacity="0.6" />
+      <Shelf x={1360} y={560} width={260} />
+    </>
+  ),
+  Mid: () => (
+    <>
+      {/* The examination bed, and the cart that holds the first prop. */}
+      <rect x="1190" y="770" width="20" height="140" fill={C.steelDark} />
+      <rect x="1620" y="770" width="20" height="140" fill={C.steelDark} />
+      <rect x="1170" y="730" width="490" height="48" rx="14" fill="#f4f7f7" stroke="#a9c2c6" strokeWidth="5" />
+      <rect x="1540" y="700" width="110" height="40" rx="16" fill={C.panel} />
+      <g data-support="cart">
+        <rect x="900" y="800" width="200" height="16" rx="6" fill={C.steel} />
+        <rect x="910" y="900" width="180" height="12" rx="6" fill={C.steel} />
+        <path d="M912 816 L912 960 M1088 816 L1088 960" stroke={C.steelDark} strokeWidth="8" />
+        <circle cx="912" cy="968" r="12" fill={C.laptop} />
+        <circle cx="1088" cy="968" r="12" fill={C.laptop} />
+      </g>
+    </>
+  ),
+};
 
-const Generic = () => (
-  <>
-    <rect width="1920" height="1080" fill="#efe4d4" />
-    {/* A window and a framed picture. */}
-    <rect x="80" y="60" width="240" height="210" rx="10" fill={C.sky} stroke={C.panel} strokeWidth="12" />
-    <line x1="200" y1="60" x2="200" y2="270" stroke={C.panel} strokeWidth="10" />
-    <rect x="1600" y="90" width="200" height="150" rx="8" fill={C.panel} stroke={C.deskEdge} strokeWidth="8" />
-    <path d="M1620 220 L1680 150 L1730 200 L1760 170 L1780 220 Z" fill={C.soft} opacity="0.6" />
-    <Surface top="#c9a27a" edge="#a07a55" />
-  </>
-);
+const classroom: Layout = {
+  figure: { x: 480, y: 1000 },
+  slots: [
+    { x: 1060, y: 800, scale: 0.8, layer: "mid" },
+    { x: 1700, y: 520, scale: 0.55, layer: "back" },
+    { x: 1470, y: 1045, scale: 0.9, layer: "front" },
+  ],
+  Back: () => (
+    <>
+      <Room wall="#f3e3c3" floor="#c99a6a" />
+      {/* The board, with chalk lines and nothing written that could be read. */}
+      <rect x="660" y="70" width="780" height="370" rx="14" fill={C.deskEdge} />
+      <rect x="680" y="90" width="740" height="330" rx="8" fill={C.board} />
+      {[0, 1, 2].map((row) => (
+        <line key={row} x1="740" y1={160 + row * 70} x2={1180 - row * 120} y2={160 + row * 70} stroke={C.panel} strokeWidth="8" strokeLinecap="round" opacity="0.5" />
+      ))}
+      <circle cx="1300" cy="250" r="70" fill="none" stroke={C.panel} strokeWidth="8" opacity="0.4" />
+      <Shelf x={1570} y={520} width={260} />
+    </>
+  ),
+  Mid: () => (
+    <g data-support="table">
+      <rect x="970" y="816" width="180" height="120" fill={C.deskEdge} />
+      <rect x="950" y="800" width="220" height="20" rx="6" fill="#c98f56" />
+    </g>
+  ),
+};
 
-const BACKDROPS = new Map<string, (props: { frame: number }) => ReactNode>([
-  ["office", Office],
-  ["lab", Lab],
-  ["clinic", Clinic],
-  ["classroom", Classroom],
-  ["site", Site],
-  ["generic", Generic],
+const site: Layout = {
+  figure: { x: 520, y: 1010 },
+  slots: [
+    { x: 1040, y: 880, scale: 0.85, layer: "mid" },
+    { x: 1450, y: 735, scale: 0.55, layer: "back" },
+    { x: 1760, y: 1045, scale: 0.9, layer: "front" },
+  ],
+  Back: ({ frame }) => (
+    <>
+      <rect x={WIDE.x} y="-40" width={WIDE.width} height="800" fill={C.sky} />
+      <circle cx="220" cy="170" r="90" fill={C.soft} opacity="0.8" />
+      {/* Clouds drift from the frame alone. */}
+      {[0, 1].map((n) => (
+        <ellipse key={n} cx={((900 + n * 700 + frame * 0.8) % 2300) - 160} cy={110 + n * 90} rx="120" ry="34" fill={C.panel} opacity="0.85" />
+      ))}
+      <path d="M-160 640 Q300 540 700 610 Q1100 680 1500 590 Q1800 540 2080 610 L2080 760 L-160 760 Z" fill="#a7c48a" />
+      <path d="M-160 720 Q600 690 1200 710 Q1700 725 2080 700 L2080 1120 L-160 1120 Z" fill="#8fb36f" />
+      <path d="M620 1120 L900 712 L960 712 L1100 1120 Z" fill="#c9a77c" opacity="0.8" />
+    </>
+  ),
+  Mid: () => (
+    <>
+      {[150, 1250, 1900].map((x) => (
+        <path key={x} d={`M${x} 960 l-14 -40 M${x} 960 l0 -48 M${x} 960 l14 -40`} stroke={C.leaf} strokeWidth="8" strokeLinecap="round" />
+      ))}
+    </>
+  ),
+};
+
+const generic: Layout = {
+  figure: { x: 520, y: 1000 },
+  slots: [
+    { x: 1050, y: 820, scale: 0.8, layer: "mid" },
+    { x: 1430, y: 760, scale: 0.65, layer: "back" },
+    { x: 1750, y: 1045, scale: 0.9, layer: "front" },
+  ],
+  Back: () => (
+    <>
+      <Room wall="#efe4d4" floor="#d2b48e" />
+      <Window x={80} y={60} />
+      <rect x="1600" y="90" width="200" height="150" rx="8" fill={C.panel} stroke={C.deskEdge} strokeWidth="8" />
+      <path d="M1620 220 L1680 150 L1730 200 L1760 170 L1780 220 Z" fill={C.soft} opacity="0.6" />
+      <ellipse cx="1200" cy="900" rx="560" ry="90" fill={C.soft} opacity="0.3" />
+    </>
+  ),
+  Mid: () => (
+    <g data-support="table">
+      <rect x="1036" y="830" width="28" height="140" fill={C.laptop} />
+      <ellipse cx="1050" cy="972" rx="70" ry="14" fill={C.laptop} />
+      <ellipse cx="1050" cy="820" rx="120" ry="20" fill="#a07a55" />
+    </g>
+  ),
+};
+
+const LAYOUTS = new Map<string, Layout>([
+  ["office", office],
+  ["lab", lab],
+  ["clinic", clinic],
+  ["classroom", classroom],
+  ["site", site],
+  ["generic", generic],
 ]);
 
-/** The backdrop of a catalog setting; one without a drawing gets the generic room. */
-export const BackdropView = ({ setting, frame }: { setting: string; frame: number }) => {
-  const Backdrop = BACKDROPS.get(setting) ?? Generic;
-  return <Backdrop frame={frame} />;
-};
+/** How a catalog setting is staged; one without a layout gets the generic room. */
+export const layoutOf = (setting: string) => LAYOUTS.get(setting) ?? generic;

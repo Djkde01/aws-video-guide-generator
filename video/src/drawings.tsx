@@ -1,10 +1,9 @@
 import type { ReactNode } from "react";
-import type { PlacedProp } from "./catalog";
-import { entered, FONT, SCENE_COLORS as C } from "./theme";
+import { SCENE_COLORS as C } from "./theme";
 
 // The props of the catalog (settings.json), one small drawing each. A drawing's origin is the middle
-// of its foot on the setting's surface; it stays within 280 wide and 380 tall, and animates from the
-// frame alone. The second state in the catalog is the one each drawing shows as "changed".
+// of its foot on whatever it stands on; it stays within 280 wide and 440 tall, and animates from the
+// frame alone: each prop moves in at least one of its states. The second state in the catalog is the one each drawing shows as "changed".
 type Drawing = (props: { state: string; frame: number }) => ReactNode;
 
 const wave = (frame: number, speed: number, size = 1) => Math.sin(frame / speed) * size;
@@ -36,7 +35,7 @@ const Computer: Drawing = ({ state, frame }) => (
   </>
 );
 
-const Papers: Drawing = ({ state }) => (
+const Papers: Drawing = ({ state, frame }) => (
   <>
     {[2, 1, 0].map((n) => (
       <rect key={n} x={-110 + n * 12} y={-260 + n * 10} width="220" height="260" rx="10" fill={C.panel} stroke={C.deskEdge} strokeWidth="4" />
@@ -45,7 +44,7 @@ const Papers: Drawing = ({ state }) => (
       <rect key={n} x="-80" y={-220 + n * 44} width={n === 3 ? 90 : 160} height="14" rx="7" fill={C.ink} opacity="0.3" />
     ))}
     {state === "approved" ? (
-      <g transform="translate(60 -70) rotate(-12)">
+      <g transform={`translate(60 -70) rotate(-12) scale(${1 + wave(frame, 6, 0.06)})`}>
         <circle r="52" fill={C.green} />
         <Check size={26} />
       </g>
@@ -55,8 +54,8 @@ const Papers: Drawing = ({ state }) => (
   </>
 );
 
-const Chart: Drawing = ({ state }) => {
-  const heights = state === "down" ? [170, 130, 90, 50] : [50, 90, 130, 170];
+const Chart: Drawing = ({ state, frame }) => {
+  const heights = (state === "down" ? [170, 130, 90, 50] : [50, 90, 130, 170]).map((height, n) => (n === 3 ? height + wave(frame, 9, 12) : height));
   const color = state === "down" ? C.red : C.green;
   return (
     <>
@@ -92,7 +91,7 @@ const Server: Drawing = ({ state, frame }) => (
     {[0, 1, 2, 3].map((n) => (
       <g key={n}>
         <rect x="-80" y={-350 + n * 88} width="160" height="68" rx="8" fill="#3a3029" />
-        <circle cx="50" cy={-316 + n * 88} r="12" fill={state === "failed" ? C.red : C.green} opacity={state === "failed" && frame % 20 < 10 ? 0.3 : 1} />
+        <circle cx="50" cy={-316 + n * 88} r="12" fill={state === "failed" ? C.red : C.green} opacity={state === "failed" ? (frame % 20 < 10 ? 0.3 : 1) : (frame + n * 7) % 24 < 12 ? 1 : 0.5} />
         <rect x="-62" y={-322 + n * 88} width="70" height="12" rx="6" fill={C.steel} />
       </g>
     ))}
@@ -196,8 +195,8 @@ const HeartMonitor: Drawing = ({ state, frame }) => {
   );
 };
 
-const Thermometer: Drawing = ({ state }) => {
-  const level = state === "fever" ? 230 : 110;
+const Thermometer: Drawing = ({ state, frame }) => {
+  const level = state === "fever" ? 224 + wave(frame, 8, 8) : 110;
   return (
     <>
       <rect x="-24" y="-360" width="48" height="320" rx="24" fill={C.panel} stroke={C.ink} strokeWidth="5" />
@@ -210,31 +209,32 @@ const Thermometer: Drawing = ({ state }) => {
   );
 };
 
-const Pills: Drawing = ({ state }) => (
-  <>
+const Pills: Drawing = ({ state, frame }) => (
+  <g transform={state === "empty" ? `rotate(${wave(frame, 6, 4)} 0 0)` : undefined}>
     <rect x="-70" y="-220" width="140" height="220" rx="20" fill={C.amber} opacity="0.75" />
     <rect x="-78" y="-262" width="156" height="50" rx="10" fill={C.panel} stroke={C.ink} strokeWidth="4" />
     <rect x="-56" y="-196" width="112" height="64" rx="8" fill={C.panel} />
     <path d="M-20 -164 L20 -164 M0 -184 L0 -144" stroke={C.red} strokeWidth="8" strokeLinecap="round" />
     {state === "full" &&
       [0, 1, 2, 3, 4, 5].map((n) => <ellipse key={n} cx={-40 + (n % 3) * 40} cy={-30 - Math.floor(n / 3) * 34} rx="18" ry="11" fill={C.panel} />)}
-  </>
+  </g>
 );
 
-const Syringe: Drawing = ({ state }) => (
+const Syringe: Drawing = ({ state, frame }) => (
   <g transform="rotate(-20 0 -100)">
     <rect x="-120" y="-130" width="200" height="60" rx="10" fill={C.panel} stroke={C.steel} strokeWidth="5" />
     {state === "full" && <rect x="-60" y="-122" width="136" height="44" rx="6" fill={C.leaf} opacity="0.8" />}
     <rect x={state === "full" ? -180 : -130} y="-112" width="70" height="24" fill={C.steelDark} />
     <rect x={state === "full" ? -200 : -150} y="-140" width="20" height="80" rx="6" fill={C.steelDark} />
     <line x1="80" y1="-100" x2="160" y2="-100" stroke={C.steelDark} strokeWidth="6" />
+    {state === "full" && <circle cx="164" cy={-96 + ((frame * 2) % 60)} r="8" fill={C.leaf} opacity={1 - ((frame * 2) % 60) / 60} />}
     {[0, 1, 2].map((n) => (
       <line key={n} x1={-80 + n * 50} y1="-130" x2={-80 + n * 50} y2="-110" stroke={C.ink} strokeWidth="4" />
     ))}
   </g>
 );
 
-const Xray: Drawing = ({ state }) => {
+const Xray: Drawing = ({ state, frame }) => {
   const on = state === "on";
   return (
     <>
@@ -247,12 +247,13 @@ const Xray: Drawing = ({ state }) => {
         <circle cx="-18" cy="-150" r="22" />
         <circle cx="18" cy="-150" r="22" />
       </g>
+      {on && <rect x="-130" y={-360 + ((frame * 4) % 240)} width="260" height="8" fill={C.water} opacity="0.5" />}
     </>
   );
 };
 
 // The classroom: education, concepts and history.
-const Book: Drawing = ({ state }) =>
+const Book: Drawing = ({ state, frame }) =>
   state === "open" ? (
     <>
       <path d="M0 -40 Q-70 -90 -150 -70 L-150 0 Q-70 -20 0 20 Q70 -20 150 0 L150 -70 Q70 -90 0 -40 Z" fill={C.accent} />
@@ -260,6 +261,7 @@ const Book: Drawing = ({ state }) =>
       {[0, 1, 2].map((n) => (
         <path key={n} d={`M-120 ${-70 + n * 22} Q-70 ${-84 + n * 22} -20 ${-50 + n * 22} M20 ${-50 + n * 22} Q70 ${-84 + n * 22} 120 ${-70 + n * 22}`} stroke={C.ink} strokeWidth="4" fill="none" opacity="0.35" />
       ))}
+      <path d="M0 -50 Q70 -110 140 -90 L140 -14 Q70 -34 0 6 Z" fill={C.panel} stroke={C.steel} strokeWidth="3" transform={`scale(${Math.cos(frame / 14)} 1)`} />
     </>
   ) : (
     <>
@@ -300,12 +302,12 @@ const Lightbulb: Drawing = ({ state, frame }) => {
   );
 };
 
-const Scroll: Drawing = ({ state }) =>
+const Scroll: Drawing = ({ state, frame }) =>
   state === "open" ? (
     <>
       <rect x="-110" y="-340" width="220" height="300" fill="#f3dfb3" />
       <rect x="-130" y="-370" width="260" height="40" rx="20" fill="#d9b77a" />
-      <rect x="-130" y="-50" width="260" height="40" rx="20" fill="#d9b77a" />
+      <rect x="-130" y={-50 + wave(frame, 10, 6)} width="260" height="40" rx="20" fill="#d9b77a" />
       {[0, 1, 2, 3, 4].map((n) => (
         <rect key={n} x="-80" y={-300 + n * 48} width={n === 4 ? 90 : 160} height="12" rx="6" fill={C.ink} opacity="0.4" />
       ))}
@@ -377,7 +379,7 @@ const SolarPanel: Drawing = ({ state, frame }) => {
   );
 };
 
-const Bricks: Drawing = ({ state }) => {
+const Bricks: Drawing = ({ state, frame }) => {
   const rows = state === "built" ? 6 : 3;
   return (
     <>
@@ -386,7 +388,7 @@ const Bricks: Drawing = ({ state }) => {
           <rect key={`${row}-${n}`} x={-140 + n * 96 + (row % 2) * 24} y={-54 - row * 54} width="88" height="48" rx="4" fill={C.brick} />
         )),
       )}
-      {state === "half" && <rect x="60" y="-48" width="70" height="48" rx="6" fill={C.steel} />}
+      {state === "half" && <rect x="-44" y={-260 + Math.abs(wave(frame, 12, 60))} width="88" height="48" rx="4" fill={C.brick} opacity="0.8" />}
     </>
   );
 };
@@ -407,11 +409,11 @@ const Sprout: Drawing = ({ state, frame }) => (
 );
 
 // The generic room: anything.
-const Box: Drawing = ({ state }) => (
+const Box: Drawing = ({ state, frame }) => (
   <>
     <rect x="-120" y="-190" width="240" height="190" rx="6" fill="#c9955c" />
     {state === "open" ? (
-      <path d="M-120 -190 L-170 -260 L-60 -240 L-10 -190 Z M120 -190 L170 -260 L60 -240 L10 -190 Z" fill="#b07d48" />
+      <path d={`M-120 -190 L-170 ${-260 + wave(frame, 5, 10)} L-60 -240 L-10 -190 Z M120 -190 L170 ${-260 - wave(frame, 5, 10)} L60 -240 L10 -190 Z`} fill="#b07d48" />
     ) : (
       <rect x="-24" y="-190" width="48" height="120" fill="#e8d2a6" />
     )}
@@ -465,102 +467,47 @@ const Scale: Drawing = ({ state, frame }) => {
   );
 };
 
-const Sign: Drawing = ({ state }) => (
-  <>
+const Sign: Drawing = ({ state, frame }) => (
+  <g transform={`rotate(${wave(frame, 14, 3)} 0 0)`}>
     <rect x="-10" y="-160" width="20" height="160" fill={C.deskEdge} />
     <rect x="-120" y="-370" width="240" height="220" rx="20" fill={state === "failed" ? C.red : C.green} />
     <g transform="translate(0 -260)">{state === "failed" ? <Cross size={50} /> : <Check size={60} />}</g>
-  </>
+  </g>
 );
 
-const DRAWINGS = new Map<string, Drawing>([
-  ["computer", Computer],
-  ["papers", Papers],
-  ["chart", Chart],
-  ["phone", Phone],
-  ["server", Server],
-  ["coil", Coil],
-  ["dewar", Dewar],
-  ["power_supply", PowerSupply],
-  ["gauge", Gauge],
-  ["flask", Flask],
-  ["heart_monitor", HeartMonitor],
-  ["thermometer", Thermometer],
-  ["pills", Pills],
-  ["syringe", Syringe],
-  ["xray", Xray],
-  ["book", Book],
-  ["globe", Globe],
-  ["lightbulb", Lightbulb],
-  ["scroll", Scroll],
-  ["hourglass", Hourglass],
-  ["tree", Tree],
-  ["wind_turbine", WindTurbine],
-  ["solar_panel", SolarPanel],
-  ["bricks", Bricks],
-  ["sprout", Sprout],
-  ["box", Box],
-  ["lamp", Lamp],
-  ["clock", Clock],
-  ["scale", Scale],
-  ["sign", Sign],
+// Each drawing with how tall it stands at most, so its label sits just above it.
+const DRAWINGS = new Map<string, { Drawn: Drawing; top: number }>([
+  ["computer", { Drawn: Computer, top: 320 }],
+  ["papers", { Drawn: Papers, top: 260 }],
+  ["chart", { Drawn: Chart, top: 360 }],
+  ["phone", { Drawn: Phone, top: 210 }],
+  ["server", { Drawn: Server, top: 370 }],
+  ["coil", { Drawn: Coil, top: 200 }],
+  ["dewar", { Drawn: Dewar, top: 440 }],
+  ["power_supply", { Drawn: PowerSupply, top: 190 }],
+  ["gauge", { Drawn: Gauge, top: 350 }],
+  ["flask", { Drawn: Flask, top: 350 }],
+  ["heart_monitor", { Drawn: HeartMonitor, top: 390 }],
+  ["thermometer", { Drawn: Thermometer, top: 360 }],
+  ["pills", { Drawn: Pills, top: 262 }],
+  ["syringe", { Drawn: Syringe, top: 190 }],
+  ["xray", { Drawn: Xray, top: 370 }],
+  ["book", { Drawn: Book, top: 100 }],
+  ["globe", { Drawn: Globe, top: 360 }],
+  ["lightbulb", { Drawn: Lightbulb, top: 360 }],
+  ["scroll", { Drawn: Scroll, top: 370 }],
+  ["hourglass", { Drawn: Hourglass, top: 360 }],
+  ["tree", { Drawn: Tree, top: 370 }],
+  ["wind_turbine", { Drawn: WindTurbine, top: 380 }],
+  ["solar_panel", { Drawn: SolarPanel, top: 350 }],
+  ["bricks", { Drawn: Bricks, top: 330 }],
+  ["sprout", { Drawn: Sprout, top: 340 }],
+  ["box", { Drawn: Box, top: 260 }],
+  ["lamp", { Drawn: Lamp, top: 360 }],
+  ["clock", { Drawn: Clock, top: 350 }],
+  ["scale", { Drawn: Scale, top: 320 }],
+  ["sign", { Drawn: Sign, top: 370 }],
 ]);
 
-// The props stand on the surface beside the figure, spread evenly across this span, and pop in one
-// after another from these frames of the scene, as the office panel does.
-const SPAN = [880, 1800];
-const SURFACE = 790;
-const FIRST_AT = 4;
-const STAGGER = 14;
-const slotX = (index: number, count: number) => SPAN[0] + ((index + 0.5) * (SPAN[1] - SPAN[0])) / count;
-
-/** The scene's props, laid out by position in the list; the model never places them. */
-export const PropsView = ({ props, frame, fps }: { props: PlacedProp[]; frame: number; fps: number }) => (
-  <>
-    {props.map((prop, index) => {
-      const Drawn = DRAWINGS.get(prop.id);
-      if (!Drawn) return null;
-      const scale = entered(frame, FIRST_AT + index * STAGGER, fps, 12);
-      return (
-        <g key={index} data-prop={prop.id} data-state={prop.state} transform={`translate(${slotX(index, props.length)} ${SURFACE}) scale(${scale})`}>
-          <Drawn state={prop.state} frame={frame} />
-        </g>
-      );
-    })}
-  </>
-);
-
-/** Each prop's label from the script, on a tag on the surface below it. */
-export const PropLabels = ({ props, frame, fps }: { props: PlacedProp[]; frame: number; fps: number }) => (
-  <>
-    {props.map((prop, index) =>
-      prop.label && DRAWINGS.has(prop.id) ? (
-        <div
-          key={index}
-          style={{
-            position: "absolute",
-            left: slotX(index, props.length) - 150,
-            top: SURFACE + 40,
-            width: 300,
-            boxSizing: "border-box",
-            padding: "10px 16px",
-            maxHeight: 112,
-            overflow: "hidden",
-            textAlign: "center",
-            fontFamily: FONT,
-            fontSize: 38,
-            fontWeight: 700,
-            lineHeight: 1.15,
-            color: C.ink,
-            background: C.panel,
-            border: `4px solid ${C.deskEdge}`,
-            borderRadius: 20,
-            opacity: Math.min(1, entered(frame, FIRST_AT + index * STAGGER + 6, fps, 12)),
-          }}
-        >
-          {prop.label}
-        </div>
-      ) : null,
-    )}
-  </>
-);
+/** A catalog prop's drawing, or nothing for a name the catalog does not draw. */
+export const drawingOf = (id: string) => DRAWINGS.get(id);

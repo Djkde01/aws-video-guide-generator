@@ -4,7 +4,13 @@ import data from "./settings.json";
 // reads the same file to describe the settings to the model and to check what it chose.
 export type CatalogProp = { id: string; description: string; states: string[] };
 export type CatalogSetting = { id: string; description: string; props: CatalogProp[] };
-export type Catalog = { limits: { props_per_scene: number; label_chars: number }; fallback: string; settings: CatalogSetting[] };
+export type Catalog = {
+  limits: { props_per_scene: number; label_chars: number };
+  fallback: string;
+  poses: { id: string; description: string }[];
+  pose_for_mood: Record<string, string>;
+  settings: CatalogSetting[];
+};
 
 export const CATALOG: Catalog = data;
 
@@ -30,3 +36,9 @@ export const propsOf = (setting: CatalogSetting, named: { id: string; state: str
       return [{ id: prop.id, state, label: typeof wanted.label === "string" ? wanted.label : "" }];
     })
     .slice(0, CATALOG.limits.props_per_scene);
+
+/** The pose a scene names, if the catalog has it; otherwise the one its mood implies, or the first. */
+export const poseOf = (name: string | undefined, mood: string) => {
+  const known = (id: string | undefined) => CATALOG.poses.find((pose) => pose.id === id)?.id;
+  return known(name) ?? known(CATALOG.pose_for_mood[mood]) ?? CATALOG.poses[0].id;
+};

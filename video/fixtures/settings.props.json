@@ -2,14 +2,14 @@
   "fps": 30,
   "width": 1920,
   "height": 1080,
-  "durationInFrames": 540,
+  "durationInFrames": 1260,
   "shots": [
     {
       "kind": "scene",
       "from": 0,
-      "frames": 90,
+      "frames": 210,
       "scene": {
-        "protagonist": "female",
+        "protagonist": "male",
         "companion": "",
         "mood": "focused",
         "panel": null,
@@ -30,13 +30,14 @@
             "state": "up",
             "label": "Ventas"
           }
-        ]
+        ],
+        "pose": "point"
       }
     },
     {
       "kind": "scene",
-      "from": 90,
-      "frames": 90,
+      "from": 210,
+      "frames": 210,
       "scene": {
         "protagonist": "female",
         "companion": "robot",
@@ -64,10 +65,10 @@
     },
     {
       "kind": "scene",
-      "from": 180,
-      "frames": 90,
+      "from": 420,
+      "frames": 210,
       "scene": {
-        "protagonist": "female",
+        "protagonist": "male",
         "companion": "",
         "mood": "neutral",
         "panel": null,
@@ -93,12 +94,12 @@
     },
     {
       "kind": "scene",
-      "from": 270,
-      "frames": 90,
+      "from": 630,
+      "frames": 210,
       "scene": {
         "protagonist": "female",
         "companion": "",
-        "mood": "happy",
+        "mood": "neutral",
         "panel": null,
         "setting": "classroom",
         "props": [
@@ -117,16 +118,17 @@
             "state": "on",
             "label": "Una idea"
           }
-        ]
+        ],
+        "pose": "point"
       }
     },
     {
       "kind": "scene",
-      "from": 360,
-      "frames": 90,
+      "from": 840,
+      "frames": 210,
       "scene": {
-        "protagonist": "female",
-        "companion": "",
+        "protagonist": "male",
+        "companion": "female",
         "mood": "focused",
         "panel": null,
         "setting": "site",
@@ -134,25 +136,26 @@
           {
             "id": "tree",
             "state": "leafy",
-            "label": "Parque eólico"
+            "label": "Bosque"
           },
           {
             "id": "wind_turbine",
             "state": "spinning",
-            "label": "Energía solar"
+            "label": "Parque eólico"
           },
           {
             "id": "solar_panel",
             "state": "charging",
-            "label": "Cosecha"
+            "label": "Energía solar"
           }
-        ]
+        ],
+        "pose": "walk"
       }
     },
     {
       "kind": "scene",
-      "from": 450,
-      "frames": 90,
+      "from": 1050,
+      "frames": 210,
       "scene": {
         "protagonist": "female",
         "companion": "",
@@ -168,12 +171,12 @@
           {
             "id": "lamp",
             "state": "on",
-            "label": "Plazo"
+            "label": "Una idea"
           },
           {
             "id": "clock",
             "state": "early",
-            "label": "Resultado"
+            "label": "Plazo"
           }
         ]
       }

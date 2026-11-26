@@ -1,6 +1,15 @@
 {
   "limits": { "props_per_scene": 3, "label_chars": 24 },
   "fallback": "generic",
+  "poses": [
+    { "id": "present", "description": "Stands with one open hand toward the props, introducing them." },
+    { "id": "point", "description": "Points straight at the first prop." },
+    { "id": "think", "description": "Hand to the chin, thinking it over." },
+    { "id": "hold", "description": "Holds a clipboard in both hands, working." },
+    { "id": "walk", "description": "Walks toward the props." },
+    { "id": "cheer", "description": "Both arms up, celebrating." }
+  ],
+  "pose_for_mood": { "neutral": "present", "puzzled": "think", "focused": "hold", "happy": "cheer" },
   "settings": [
     {
       "id": "office",
