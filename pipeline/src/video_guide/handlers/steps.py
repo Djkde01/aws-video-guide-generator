@@ -14,6 +14,7 @@ from typing import Any
 from uuid import uuid4
 
 import boto3
+import jsonschema
 from botocore.config import Config
 
 from video_guide import config
@@ -28,10 +29,11 @@ from video_guide.extract import (
     extract_plain_text,
 )
 from video_guide.limits import Limits
+from video_guide.maps import MapError, map_layout
 from video_guide.narration import narrate_segment
 from video_guide.render import narrated_zones, plan_segments
 from video_guide.render_props import render_props as plan_render_props
-from video_guide.script import transcript, write_script
+from video_guide.script import shows_map, transcript, write_script
 from video_guide.series import PlannedVideo, plan_series
 from video_guide.stage import (
     StageError,
@@ -223,11 +225,36 @@ def script(event: dict, _context: object) -> dict:
 
 
 def maps(event: dict, _context: object) -> dict:
-    """Draw nothing: video/ draws every card, scene and map from the render props.
+    """The Map layout stage: lay out every concept graph once, from the script alone.
 
-    The deployed workflow still runs this step, and render_props still reads its visuals.
+    It runs beside Narrate, so it never reads the timing. layout.json maps c<cycle>-concept to
+    what maps.map_layout gives for that concept's graph and quote, and is {} with no graph.
     """
-    return {**event, "visuals": {}}
+    s3 = boto3.client("s3")
+    video_id = event["video_id"]
+    # Checked before laying out: a replay id that cannot name the fragment's key.
+    meta_key(video_id, "layout")
+    layouts = {}
+    for number, cycle in enumerate(read_json(s3, event["script_key"])["cycles"], start=1):
+        concept = cycle["concept"]
+        if not shows_map(concept) or concept["map"]["kind"] != "graph":
+            continue
+        # A missing dot binary raises FileNotFoundError, which is not the script's fault.
+        try:
+            layouts[f"c{number}-concept"] = map_layout(concept["map"], concept["quote"])
+        except (MapError, jsonschema.ValidationError) as error:
+            raise StageError("layout", f"The map of cycle {number} cannot be laid out.") from error
+    layout_key = f"videos/{video_id}/layout.json"
+    write_json(s3, layout_key, layouts)
+    write_meta(s3, video_id, "layout", {"graphs": len(layouts)})
+    # render_props still reads visuals, and the timing and audio keys when the workflow runs this
+    # step after Narrate; T-assemble drops both.
+    passed = (*VIDEO_STATE, "script_key", "timing_key", "audio_prefix")
+    return {
+        **{key: event[key] for key in passed if key in event},
+        "layout_key": layout_key,
+        "visuals": {},
+    }
 
 
 def audio_prefix(video_id: str) -> str:

@@ -5,7 +5,10 @@ import xml.etree.ElementTree as ElementTree
 
 import jsonschema
 import pytest
+from test_handlers import FakeS3, fake_aws, recorded_script, video_state
 
+from video_guide import replay
+from video_guide.handlers import steps
 from video_guide.maps import (
     HEIGHT,
     WIDTH,
@@ -15,6 +18,9 @@ from video_guide.maps import (
     stages_of,
     visual_problem,
 )
+from video_guide.render import narrated_zones, plan_segments
+from video_guide.render_props import render_props
+from video_guide.stage import StageError
 
 SVG = "{http://www.w3.org/2000/svg}"
 
@@ -500,3 +506,108 @@ def test_map_layout_rejects_a_visual_that_is_not_a_graph():
         map_layout(STEPS)
     with pytest.raises(MapError):
         map_layout({**PRODUCT_MAP, "edges": [{"source": "doc", "target": "nobody"}]})
+
+
+SCRIPT_KEY = "videos/doc1-1/script.json"
+TIMING_KEY = "videos/doc1-1/timing.json"
+LAYOUT_KEY = "videos/doc1-1/layout.json"
+
+
+class ScriptOnlyS3(FakeS3):
+    """Fails any read of the timing, which Narrate may still be writing beside this stage."""
+
+    def __init__(self):
+        super().__init__()
+        self.read = []
+
+    def get_object(self, Bucket, Key):
+        assert Key != TIMING_KEY, "the layout stage read the timing"
+        self.read.append(Key)
+        return super().get_object(Bucket, Key)
+
+
+@pytest.fixture
+def aws(monkeypatch):
+    clients = fake_aws(monkeypatch)
+    clients["s3"] = ScriptOnlyS3()
+    return clients
+
+
+def lay_out(aws, script, **extra):
+    aws["s3"].objects[SCRIPT_KEY] = json.dumps(script).encode()
+    return steps.maps(video_state(script_key=SCRIPT_KEY, timing_key=TIMING_KEY, **extra), None)
+
+
+def test_layout_stage_stores_each_graph_as_render_props_lays_it_out_reading_only_the_script(aws):
+    script = recorded_script()
+
+    lay_out(aws, script)
+
+    stored = json.loads(aws["s3"].objects[LAYOUT_KEY])
+    concept = script["cycles"][0]["concept"]
+    assert stored == {"c1-concept": map_layout(concept["map"], concept["quote"])}
+    durations = {key: 2.0 for key, _ in narrated_zones(script)}
+    props = render_props(plan_segments(script), durations, {}, "a")
+    drawn = [shot["layout"] for shot in props["shots"] if shot["kind"] == "map" and shot["layout"]]
+    assert list(stored.values()) == drawn
+    assert aws["s3"].read == [SCRIPT_KEY]
+
+
+def test_layout_stage_stores_an_empty_layout_for_a_video_without_a_graph(aws):
+    script = recorded_script()
+    # Only the first cycle's concept shows a graph; the others show a table, steps or a card.
+    script["cycles"] = script["cycles"][1:]
+
+    lay_out(aws, script)
+
+    assert json.loads(aws["s3"].objects[LAYOUT_KEY]) == {}
+    fragment = json.loads(aws["s3"].objects["videos/doc1-1/meta/layout.json"])
+    assert fragment["data"] == {"graphs": 0}
+
+
+def test_layout_stage_writes_its_fragment_and_returns_only_keys_and_ids(aws):
+    result = lay_out(aws, recorded_script(), audio_prefix="videos/doc1-1/audio", title="El ciclo")
+
+    # render_props still reads visuals and the timing key from this step's output.
+    assert result == video_state(
+        script_key=SCRIPT_KEY,
+        timing_key=TIMING_KEY,
+        audio_prefix="videos/doc1-1/audio",
+        layout_key=LAYOUT_KEY,
+        visuals={},
+    )
+    fragment = json.loads(aws["s3"].objects["videos/doc1-1/meta/layout.json"])
+    assert fragment["stage"] == "layout"
+    assert fragment["data"] == {"graphs": 1}
+
+
+def test_layout_stage_refuses_a_graph_graphviz_cannot_lay_out(aws):
+    script = recorded_script()
+    script["cycles"][0]["concept"]["map"]["edges"].append({"source": "x", "target": "nobody"})
+
+    with pytest.raises(StageError) as raised:
+        lay_out(aws, script)
+
+    assert raised.value.stage == "layout"
+    assert raised.value.reason == "The map of cycle 1 cannot be laid out."
+    assert isinstance(raised.value.__cause__, MapError)
+    assert LAYOUT_KEY not in aws["s3"].objects
+    assert "videos/doc1-1/meta/layout.json" not in aws["s3"].objects
+
+
+def test_layout_stage_without_graphviz_fails_as_a_missing_tool_not_a_bad_script(
+    aws, monkeypatch, tmp_path
+):
+    monkeypatch.setenv("PATH", str(tmp_path))
+
+    with pytest.raises(FileNotFoundError):
+        lay_out(aws, recorded_script())
+
+
+def test_layout_stage_refuses_a_replay_id_that_cannot_name_its_fragment_before_laying_out(aws):
+    aws["s3"].objects[SCRIPT_KEY] = json.dumps(recorded_script()).encode()
+
+    with pytest.raises(ValueError, match="Not an owner id"):
+        replay.replay_step("maps", video_state(script_key=SCRIPT_KEY), "r/1")
+
+    assert not [key for key in aws["s3"].objects if key.endswith("layout.json")]

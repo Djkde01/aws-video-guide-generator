@@ -416,7 +416,7 @@ def test_maps_draws_no_images_now_that_video_draws_every_shot(aws):
     result = steps.maps(state, None)
 
     # The deployed workflow still passes visuals on to render_props, which reads the key.
-    assert result == {**state, "visuals": {}}
+    assert result == {**state, "layout_key": "videos/doc1-1/layout.json", "visuals": {}}
     assert not [key for key in aws["s3"].objects if key.startswith("videos/doc1-1/maps/")]
     assert not hasattr(steps, "illustrate")
 

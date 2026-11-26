@@ -110,3 +110,16 @@ def test_a_replayed_model_step_records_its_spend_apart_from_the_run(aws, stored_
     new_costs = [key for key in set(aws["s3"].objects) - before if key.startswith("costs/")]
     assert new_costs
     assert all(key.startswith("costs/doc1-1-replay-r1/script/") for key in new_costs)
+
+
+def test_replaying_the_layout_stage_writes_its_layout_and_fragment_under_the_replay_id(
+    aws, stored_run
+):
+    before = dict(aws["s3"].objects)
+
+    result = replay.replay_step("maps", stored_run["Maps"], "r1")
+
+    assert result["layout_key"] == "videos/doc1-1-replay-r1/layout.json"
+    assert "videos/doc1-1-replay-r1/meta/layout.json" in aws["s3"].objects
+    assert aws["s3"].objects[result["layout_key"]] == before["videos/doc1-1/layout.json"]
+    assert {key: aws["s3"].objects[key] for key in before} == before
