@@ -27,7 +27,7 @@ interface Backend {
 
 async function fakeBackend(page: Page): Promise<Backend> {
   const backend: Backend = {
-    status: { status: "RUNNING", step: "Extract", videos_total: null, videos: [] },
+    status: { status: "RUNNING", step: "IngestText", videos_total: null, videos: [] },
     statusCalls: 0,
     uploadRequests: [],
     s3Bodies: [],
@@ -128,6 +128,45 @@ test("AC-web-upload-progress: the code and a document lead to progress every 5 s
     await page.clock.runFor(30_000);
     expect(backend.statusCalls).toBe(finished);
   });
+});
+
+// Every task state of the workflow, in the order a generation reaches them, as the API reports them.
+const WORKFLOW_STEPS: [string, string][] = [
+  ["IngestText", "Reading the document"],
+  ["IngestPdf", "Reading the document"],
+  ["IngestDocx", "Reading the document"],
+  ["Sanitize", "Reading the document"],
+  ["Plan", "Planning the series"],
+  ["Script", "Writing the script"],
+  ["Narrate", "Recording the narration"],
+  ["Maps", "Recording the narration"],
+  ["RenderProps", "Assembling the scenes"],
+  ["Render", "Rendering the video"],
+  ["Concat", "Joining the video"],
+];
+
+test("AC-web-step-labels: the page names every workflow step while a generation runs", async ({ page }) => {
+  const backend = await fakeBackend(page);
+  backend.status = { status: "RUNNING", step: WORKFLOW_STEPS[0][0], videos_total: null, videos: [] };
+  await page.clock.install();
+
+  await test.step("start a generation", async () => {
+    await page.goto("/#/new");
+    await enterCode(page, CODE);
+    await page.clock.pauseAt(Date.now() + 60_000);
+    await chooseAndGenerate(page);
+  });
+
+  for (const [step, label] of WORKFLOW_STEPS) {
+    await test.step(`the API reports ${step}`, async () => {
+      backend.status = { status: "RUNNING", step, videos_total: null, videos: [] };
+      const before = backend.statusCalls;
+      await page.clock.runFor(5_000);
+      await expect.poll(() => backend.statusCalls).toBeGreaterThan(before);
+      await expect(page.getByRole("status")).toHaveText(label);
+      await expect(page.getByText("Working")).toHaveCount(0);
+    });
+  }
 });
 
 test("AC-web-rejects-code: a wrong code shows an error and uploads nothing", async ({ page }) => {

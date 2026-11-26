@@ -1,22 +1,15 @@
 import { useEffect, useState } from "react";
 import { ApiFailure, type GenerationStatus } from "../api";
 import { useApi } from "../session";
+import stepLabels from "./step-labels.json";
 
 const POLL_MILLISECONDS = 5_000;
 // One minute of failures in a row. The workflow keeps running, so a reload can pick it up again.
 const MAX_FAILED_POLLS = 12;
 const MAX_MISSING_POLLS = 3;
 
-const STEP_LABELS: Record<string, string> = {
-  Extract: "Reading the document",
-  Plan: "Planning the series",
-  Script: "Writing the script",
-  Illustrate: "Drawing the illustrations",
-  Maps: "Drawing the concept maps",
-  Narrate: "Recording the narration",
-  Render: "Rendering the video",
-  StoreMetadata: "Saving the video",
-};
+// One label per task state of the workflow; an infra test fails when the two drift apart.
+const STEP_LABELS: Record<string, string> = stepLabels;
 
 function failureText(generation: GenerationStatus): string {
   if (generation.message) return generation.message;
