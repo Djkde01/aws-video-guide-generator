@@ -160,6 +160,12 @@ The map of the video's concepts grows cycle by cycle, built in code from the scr
 
 Concat (`video/lambda/concat.mjs`) receives `video_id`, `render_props_key` and the chunk ranges. It refuses with `ChunkMissing`, before any join, when a chunk is not stored. It joins the chunks in index order without re-encoding, mixes the narration slots once into one AAC track, stores `videos/<id>/video.mp4`, then writes `meta/concat.json`, which makes the API list the video. It records its cost under `concat`, even on failure.
 
+### Scene settings
+
+Each vector scene takes place in one setting from a closed catalog, `video/src/settings.json`. It holds the setting ids, each with an English description for the model, its props (id, description, two states) and the limits. The pipeline reads this same file to describe and check the model's choices. `video/src/catalog.ts` resolves names against it: an unknown setting draws `generic`, and a prop that is unknown or belongs to another setting is skipped. `backdrops.tsx` draws each setting and `drawings.tsx` draws each prop. All drawing is SVG, animated from the frame number only. A scene without a setting is the office with its panel, as before.
+
+The progress page names the current step from `web/src/upload/step-labels.json`, one label per task state; `infra/test/step-labels.test.ts` fails when the workflow's task states and those labels differ.
+
 ## Design choices
 
 | Choice | Why | Alternative rejected |
