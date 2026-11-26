@@ -1,6 +1,6 @@
 # Testing guide
 
-Use this guide to turn a task's touched surface into a validation gate. All commands below ran on 2026-11-04, with one smoke test per package. Replace the example paths with real ones as modules appear.
+Use this guide to turn a task's touched surface into a validation gate. The first commands ran on 2026-11-04, with one smoke test per package; the rows added since then (the video checks, the workflow and role tests) were not all rerun on one date. The quick commands in [AGENTS.md](../AGENTS.md#quick-commands) record which commands are verified. Replace the example paths with real ones as modules appear.
 
 ## Layers
 
@@ -49,7 +49,7 @@ export default defineConfig({
 
 ## Mapping
 
-- **Source to test:** `pipeline/src/video_guide/<module>.py` maps to `pipeline/tests/test_<module>.py`. A component in `web/src/` maps to the test file beside it. A construct in `infra/lib/` maps to `infra/test/`: a change to the state machine runs `workflow.test.ts` and `workflow-state.test.ts`, and a change to a role runs `iam-policies.test.ts`, `security.test.ts` and `api.test.ts`. A component in `video/src/` maps to `video/tests/`; a change to the composition or to `pipeline/src/video_guide/render_props.py` also runs `check:fixture`, and a change to `video/lambda/chunks.mjs`, the render options or the Remotion version runs `check:chunks`.
+- **Source to test:** `pipeline/src/video_guide/<module>.py` maps to `pipeline/tests/test_<module>.py`. A component in `web/src/` maps to the test file beside it. A construct in `infra/lib/` maps to `infra/test/`: a change to the state machine runs `workflow.test.ts` and `workflow-state.test.ts`, and a change to a role runs `iam-policies.test.ts`, `security.test.ts` and `api.test.ts`. A component in `video/src/` maps to `video/tests/`; a change to the composition or to `pipeline/src/video_guide/render_props.py` also runs `check:fixture`, and a change to `video/lambda/chunks.mjs`, the render options or the Remotion version runs `check:chunks`. `video/lambda/render.mjs` maps to `video/tests/render.test.ts`, `video/lambda/concat.mjs` to `video/tests/concat.test.ts`, and `pipeline/prompts/*.md` to `pipeline/tests/test_prompts.py`.
 - **Behavior criterion to test:** each `AC-*` behavior criterion maps to one Playwright test whose title starts with that id.
 - **Consumers:** no affected-tests tool is planned. A change to a shared pipeline module (cost tracking, model configuration, schemas) runs all pipeline tests. A change to an API contract runs the pipeline and web tests, then the end-to-end suite.
 
@@ -97,4 +97,4 @@ Plan acceptance criteria draw from these checks. What no automated check covers 
 | The stack synthesizes | `cdk synth` | Yes |
 | A 5-minute video costs under 1 USD | Real generation with recorded cost | Needs AWS authorization |
 | The stack deploys on a clean account | Real deployment | Needs AWS authorization |
-| Narration and images look and sound right | Owner sign-off on a video | No |
+| Narration, scenes, cards and maps look and sound right | Owner sign-off on a video | No |

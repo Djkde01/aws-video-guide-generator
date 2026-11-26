@@ -1,6 +1,6 @@
 # AGENTS.md: AWS Video Guide Generator
 
-Turn a document (PDF, TXT, MD) into 1 to 5 narrated explainer videos in Spanish, using only AWS services. This repository is the MVP for a live demo at AWS User Group Pereira on the evening of **November 23, 2026**, with a code freeze on November 20.
+Turn a document (PDF, TXT, MD) into 1 to 5 narrated explainer videos in Spanish, using only AWS services. This repository is the MVP for a live demo at AWS User Group Pereira on **November 30, 2026**, with a code freeze after the User Group review of November 28.
 
 DWP standard: 7.0.0 (onboarded 2026-11-04; skill 7.9.0)
 
@@ -118,7 +118,8 @@ Work with autonomy, ownership and sound judgment. Pursue correctness, clarity, s
 | Test the pipeline | `uv run --directory pipeline pytest` | full | Verified |
 | Test one pipeline file | `uv run --directory pipeline pytest tests/test_smoke.py` | scoped | Verified |
 | Lint the pipeline | `uv run --directory pipeline ruff check .` | full | Verified |
-| Test infra and web | `pnpm --filter infra exec vitest run && pnpm --filter web exec vitest run` | full | Verified |
+| Test infra, web and video | `pnpm --filter infra exec vitest run && pnpm --filter web exec vitest run && pnpm --filter video exec vitest run` | full | Verified |
+| Check the chunked render and its join | `pnpm --filter video run check:chunks` | scoped | Verified |
 | Test one package | `pnpm --filter web exec vitest run` | scoped | Verified |
 | Lint and type-check TypeScript | `pnpm -r lint && pnpm -r typecheck` | full | Verified |
 | Validate infrastructure | `pnpm --filter infra exec cdk synth` | full | Verified |

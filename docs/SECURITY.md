@@ -81,6 +81,9 @@ The media bucket and the site bucket must be emptied by hand before `cdk destroy
 - **ffmpeg and Graphviz** receive only files and arguments built by the pipeline. Never pass model text to a shell.
 - **Chrome in the Render Lambda** loads only the bundle baked into the image and the media the props name, copied to `/tmp` from the bucket. The props hold text from the script, which React renders as text, never as HTML.
 - **PDF parsing** runs on a Lambda with a page and size limit.
+- **Metadata fragments** are untrusted input to the API, which merges a video's record from them. The route checks each id's shape, and `stage.meta_key` validates every owner id before any S3 call. A fragment that is missing or malformed hides only its own video. The signed URL may only point at the video's own file: a record, from fragments or from a legacy `metadata.json`, whose `video_key` is not `videos/<id>/video.mp4` is never signed.
+- **Evaluator remarks** are model output. They go back to the script and plan models only as data, inside a delimited block (`model_call.data_block`), never as rules.
+- **Prompt files** are filled with `prompts.fill` in one pass, so a value, such as model output, is never scanned again and a `{name}` inside it stays text.
 - **Uploads** are limited to PDF, TXT and MD. The API checks the name and size before signing, S3 enforces the size through the signed policy, and the workflow's `Ingest` Choice sends any other extension to a `DocumentRejected` failure, while each ingest branch checks the size again on the stored file.
 
 ## Data handling

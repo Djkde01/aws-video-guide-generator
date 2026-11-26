@@ -4,7 +4,7 @@ You upload a document and get back short narrated videos that explain it, each t
 
 ## The problem
 
-Long documents go unread, and explainer videos are expensive to make. Generative video makes the cost climb quickly. This project tests a cheaper format: images held on screen with a slow zoom and a narrated story, which keeps the cost per video low while still holding attention.
+Long documents go unread, and explainer videos are expensive to make. Generative video makes the cost climb quickly. This project tests a cheaper format: animated vector scenes, cards and concept maps drawn in code with a narrated story, which keeps the cost per video low while still holding attention.
 
 ## Who it is for
 

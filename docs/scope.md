@@ -1,6 +1,6 @@
 # MVP scope: document to narrated explainer videos on AWS
 
-Upload a document and get 1 to 5 narrated explainer videos in Spanish, in the style of NotebookLM, built only with AWS services. The MVP is demonstrated live at AWS User Group Pereira on the evening of Monday, **November 23, 2026**. Code freezes on November 20.
+Upload a document and get 1 to 5 narrated explainer videos in Spanish, in the style of NotebookLM, built only with AWS services. The MVP is demonstrated live at AWS User Group Pereira on **November 30, 2026**. Code freezes after the User Group review of November 28.
 
 The thesis to prove: **a 5-minute explainer video costs under 1 USD on AWS.** This is a measured acceptance criterion, not a marketing claim.
 
@@ -62,8 +62,8 @@ Everything runs in `us-west-2`, the region verified for these models.
 | Scenes | Animated vector scenes drawn by the `video/` package from fields the script model fills. They replaced Stable Image Core on 2026-11-16, and the image step and its permission are gone. |
 | Concept maps | Graphviz |
 | Narration | Amazon Polly generative, es-US, with the voice Pedro, chosen by the owner by ear over Andrés (es-MX), Lupe and Carlos. |
-| Rendering | ffmpeg on a container-image Lambda |
-| Orchestration | AWS Step Functions Standard, with an inline Map and limited concurrency |
+| Rendering | Remotion on a container-image Lambda, in chunks of frames, joined with the narration by a Concat step |
+| Orchestration | AWS Step Functions Standard: an inline Map over the videos and one over each video's chunks, both with limited concurrency, and a Parallel running Narrate beside Map layout |
 | Storage | Private S3 bucket, with signed URLs |
 | Application code | Python Lambdas, React with Vite |
 | Web hosting | Private S3 bucket behind CloudFront |
