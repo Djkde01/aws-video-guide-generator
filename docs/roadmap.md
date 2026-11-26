@@ -1,6 +1,6 @@
 # MVP roadmap
 
-Five milestones take the project from an empty repository to the [definition of done](scope.md#definition-of-done) by the demo on the evening of **November 23, 2026**. Code freezes on November 20. Each milestone ends with something that can be verified.
+Five milestones take the project from an empty repository to the [definition of done](scope.md#definition-of-done) by the demo on **November 30, 2026**, moved by the venue from November 23. The User Group reviews the work on November 26 and 28, and code freezes after the review of November 28; November 29 and 30 are for the presentation. Each milestone ends with something that can be verified.
 
 | Milestone | Dates (2026) | Result |
 |-----------|--------------|--------|
@@ -74,7 +74,9 @@ The first call to a model sold through Marketplace starts a Marketplace subscrip
 | Nov 10 | Does the pipeline produce a watchable video end to end? | Cut Style Guide and the multi-video series before cutting the demo flow |
 | Nov 17 | Does the bench show the script step needs more nodes? | Keep the current write, check and rewrite loop, and tune prompts and rules instead of adding LangGraph |
 | Nov 19 | Is a 5-minute video under 1 USD? | Reduce images or narration cost, or change the talk title |
-| Nov 20 | Code freeze: is the demo flow complete? | Cut unfinished work; only fixes after this date |
+| Nov 26 | User Group review | Show the staged flow, render in chunks and the first real video |
+| Nov 27, night | Keep the staged refactor or fall back to `feat/mvp`? | The owner decides on the real video and the script bench |
+| Nov 28 | User Group review, then code freeze: is the demo flow complete? | Cut unfinished work; only fixes after this date |
 
 ## How the work runs
 
@@ -84,7 +86,7 @@ The first call to a model sold through Marketplace starts a Marketplace subscrip
 
 ## After the code freeze
 
-These wait until the MVP works. The slides may be made on November 23 itself:
+These wait until the MVP works. The slides are made on November 29 and 30:
 
 - Talk structure and slides.
 - Comparison with the NotebookLM video.
