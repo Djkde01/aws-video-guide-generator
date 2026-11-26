@@ -13,6 +13,7 @@ between pipeline steps.
 """
 
 import copy
+import dataclasses
 import json
 import logging
 import math
@@ -143,13 +144,14 @@ class Finding:
 class WrittenScript:
     script: dict
     # How many scripts were written, whether the evaluator passed the one kept, and what the
-    # evaluator and the code checks still found in it.
+    # evaluator and the code checks still found in it. kept_round is the round it was written in.
     rounds: int
     passed: bool
     remarks: list[dict] = field(default_factory=list)
     findings: list[dict] = field(default_factory=list)
     # The cycles whose quote, still not in the document after the last rewrite, was emptied.
     quotes_dropped: list[int] = field(default_factory=list)
+    kept_round: int = 1
 
 
 def cycles_for(minutes: int) -> tuple[int, int]:
@@ -230,7 +232,8 @@ def write_script(
                 finding.rule,
                 extra={"rule": finding.rule, "video_id": video_id},
             )
-    # The last script whose blocking checks passed, with what the evaluator said of it.
+    # The script to keep among those whose blocking checks passed, with what the evaluator said of
+    # it: the latest the evaluator passed, else the latest (see _preferred).
     kept: WrittenScript | None = None
     dropped: list[int] = []
     for rounds in range(1, MAX_REWRITES + 2):
@@ -241,13 +244,14 @@ def write_script(
             try:
                 verdict = review_script(client, ledger, video_id, document_text, script)
             except ModelResponseInvalid:
-                kept = _kept(script, rounds, {"pass": False, "remarks": []}, findings, dropped)
+                unreviewed = {"pass": False, "remarks": []}
+                kept = _preferred(kept, _kept(script, rounds, unreviewed, findings, dropped))
                 kept.findings.append(_unusable("evaluator_invalid"))
                 break
             findings += [
                 _remark_finding(remark, len(script["cycles"])) for remark in verdict["remarks"]
             ]
-            kept = _kept(script, rounds, verdict, findings, dropped)
+            kept = _preferred(kept, _kept(script, rounds, verdict, findings, dropped))
         if not findings or rounds > MAX_REWRITES:
             break
         reply, parts = _rewrite_request(findings)
@@ -273,7 +277,7 @@ def write_script(
     if kept is None:
         blocking = [finding for finding in findings if finding.blocking]
         raise ScriptRejected([f.rule for f in blocking], [f.message for f in blocking])
-    return kept
+    return dataclasses.replace(kept, rounds=rounds)
 
 
 def _asks(key: str, **values: object) -> str:
@@ -296,8 +300,23 @@ def _kept(
         if finding.rule != "evaluator"
     ]
     return WrittenScript(
-        script, rounds, verdict["pass"], verdict["remarks"], open_findings, list(dropped)
+        script,
+        rounds,
+        verdict["pass"],
+        verdict["remarks"],
+        open_findings,
+        list(dropped),
+        kept_round=rounds,
     )
+
+
+def _preferred(kept: WrittenScript | None, new: WrittenScript) -> WrittenScript:
+    """The later script, unless the evaluator passed the earlier one and not the later.
+
+    A rewrite asked only for a term still unexplained, or for remarks, must never leave the stage
+    worse than it was: an evaluator-passed script is never replaced by one it failed.
+    """
+    return kept if kept is not None and kept.passed and not new.passed else new
 
 
 def _quotes_dropped(option: tuple, assessed: Any) -> tuple[tuple, list[int]]:

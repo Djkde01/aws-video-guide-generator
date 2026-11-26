@@ -198,7 +198,12 @@ def script(event: dict, _context: object) -> dict:
         )
     script_key = f"videos/{video_id}/script.json"
     write_json(s3, script_key, written.script)
-    evaluator = {"passed": written.passed, "rounds": written.rounds, "remarks": written.remarks}
+    evaluator = {
+        "passed": written.passed,
+        "rounds": written.rounds,
+        "kept_round": written.kept_round,
+        "remarks": written.remarks,
+    }
     write_meta(
         s3,
         video_id,

@@ -7,7 +7,7 @@ from video_guide import config
 from video_guide.cost import CostLedger, SpendLimitExceeded
 from video_guide.limits import Limits
 from video_guide.model_call import ModelResponseInvalid
-from video_guide.prompts import load_prompt
+from video_guide.prompts import fill, load_prompt
 from video_guide.schemas import PLAN_REVIEW_SCHEMA, SERIES_SCHEMA
 from video_guide.series import plan_series
 from video_guide.stage import StageError
@@ -179,7 +179,10 @@ def test_a_plan_that_passes_its_checks_goes_to_the_evaluator_once(fake_bedrock):
     assert result.passed is True
     evaluator = client.requests[1]
     assert schema_of(evaluator) == PLAN_REVIEW_SCHEMA
-    assert evaluator["system"][0]["text"] == load_prompt("plan-evaluator")
+    # The evaluator is told the limits the planner was given, so it never asks past them.
+    assert evaluator["system"][0]["text"] == fill(
+        load_prompt("plan-evaluator"), max_videos=5, min_minutes=3, max_minutes=10
+    )
     # The evaluator reads the document and the plan, each as data.
     sent = last_message(evaluator)
     assert "<document>\nEl documento.\n</document>" in sent

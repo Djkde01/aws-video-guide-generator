@@ -837,6 +837,24 @@ def test_loop_term_findings_left_after_2_rewrites_keep_the_script(fake_bedrock, 
     assert [finding["rule"] for finding in result.findings] == ["term_unexplained"]
     assert '"DWP"' in result.findings[0]["message"]
     assert result.passed and result.rounds == 3
+    # Every round passed the evaluator, so the latest is kept.
+    assert result.kept_round == 3
+
+
+def test_loop_a_rewrite_the_evaluator_fails_never_replaces_a_script_it_passed(fake_bedrock, script):
+    unexplained = copy.deepcopy(script)
+    unexplained["cycles"][2]["concept"]["narration"] += UNEXPLAINED
+    failed = review(remark(1, "concept", "El concepto no explica la situación."))
+
+    # Round 1 passes the evaluator with a term still unexplained; both rewrites fail it.
+    client, result = looped(
+        fake_bedrock, unexplained, script, script, reviews=[review(), failed, failed]
+    )
+
+    assert (len(client.requests), len(client.review_requests)) == (3, 3)
+    assert result.script["cycles"][2] == unexplained["cycles"][2]
+    assert (result.passed, result.remarks, result.rounds, result.kept_round) == (True, [], 3, 1)
+    assert [finding["rule"] for finding in result.findings] == ["term_unexplained"]
 
 
 def test_loop_a_rewrite_that_breaks_a_blocking_rule_keeps_the_last_script_that_passed(
@@ -850,6 +868,8 @@ def test_loop_a_rewrite_that_breaks_a_blocking_rule_keeps_the_last_script_that_p
     assert (len(client.requests), len(client.review_requests)) == (3, 1)
     assert result.script["cycles"][2] == script["cycles"][2]
     assert (result.passed, result.remarks) == (False, [open_remark])
+    # Three scripts were written; the first is the one kept.
+    assert (result.rounds, result.kept_round) == (3, 1)
 
 
 def test_loop_an_invalid_rewrite_answer_keeps_the_script_and_records_it(fake_bedrock, script):

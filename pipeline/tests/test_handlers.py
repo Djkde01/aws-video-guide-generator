@@ -331,7 +331,7 @@ def test_script_reads_its_video_by_id_and_stores_the_script_its_loop_settled_on(
     assert fragment["data"] == {
         "transcript": transcript(stored),
         "steps": step_config(),
-        "evaluator": {"passed": True, "rounds": 2, "remarks": []},
+        "evaluator": {"passed": True, "rounds": 2, "kept_round": 2, "remarks": []},
         "findings": [],
         "quotes_dropped": [],
     }
@@ -347,7 +347,7 @@ def test_script_records_the_findings_and_remarks_it_leaves_open(aws):
     steps.script(video_state(), None)
 
     data = json.loads(aws["s3"].objects["videos/doc1-1/meta/script.json"])["data"]
-    assert data["evaluator"] == {"passed": False, "rounds": 3, "remarks": [remark]}
+    assert data["evaluator"] == {"passed": False, "rounds": 3, "kept_round": 3, "remarks": [remark]}
     assert {finding["rule"] for finding in data["findings"]} == {"term_unexplained"}
     assert aws["bedrock-runtime"].calls == 6
 

@@ -54,10 +54,28 @@ def _checked(response: dict, limits: Limits) -> list[PlannedVideo] | str:
     ]
 
 
+def _with_limits(prompt: str, limits: Limits) -> str:
+    return fill(
+        load_prompt(prompt),
+        max_videos=limits.max_videos,
+        min_minutes=limits.min_minutes,
+        max_minutes=limits.max_minutes,
+    )
+
+
 def review_plan(
-    client: Any, ledger: CostLedger, document_id: str, document_text: str, videos: list
+    client: Any,
+    ledger: CostLedger,
+    document_id: str,
+    document_text: str,
+    videos: list,
+    limits: Limits,
 ) -> dict:
-    """The evaluator's verdict on a plan, given the document. Both reach it as data."""
+    """The evaluator's verdict on a plan, given the document. Both reach it as data.
+
+    It is told the planner's limits: on the real run of 2026-11-26 it asked a 1-video plan for
+    more videos in every round, which the limits forbid and the code would have dropped.
+    """
     shown = [
         {"position": position, "title": v.title, "summary": v.summary, "minutes": v.minutes}
         for position, v in enumerate(videos, start=1)
@@ -67,7 +85,7 @@ def review_plan(
         client,
         ledger,
         document_id,
-        system=load_prompt("plan-evaluator"),
+        system=_with_limits("plan-evaluator", limits),
         user=f"{document_block(document_text)}\n\n{data_block('plan', plan_text)}",
         schema=PLAN_REVIEW_SCHEMA,
         schema_name="plan_review",
@@ -86,12 +104,7 @@ def plan_series(
     client: Any, ledger: CostLedger, document_id: str, document_text: str, limits: Limits
 ) -> SeriesPlan:
     request = {
-        "system": fill(
-            load_prompt("plan"),
-            max_videos=limits.max_videos,
-            min_minutes=limits.min_minutes,
-            max_minutes=limits.max_minutes,
-        ),
+        "system": _with_limits("plan", limits),
         "user": document_block(document_text),
         "schema": SERIES_SCHEMA,
         "schema_name": "series_plan",
@@ -104,7 +117,7 @@ def plan_series(
         if isinstance(checked, str):
             problem, feedback = checked, checked
         else:
-            verdict = review_plan(client, ledger, document_id, document_text, checked)
+            verdict = review_plan(client, ledger, document_id, document_text, checked, limits)
             if verdict["pass"]:
                 return SeriesPlan(checked, [], rounds)
             if not verdict["remarks"]:

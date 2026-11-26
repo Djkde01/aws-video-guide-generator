@@ -62,9 +62,9 @@ def _bench_case(
     """The case's report, or None when no run finished, and why the bench stopped, if it did."""
     target = case.video.minutes * script.WORDS_PER_MINUTE
     first, failed = Counter(), Counter()
-    deviations, cycles, calls = [], [], []
+    deviations, cycles, calls, rounds = [], [], [], []
     cost = Decimal(0)
-    done = dropped = 0
+    done = dropped = passed = 0
     stopped = None
     rejections = _Rejections()
     script.LOGGER.addHandler(rejections)
@@ -102,6 +102,8 @@ def _bench_case(
             calls.append(counting.calls)
             if written is not None:
                 dropped += len(written.quotes_dropped)
+                passed += written.passed
+                rounds.append(written.rounds)
                 words = sum(len(s.split()) for s in script.narrated_segments(written.script))
                 deviations.append(round((words - target) / target, 3))
                 cycles.append(len(written.script["cycles"]))
@@ -130,6 +132,9 @@ def _bench_case(
         if cycles
         else None,
         "calls_per_script": sum(calls) / done,
+        # Over accepted scripts only: a rejected one never reached a verdict to keep.
+        "evaluator_passed": passed,
+        "rounds_per_script": sum(rounds) / len(rounds) if rounds else None,
         "cost_usd": str(cost),
     }, stopped
 
@@ -153,9 +158,13 @@ def bench_script(
             documents.append(document)
         if stopped:
             break
+    accepted = sum(document["accepted"] for document in documents)
+    rounds = sum((d["rounds_per_script"] or 0) * d["accepted"] for d in documents)
     return {
         "runs": sum(document["runs"] for document in documents),
         "cost_usd": str(sum((Decimal(document["cost_usd"]) for document in documents), Decimal(0))),
+        "evaluator_passed": sum(document["evaluator_passed"] for document in documents),
+        "rounds_per_script": rounds / accepted if accepted else None,
         "max_usd": str(max_usd),
         "stopped": stopped,
         "documents": documents,
@@ -181,13 +190,23 @@ def check_report(
 
 def report_markdown(report: dict) -> str:
     """A short table of the report, for reading next to the JSON."""
+    # A report from before the evaluator fields says nothing of them, rather than 0 passed.
+    evaluated = ""
+    if "evaluator_passed" in report:
+        accepted = sum(d["accepted"] for d in report["documents"])
+        rounds = report["rounds_per_script"]
+        evaluated = f"Evaluator passed {report['evaluator_passed']} of {accepted} accepted " + (
+            f"scripts, {rounds:.1f} rounds per script." if rounds is not None else "scripts."
+        )
     lines = [
         f"Runs: {report['runs']}. Cost: {report['cost_usd']} USD.",
+        evaluated,
         f"Stopped early, at {report['stopped']}." if report.get("stopped") else "",
         "",
         "| Document | Accepted | First answer rejected | Failed | Words off target "
-        "(mean, worst) | Cycles (mean, min, max) | Quotes dropped | Calls per script | Cost USD |",
-        "|---|---|---|---|---|---|---|---|---|",
+        "(mean, worst) | Cycles (mean, min, max) | Quotes dropped | Calls per script | "
+        "Evaluator passed | Rounds per script | Cost USD |",
+        "|---|---|---|---|---|---|---|---|---|---|---|",
     ]
     for d in report["documents"]:
         words = (
@@ -199,10 +218,14 @@ def report_markdown(report: dict) -> str:
         )
         rejected = ", ".join(f"{rule} {rate:.0%}" for rule, rate in d["rejection_rate"].items())
         failed = ", ".join(f"{rule} {count}" for rule, count in d["failed"].items())
+        passed = f"{d['evaluator_passed']}/{d['accepted']}" if "evaluator_passed" in d else None
+        rounds = d.get("rounds_per_script")
         lines.append(
             f"| {d['name']} | {d['accepted']}/{d['runs']} | {rejected or 'none'} | "
             f"{failed or 'none'} | {words or 'n/a'} | {counts or 'n/a'} | "
             f"{d.get('quotes_dropped', 0)} | "
-            f"{d['calls_per_script']:.1f} | {d['cost_usd']} |"
+            f"{d['calls_per_script']:.1f} | "
+            f"{passed or 'n/a'} | {'n/a' if rounds is None else f'{rounds:.1f}'} | "
+            f"{d['cost_usd']} |"
         )
     return "\n".join(lines) + "\n"

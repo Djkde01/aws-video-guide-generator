@@ -5,10 +5,11 @@ import sys
 from decimal import Decimal
 from pathlib import Path
 
+from conftest import SCRIPT_PASSED
 from test_script import DOCUMENT, video, with_words
 
 from video_guide import config
-from video_guide.bench import BenchCase, bench_script, check_report
+from video_guide.bench import BenchCase, bench_script, check_report, report_markdown
 from video_guide.cost import CostLedger
 
 BENCH_SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "bench_script.py"
@@ -100,6 +101,59 @@ def test_a_script_kept_with_a_dropped_quote_counts_as_accepted_with_its_drop(
     assert document["accepted"] == 1
     assert document["failed"] == {}
     assert document["quotes_dropped"] == 1
+
+
+def test_the_bench_reports_how_many_scripts_the_evaluator_passed_and_their_rounds(
+    fake_bedrock, recorded
+):
+    good, short = scripts(recorded)
+    failed = json.dumps(
+        {"pass": False, "remarks": [{"cycle": 1, "beat": "situation", "change": "x"}]}
+    )
+    # Run 1 passes on its first review, run 2 on its second, run 3 never does in its 3 rounds.
+    # Run 4 is short in every answer, so it is rejected and never reviewed.
+    client = fake_bedrock(
+        *[json.dumps(good)] * 6,
+        *[json.dumps(short)] * 3,
+        reviews=[SCRIPT_PASSED, failed, SCRIPT_PASSED, failed, failed, failed],
+    )
+    cases = [
+        BenchCase(name="guide", document_text=DOCUMENT, video=video(5)),
+        BenchCase(name="other", document_text=DOCUMENT, video=video(5)),
+    ]
+
+    report = bench_script(client, new_ledger, cases, runs=2)
+
+    guide, other = report["documents"]
+    assert guide["accepted"] == 2
+    assert guide["evaluator_passed"] == 2
+    assert guide["rounds_per_script"] == 1.5
+    assert other["accepted"] == 1
+    assert other["evaluator_passed"] == 0
+    assert other["rounds_per_script"] == 3
+    # Overall, over the 3 accepted scripts: the rejected one was never reviewed.
+    assert report["evaluator_passed"] == 2
+    assert report["rounds_per_script"] == 2
+    table = report_markdown(report)
+    assert "Evaluator passed 2 of 3 accepted scripts, 2.0 rounds per script." in table
+    assert "| Evaluator passed | Rounds per script |" in table
+    assert "| 2/2 | 1.5 |" in table
+    assert "| 0/1 | 3.0 |" in table
+
+
+def test_a_bench_that_accepts_nothing_states_no_rounds(fake_bedrock, recorded):
+    _, short = scripts(recorded)
+    client = fake_bedrock(*[json.dumps(short)] * 3)
+    case = BenchCase(name="guide", document_text=DOCUMENT, video=video(5))
+
+    report = bench_script(client, new_ledger, [case], runs=1)
+
+    [document] = report["documents"]
+    assert document["evaluator_passed"] == 0
+    assert document["rounds_per_script"] is None
+    assert report["evaluator_passed"] == 0
+    assert report["rounds_per_script"] is None
+    assert "| 0/0 | n/a |" in report_markdown(report)
 
 
 def test_the_check_passes_a_report_with_enough_runs_under_the_limit():

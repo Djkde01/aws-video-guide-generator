@@ -45,8 +45,12 @@ def test_each_plan_prompt_is_a_file_in_the_prompts_directory(name):
 def test_the_plan_prompt_holds_the_placeholders_the_code_fills():
     text = prompts.load_prompt("plan")
 
+    evaluator = prompts.load_prompt("plan-evaluator")
+
     for placeholder in ("{max_videos}", "{min_minutes}", "{max_minutes}"):
         assert placeholder in text
+        # The evaluator judges the plan within the limits the planner was given.
+        assert placeholder in evaluator
     assert "{feedback}" in prompts.load_prompt("plan-feedback")
 
 
@@ -91,13 +95,13 @@ def test_editing_a_plan_prompt_file_changes_the_plan_hash_and_no_other(edited, n
 
 def test_the_plan_request_sends_the_prompt_file_as_written(edited, fake_bedrock):
     (edited / "plan.md").write_text("Plan at most {max_videos}, {min_minutes} to {max_minutes}.")
-    (edited / "plan-evaluator.md").write_text("Check the plan.")
+    (edited / "plan-evaluator.md").write_text("Check {max_videos}, {min_minutes} to {max_minutes}.")
     client = fake_bedrock(ONE_VIDEO, PASSED)
 
     plan_series(client, CostLedger(Decimal(50)), "doc", "Text", config.DEMO_LIMITS)
 
     assert client.requests[0]["system"][0]["text"] == "Plan at most 1, 3 to 4."
-    assert client.requests[1]["system"][0]["text"] == "Check the plan."
+    assert client.requests[1]["system"][0]["text"] == "Check 1, 3 to 4."
 
 
 def test_the_image_copies_the_prompts_where_the_loader_looks():
