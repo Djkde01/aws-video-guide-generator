@@ -1,3 +1,5 @@
+import threading
+import time
 from decimal import Decimal
 
 import pytest
@@ -17,6 +19,26 @@ def test_computed_token_image_and_character_usage_per_video():
     assert ledger.video_total("v2") == Decimal("0.07")
     assert ledger.video_total("unknown") == Decimal("0")
     assert ledger.spent_usd == Decimal("0.3235")
+
+
+class SlowDecimal(Decimal):
+    """A total whose addition yields to other threads, so an unlocked update loses another's."""
+
+    def __add__(self, other):
+        time.sleep(0.001)
+        return SlowDecimal(Decimal.__add__(self, other))
+
+
+def test_records_from_threads_sharing_one_ledger_add_up_to_every_record():
+    costs = CostLedger(limit_usd=Decimal("50"), spent_usd=SlowDecimal(0))
+
+    threads = [threading.Thread(target=costs.record_characters, args=("v", 1000)) for _ in range(8)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert costs.spent_usd == costs.video_total("v") == Decimal("0.24")
 
 
 def test_computed_rejects_an_unknown_image_option():

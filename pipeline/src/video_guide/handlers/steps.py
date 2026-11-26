@@ -5,15 +5,18 @@ Each takes and returns the workflow state, which holds S3 keys and never media o
 
 import os
 from collections.abc import Callable, Iterator
+from concurrent.futures import FIRST_EXCEPTION, ThreadPoolExecutor, wait
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from decimal import Decimal
+from functools import partial
 from typing import Any
 from uuid import uuid4
 
 import boto3
 from botocore.config import Config
 
+from video_guide import config
 from video_guide.cost import CostLedger
 from video_guide.extract import (
     DOCX_REJECTED,
@@ -231,21 +234,56 @@ def audio_prefix(video_id: str) -> str:
     return f"videos/{video_id}/audio"
 
 
+# Errors the workflow's retry rules match by name: one is never retried, the other waits longer.
+# Polly's ThrottlingException is a botocore class of that name.
+NAMED_FOR_THE_WORKFLOW = ("SpendLimitExceeded", "ThrottlingException")
+
+
 def narrate(event: dict, _context: object) -> dict:
+    """Synthesize every zone of the script, a few at once, then store its timing and fragment."""
     s3 = boto3.client("s3")
-    polly = boto3.client("polly")
     video_id = event["video_id"]
+    # Checked before any paid call: a replay id that cannot name the fragment's key.
+    meta_key(video_id, "narrate")
+    zones = narrated_zones(read_json(s3, event["script_key"]))
+    if not zones or any(not text.strip() for _, text in zones):
+        raise StageError("narrate", "The script has a zone with nothing to read aloud.")
+    # boto3 clients are safe to share between threads; their sessions are not.
+    polly = boto3.client("polly")
     prefix = audio_prefix(video_id)
-    timing = {}
     with step_ledger(s3, video_id, "narrate") as ledger:
-        for key, text in narrated_zones(read_json(s3, event["script_key"])):
-            narrated = narrate_segment(
-                polly, s3, ledger, video_id, bucket(), f"{prefix}/{key}.mp3", text
-            )
-            timing[key] = narrated.duration_seconds
+        say = partial(narrate_segment, polly, s3, ledger, video_id, bucket())
+        with ThreadPoolExecutor(config.NARRATE_WORKERS) as pool:
+            futures = [pool.submit(say, f"{prefix}/{key}.mp3", text) for key, text in zones]
+            wait(futures, return_when=FIRST_EXCEPTION)
+            # Zones not started yet are dropped; those in flight finish and record their spend.
+            pool.shutdown(cancel_futures=True)
+        for (key, _), future in zip(zones, futures, strict=True):
+            error = None if future.cancelled() else future.exception()
+            if error is None:
+                continue
+            if type(error).__name__ in NAMED_FOR_THE_WORKFLOW:
+                raise error
+            raise StageError("narrate", f"Polly could not narrate the zone {key}.") from error
+    # In the script's order, whatever order the workers finished in.
+    timing = {
+        key: future.result().duration_seconds
+        for (key, _), future in zip(zones, futures, strict=True)
+    }
     timing_key = f"videos/{video_id}/timing.json"
     write_json(s3, timing_key, timing)
-    return {**event, "timing_key": timing_key, "audio_prefix": prefix}
+    data = {
+        "voice": config.NARRATION_VOICE,
+        "zones": len(zones),
+        "seconds": round(sum(timing.values()), 3),
+    }
+    write_meta(s3, video_id, "narrate", data)
+    return {
+        **{key: event[key] for key in VIDEO_STATE if key in event},
+        "script_key": event["script_key"],
+        "timing_key": timing_key,
+        "audio_prefix": prefix,
+    }
 
 
 def render_props(event: dict, _context: object) -> dict:

@@ -1,5 +1,6 @@
 """The single path from Bedrock and Polly usage to USD, and the spend guard."""
 
+import threading
 from collections import defaultdict
 from collections.abc import Callable
 from decimal import Decimal
@@ -18,9 +19,14 @@ class CostLedger:
         self.limit_usd = limit_usd
         self.spent_usd = spent_usd
         self._per_video: defaultdict[str, Decimal] = defaultdict(Decimal)
+        self._lock = threading.Lock()
 
     def guarded[T](self, estimated_usd: Decimal, call: Callable[[], T]) -> T:
-        """Run an AWS call, unless recorded spend plus its estimate would pass the limit."""
+        """Run an AWS call, unless recorded spend plus its estimate would pass the limit.
+
+        Calls made at once each check before any of them records, so together they can pass the
+        limit by one call per extra worker: under half a cent each for Narrate's 20-word zones.
+        """
         if self.spent_usd + estimated_usd > self.limit_usd:
             raise SpendLimitExceeded(
                 f"{self.spent_usd} USD spent plus {estimated_usd} USD estimated "
@@ -49,6 +55,8 @@ class CostLedger:
         return self._per_video.get(video_id, Decimal(0))
 
     def _record(self, video_id: str, usd: Decimal) -> Decimal:
-        self._per_video[video_id] += usd
-        self.spent_usd += usd
+        # Narrate's workers share one ledger, and += is a read and a write another can interleave.
+        with self._lock:
+            self._per_video[video_id] += usd
+            self.spent_usd += usd
         return usd

@@ -3,10 +3,13 @@ import io
 import json
 import pathlib
 import shutil
+import threading
+import time
 from decimal import Decimal
 
 import boto3
 import pytest
+from botocore.exceptions import ClientError
 
 from video_guide import config, prompts, replay
 from video_guide import script as script_module
@@ -430,6 +433,202 @@ def test_narrate_stores_audio_and_the_length_of_every_zone_before_any_visual_exi
     assert all(seconds == pytest.approx(1, abs=0.2) for seconds in timing.values())
     assert "videos/doc1-1/audio/c1-situation-zone1.mp3" in aws["s3"].objects
     assert len(cost_keys(aws["s3"], "costs/doc1-1/")) == 1
+
+
+AUDIO = (FIXTURES / "one_second.mp3").read_bytes()
+SCRIPT_KEY = "videos/doc1-1/script.json"
+
+
+class TimedPolly:
+    """A Polly that counts the calls in flight, holds each for delay(text) and fails where told.
+
+    Each zone's audio lasts len(text) % 3 + 1 seconds, so a timing mixed up between zones shows.
+    """
+
+    def __init__(self, delay=lambda _text: 0.01, fail=lambda _text: None):
+        self.delay, self.fail = delay, fail
+        self.lock = threading.Lock()
+        self.texts, self.finished = [], []
+        self.in_flight = self.most_in_flight = 0
+
+    def synthesize_speech(self, **request):
+        text = request["Text"]
+        with self.lock:
+            self.texts.append(text)
+            self.in_flight += 1
+            self.most_in_flight = max(self.most_in_flight, self.in_flight)
+        try:
+            time.sleep(self.delay(text))
+            if error := self.fail(text):
+                raise error
+            with self.lock:
+                self.finished.append(text)
+            audio = AUDIO * (len(text) % 3 + 1)
+            return {"AudioStream": io.BytesIO(audio), "RequestCharacters": len(text)}
+        finally:
+            with self.lock:
+                self.in_flight -= 1
+
+
+class ThrottlingException(ClientError):
+    """What botocore raises for Polly's modeled ThrottlingException, by the same class name."""
+
+    def __init__(self):
+        super().__init__({"Error": {"Code": "ThrottlingException"}}, "SynthesizeSpeech")
+
+
+def narrated_texts(script):
+    return [text for _, text in narrated_zones(script)]
+
+
+def narrate_spend(s3):
+    """The one cost record narrate left, as its amount."""
+    (key,) = cost_keys(s3, "costs/doc1-1/narrate/")
+    return Decimal(key.rsplit("/", 1)[1])
+
+
+def usd(texts):
+    characters = sum(len(text) for text in texts)
+    return characters * config.NARRATION_USD_PER_MILLION_CHARACTERS / 1_000_000
+
+
+def test_narrate_stores_the_same_audio_timing_and_spend_as_one_zone_at_a_time(aws, monkeypatch):
+    script = recorded_script()
+    s3 = aws["s3"]
+    s3.objects[SCRIPT_KEY] = json.dumps(script).encode()
+    texts = narrated_texts(script)
+
+    def outputs():
+        """The audio and timing narrate stored, and its spend, removed for the next run."""
+        spend = narrate_spend(s3)
+        made = [key for key in s3.objects if key.startswith(("videos/doc1-1/audio/", "costs/"))]
+        made.append("videos/doc1-1/timing.json")
+        stored = {key: s3.objects.pop(key) for key in made}
+        return {key: body for key, body in stored.items() if key.startswith("videos/")}, spend
+
+    monkeypatch.setattr(config, "NARRATE_WORKERS", 1)
+    aws["polly"] = TimedPolly()
+    steps.narrate(video_state(script_key=SCRIPT_KEY), None)
+    sequential, sequential_spend = outputs()
+
+    # Earlier zones take longer, so the workers finish out of order.
+    monkeypatch.setattr(config, "NARRATE_WORKERS", 4)
+    aws["polly"] = polly = TimedPolly(delay=lambda text: 0.002 * (len(texts) - texts.index(text)))
+    steps.narrate(video_state(script_key=SCRIPT_KEY), None)
+    concurrent, concurrent_spend = outputs()
+
+    assert polly.finished != texts
+    assert concurrent == sequential
+    timing = json.loads(concurrent["videos/doc1-1/timing.json"])
+    assert list(timing) == [key for key, _ in narrated_zones(script)]
+    assert concurrent_spend == sequential_spend == usd(texts)
+
+
+def test_narrate_never_has_more_calls_in_flight_than_its_workers(aws):
+    aws["s3"].objects[SCRIPT_KEY] = json.dumps(recorded_script()).encode()
+    aws["polly"] = polly = TimedPolly(delay=lambda _text: 0.02)
+
+    steps.narrate(video_state(script_key=SCRIPT_KEY), None)
+
+    assert config.NARRATE_WORKERS == 4
+    assert polly.most_in_flight == config.NARRATE_WORKERS
+
+
+def test_narrate_stops_at_the_first_failed_zone_and_keeps_the_spend_already_made(aws):
+    script = recorded_script()
+    aws["s3"].objects[SCRIPT_KEY] = json.dumps(script).encode()
+    zones = narrated_zones(script)
+    failing_key, failing = zones[1]
+    lost = RuntimeError("connection lost")
+    aws["polly"] = polly = TimedPolly(
+        delay=lambda text: 0 if text == failing else 0.05,
+        fail=lambda text: lost if text == failing else None,
+    )
+
+    with pytest.raises(StageError) as raised:
+        steps.narrate(video_state(script_key=SCRIPT_KEY), None)
+
+    assert raised.value.stage == "narrate"
+    assert raised.value.reason == f"Polly could not narrate the zone {failing_key}."
+    assert raised.value.__cause__ is lost
+    assert len(polly.texts) <= 2 * config.NARRATE_WORKERS < len(zones)
+    assert narrate_spend(aws["s3"]) == usd(polly.finished)
+    assert "videos/doc1-1/timing.json" not in aws["s3"].objects
+    assert "videos/doc1-1/meta/narrate.json" not in aws["s3"].objects
+
+
+def test_narrate_lets_throttling_reach_the_workflow_retry_under_its_own_name(aws):
+    aws["s3"].objects[SCRIPT_KEY] = json.dumps(recorded_script()).encode()
+    aws["polly"] = TimedPolly(fail=lambda _text: ThrottlingException())
+
+    with pytest.raises(ThrottlingException):
+        steps.narrate(video_state(script_key=SCRIPT_KEY), None)
+
+
+def test_narrate_refuses_a_zone_past_the_spend_limit_before_calling_polly(aws, monkeypatch):
+    monkeypatch.setenv("SPEND_LIMIT_USD", "0.0001")
+    aws["s3"].objects[SCRIPT_KEY] = json.dumps(recorded_script()).encode()
+    aws["polly"] = polly = TimedPolly()
+
+    with pytest.raises(SpendLimitExceeded):
+        steps.narrate(video_state(script_key=SCRIPT_KEY), None)
+
+    assert polly.texts == []
+
+
+def blank_cta(script):
+    script["closing"]["cta"] = "  "
+    return script
+
+
+def nothing_to_read(script):
+    script["opener"], script["cycles"] = "", []
+    script["closing"].update(summary="", concepts=[], cta="")
+    return script
+
+
+@pytest.mark.parametrize("broken", [blank_cta, nothing_to_read])
+def test_narrate_refuses_a_script_with_a_blank_or_no_zone_before_calling_polly(aws, broken):
+    aws["s3"].objects[SCRIPT_KEY] = json.dumps(broken(recorded_script())).encode()
+    aws["polly"] = polly = TimedPolly()
+
+    with pytest.raises(StageError, match="narrate: "):
+        steps.narrate(video_state(script_key=SCRIPT_KEY), None)
+
+    assert polly.texts == []
+    assert cost_keys(aws["s3"], "costs/") == []
+
+
+def test_narrate_refuses_a_replay_id_that_cannot_name_its_fragment_before_calling_polly(aws):
+    aws["s3"].objects[SCRIPT_KEY] = json.dumps(recorded_script()).encode()
+    aws["polly"] = polly = TimedPolly()
+
+    with pytest.raises(ValueError, match="Not an owner id"):
+        replay.replay_step("narrate", video_state(script_key=SCRIPT_KEY), "r/1")
+
+    assert polly.texts == []
+
+
+def test_narrate_writes_its_fragment_and_returns_only_keys_and_ids(aws):
+    script = recorded_script()
+    aws["s3"].objects[SCRIPT_KEY] = json.dumps(script).encode()
+    aws["polly"] = TimedPolly()
+
+    state = steps.narrate(video_state(script_key=SCRIPT_KEY, visuals={}, title="El ciclo"), None)
+
+    assert state == video_state(
+        script_key=SCRIPT_KEY,
+        timing_key="videos/doc1-1/timing.json",
+        audio_prefix="videos/doc1-1/audio",
+    )
+    timing = json.loads(aws["s3"].objects[state["timing_key"]])
+    fragment = json.loads(aws["s3"].objects["videos/doc1-1/meta/narrate.json"])
+    assert fragment["stage"] == "narrate"
+    assert fragment["data"] == {
+        "voice": "Pedro",
+        "zones": len(narrated_zones(script)),
+        "seconds": round(sum(timing.values()), 3),
+    }
 
 
 def test_render_props_stores_the_props_the_render_lambda_draws_and_passes_their_key(aws):

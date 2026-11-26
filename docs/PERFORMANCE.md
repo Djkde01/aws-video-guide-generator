@@ -33,6 +33,8 @@ Verified on 2026-11-03. Check them again before quoting them in the talk.
 
 These Bedrock image quotas are not adjustable. Check the account's Lambda concurrency before the demo.
 
+Narrate synthesizes 4 zones at once (`config.NARRATE_WORKERS`), half of Polly's 8 transactions per second, so one video stays under the quota while a call takes half a second or more. That call time is not measured yet. Videos narrated at the same time share the quota and can pass it; a `ThrottlingException` then reaches the workflow's throttling retry under its own name. Workers that check the spend guard at once can pass the limit by one zone each, under half a cent for a zone of 20 words.
+
 ## Critical paths
 
 - **Remotion render on Lambda, over its limit.** The Render Lambda runs at 3008 MB, about 2 vCPUs, for at most 900 seconds: its worst case is about 0.05 USD, and it refuses to start when that would pass the spend limit. This account caps Lambda memory at 3008 MB: the first deploy at 10240 MB was refused on 2026-11-18 and rolled back. A quota increase would allow 10240 MB and 6 vCPUs. Locally, Remotion rendered animated cards 3.7 times slower than ffmpeg.

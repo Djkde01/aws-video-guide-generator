@@ -87,6 +87,7 @@ def test_replaying_narrate_writes_under_the_replay_prefix_and_keeps_the_run(aws,
     assert result["timing_key"] == "videos/doc1-1-replay-r1/timing.json"
     assert result["audio_prefix"] == "videos/doc1-1-replay-r1/audio"
     assert result["timing_key"] in aws["s3"].objects
+    assert "videos/doc1-1-replay-r1/meta/narrate.json" in aws["s3"].objects
     assert {key: aws["s3"].objects[key] for key in before} == before
     new = set(aws["s3"].objects) - set(before)
     assert new and all(

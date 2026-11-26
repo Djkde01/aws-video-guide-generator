@@ -18,6 +18,9 @@ NARRATION_USD_PER_MILLION_CHARACTERS = Decimal("30")
 NARRATION_VOICE = "Pedro"
 NARRATION_ENGINE = "generative"
 NARRATION_LANGUAGE = "es-US"
+# Zones one Narrate synthesizes at once: half of Polly's 8 transactions per second, so one
+# video stays under the quota while calls take half a second or more. See docs/PERFORMANCE.md.
+NARRATE_WORKERS = 4
 SPEND_LIMIT_USD = Decimal("50")
 
 # The agreed limit is about 50 pages, so a slightly longer document still passes.
