@@ -29,7 +29,7 @@ describe("AC-infra-secure", () => {
   });
 
   it("gives no role a wildcard action", () => {
-    expect(Object.values(functionsByHandler(template)).length).toBe(9);
+    expect(Object.values(functionsByHandler(template)).length).toBe(12);
     const bucketPolicies = Object.values(template.findResources("AWS::S3::BucketPolicy")).flatMap(
       (policy) => policy.Properties.PolicyDocument.Statement as Statement[],
     );
@@ -66,7 +66,7 @@ describe("AC-infra-secure", () => {
     // Scenes are drawn as vectors, so no step calls an image model.
     expect(JSON.stringify(template.toJSON()).includes("stability."), "an image model in the stack").toBe(false);
     expect(Object.keys(functionsByHandler(template))).not.toContain("video_guide.handlers.steps.illustrate");
-    for (const step of ["extract", "maps", "narrate", "render_props", "store_metadata"]) {
+    for (const step of ["ingest_text", "ingest_pdf", "ingest_docx", "sanitize", "maps", "narrate", "render_props"]) {
       expect(models(step), step).toBe("[]");
     }
   });

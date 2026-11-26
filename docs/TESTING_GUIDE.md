@@ -28,6 +28,10 @@ Use this guide to turn a task's touched surface into a validation gate. All comm
 | End to end | `bash scripts/e2e-gate.sh --all` | `bash scripts/e2e-gate.sh AC-toolchain-runs` | Repository root | Tests pass and each has its video |
 | Evidence gate | `bash scripts/test-e2e-gate.sh` | None | Repository root | Eight `ok` lines |
 | Video render | `pnpm --filter video run check:fixture` | None | Repository root | `OK:` with the fixture's frame count; the first run downloads Chrome Headless Shell |
+| Render in chunks | `pnpm --filter video run check:chunks` | None | Repository root | The fixture rendered as video-only chunks and joined, with the narration added, as Render and Concat do |
+| Workflow shape | `pnpm --filter infra exec vitest run test/workflow.test.ts` | None | Repository root | The states in order, the Choice, the Parallel, both Maps and their concurrency, and the retry rules |
+| Workflow state | `pnpm --filter infra exec vitest run test/workflow-state.test.ts` | None | Repository root | Every path of the definition reads only ids, keys and chunk ranges |
+| Stack roles | `pnpm --filter infra exec vitest run test/iam-policies.test.ts` | None | Repository root | Each role's exact S3 keys and prefixes, and the boundary's room for them |
 
 Do not use `pnpm -r test` as a gate. It exits 0 when a package has no test script.
 
@@ -45,7 +49,7 @@ export default defineConfig({
 
 ## Mapping
 
-- **Source to test:** `pipeline/src/video_guide/<module>.py` maps to `pipeline/tests/test_<module>.py`. A component in `web/src/` maps to the test file beside it. A construct in `infra/lib/` maps to `infra/test/`. A component in `video/src/` maps to `video/tests/`; a change to the composition or to `pipeline/src/video_guide/render_props.py` also runs `check:fixture`.
+- **Source to test:** `pipeline/src/video_guide/<module>.py` maps to `pipeline/tests/test_<module>.py`. A component in `web/src/` maps to the test file beside it. A construct in `infra/lib/` maps to `infra/test/`: a change to the state machine runs `workflow.test.ts` and `workflow-state.test.ts`, and a change to a role runs `iam-policies.test.ts`, `security.test.ts` and `api.test.ts`. A component in `video/src/` maps to `video/tests/`; a change to the composition or to `pipeline/src/video_guide/render_props.py` also runs `check:fixture`, and a change to `video/lambda/chunks.mjs`, the render options or the Remotion version runs `check:chunks`.
 - **Behavior criterion to test:** each `AC-*` behavior criterion maps to one Playwright test whose title starts with that id.
 - **Consumers:** no affected-tests tool is planned. A change to a shared pipeline module (cost tracking, model configuration, schemas) runs all pipeline tests. A change to an API contract runs the pipeline and web tests, then the end-to-end suite.
 
@@ -54,7 +58,7 @@ export default defineConfig({
 No static mapping sees these changes, so check them by hand or with the wider gate:
 
 - **Model prompts and output schemas.** A prompt change can break the narrative or the quote checks with no code change. Fixture tests do not catch it, so it needs a real model call, which needs AWS authorization.
-- **Step Functions definitions.** Local tests do not run the workflow.
+- **Step Functions definitions.** Local tests do not run the workflow. `infra/test/workflow.test.ts` and `workflow-state.test.ts` check the synthesized definition, not how Step Functions evaluates it: the JSONata Choice, the Parallel's `ResultSelector` and the Maps' item selectors are first proven by a real run.
 - **Container image contents.** ffmpeg, Graphviz and fonts are only proven by running the image.
 - **IAM policies.** `cdk synth` accepts a policy that AWS will later deny.
 - **Video quality.** A passing test shows that a video exists, not that it looks right. Use an owner sign-off criterion for that.

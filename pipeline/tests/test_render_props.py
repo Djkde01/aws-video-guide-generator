@@ -443,9 +443,8 @@ def test_assemble_returns_only_keys_ids_and_the_chunks_and_writes_its_fragment(a
     result = steps.render_props({**assemble_event(), "title": "El ciclo"}, None)
 
     frames = json.loads(aws["s3"].objects[PROPS_KEY])["durationInFrames"]
-    assert result == video_state(
-        script_key=SCRIPT_KEY, render_props_key=PROPS_KEY, chunks=chunk_ranges(frames)
-    )
+    # The script stays out: Render and Concat read only the props and the chunk ranges.
+    assert result == video_state(render_props_key=PROPS_KEY, chunks=chunk_ranges(frames))
     fragment = json.loads(aws["s3"].objects["videos/doc1-1/meta/assemble.json"])
     assert fragment["stage"] == "assemble"
     assert fragment["data"] == {"frames": 6941, "chunks": 4, "seconds": 231.367}

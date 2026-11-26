@@ -7,7 +7,6 @@ import os
 from collections.abc import Callable, Iterator
 from concurrent.futures import FIRST_EXCEPTION, ThreadPoolExecutor, wait
 from contextlib import contextmanager
-from datetime import UTC, datetime
 from decimal import Decimal
 from functools import partial
 from typing import Any
@@ -21,7 +20,6 @@ from video_guide.cost import CostLedger
 from video_guide.extract import (
     DOCX_REJECTED,
     DocumentRejected,
-    branch_of,
     clean_text,
     extension_of,
     extract_pdf,
@@ -123,14 +121,6 @@ def sanitize(event: dict, _context: object) -> dict:
     }
     write_meta(s3, document_id, "ingest", fragment)
     return {"document_key": document_key, "document_id": document_id, "text_key": text_key}
-
-
-def extract(event: dict, _context: object) -> dict:
-    """Compatibility entry point for the deployed workflow: its branch, then sanitize.
-
-    T-workflow replaces it with a Choice over the ingest handlers, and deletes it.
-    """
-    return sanitize(_ingest(event, branch_of(event["document_key"])), None)
 
 
 def plan(event: dict, _context: object) -> dict:
@@ -338,40 +328,9 @@ def render_props(event: dict, _context: object) -> dict:
     chunks = chunk_ranges(frames)
     data = {"frames": frames, "chunks": len(chunks), "seconds": round(frames / FPS, 3)}
     write_meta(s3, video_id, "assemble", data)
-    # store_metadata still reads the script; the render Map fans out over chunks.
+    # The render Map fans out over the chunks; Concat reads the props and the same chunks.
     return {
         **{key: event[key] for key in VIDEO_STATE if key in event},
-        "script_key": event["script_key"],
         "render_props_key": props_key,
         "chunks": chunks,
     }
-
-
-def store_metadata(event: dict, _context: object) -> dict:
-    """Store what the web app shows. S3 is enough for one tenant and a handful of videos."""
-    s3 = boto3.client("s3")
-    video_id = event["video_id"]
-    video = planned_video(s3, event["plan_key"], video_id, "store_metadata")
-    document_id = event["document_id"]
-    # Planning the series served every video in it, so each carries an equal share.
-    share = recorded_usd(s3, f"costs/{document_id}/") / video["total"]
-    metadata_key = f"videos/{video_id}/metadata.json"
-    write_json(
-        s3,
-        metadata_key,
-        {
-            "video_id": video_id,
-            "title": video["title"],
-            "position": video["position"],
-            "total": video["total"],
-            "document_id": document_id,
-            "source_document": event["document_key"],
-            "video_key": event["video_key"],
-            "duration_seconds": event["duration_seconds"],
-            "cost_usd": str(recorded_usd(s3, f"costs/{video_id}/") + share),
-            "transcript": transcript(read_json(s3, event["script_key"])),
-            "created_at": datetime.now(UTC).isoformat(),
-            "steps": step_config(),
-        },
-    )
-    return {"video_id": video_id, "metadata_key": metadata_key}

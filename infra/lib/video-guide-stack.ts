@@ -18,13 +18,18 @@ import { BlockPublicAccess, Bucket, HttpMethods } from "aws-cdk-lib/aws-s3";
 import { Secret } from "aws-cdk-lib/aws-secretsmanager";
 import {
   Chain,
+  Choice,
+  Condition,
   DefinitionBody,
   Errors,
+  Fail,
   JitterType,
   JsonPath,
   Map as MapState,
+  Parallel,
   StateMachine,
   StateMachineType,
+  TaskInput,
   type TaskStateBase,
 } from "aws-cdk-lib/aws-stepfunctions";
 import { LambdaInvoke } from "aws-cdk-lib/aws-stepfunctions-tasks";
@@ -40,11 +45,18 @@ const LIMITS = {
   default: { MAX_VIDEOS: "5", MIN_MINUTES: "3", MAX_MINUTES: "10" },
   demo: { MAX_VIDEOS: "1", MIN_MINUTES: "3", MAX_MINUTES: "4" },
 };
-const MAX_CONCURRENT_VIDEOS = 5;
+// Polly's 8 calls a second over Narrate's 4 zones at once per video, and the render Lambdas
+// at once (videos times chunks) under a new account's Lambda concurrency: docs/PERFORMANCE.md.
+const MAX_CONCURRENT_VIDEOS = 2;
+const MAX_CONCURRENT_CHUNKS = 4;
 const WORKFLOW_NAME = "VideoGuide-Workflow";
 const DAILY_GENERATION_CAP = "5";
-// A retry cannot help these: the document stays the same, and so does the spend.
-const FINAL_ERRORS = ["SpendLimitExceeded", "DocumentRejected"];
+// A retry cannot help these: the document stays the same, and so does the spend. StageError is a
+// stage refusing its input before spending; ChunkMissing is Concat finding a chunk not stored.
+// Lambda reports a Python exception by its class name and a Node one by its error.name.
+const FINAL_ERRORS = ["SpendLimitExceeded", "DocumentRejected", "StageError", "ChunkMissing"];
+// The message extract.FORMATS gives, as the cause the API shows for a DocumentRejected failure.
+const UNSUPPORTED_CAUSE = JSON.stringify({ errorMessage: "Upload a PDF, TXT or MD file." });
 // Step Functions reports a Lambda that runs past its own timeout as this error
 // (https://docs.aws.amazon.com/step-functions/latest/dg/concepts-error-handling.html, "Error names").
 const LAMBDA_TIMEOUT = "Sandbox.Timedout";
@@ -52,14 +64,20 @@ const LAMBDA_TIMEOUT = "Sandbox.Timedout";
 interface Step {
   name: string;
   handler: string;
+  // A handler of video/lambda/, on the Render image, instead of the pipeline's.
+  video?: boolean;
   timeout: Duration;
   memorySize?: number;
+  storageGiB?: number;
   environment?: Record<string, string>;
+  // Each a prefix, or an exact key pattern when it holds a wildcard of its own.
   reads?: string[];
-  // A prefix, or an exact key pattern when it holds a wildcard of its own.
   writes?: string[];
+  // Key patterns the step lists, besides the spend records a step that spends lists.
+  lists?: string[];
   spends?: boolean;
-  readsSpend?: boolean;
+  // What the task passes its Lambda, when not its whole input.
+  input?: TaskInput;
   // A second attempt on the same input times out again, and pays again.
   timeoutIsFinal?: boolean;
   models?: string[];
@@ -100,13 +118,23 @@ export class VideoGuideStack extends Stack {
         platform: Platform.LINUX_AMD64,
         cmd: [handler],
       });
+    // Remotion draws the props in Node, with Chrome Headless Shell. The image builds from the
+    // repository root, narrowed by .dockerignore, because the lockfile lives there.
+    const videoImage = (handler: string) =>
+      DockerImageCode.fromImageAsset(repositoryDirectory, {
+        file: "video/Dockerfile",
+        platform: Platform.LINUX_AMD64,
+        cmd: [handler],
+      });
 
     const task = (step: Step): TaskStateBase => {
       const fn = new DockerImageFunction(this, step.name, {
-        code: image(`video_guide.handlers.steps.${step.handler}`),
+        code: step.video
+          ? videoImage(`video/lambda/${step.handler}.handler`)
+          : image(`video_guide.handlers.steps.${step.handler}`),
         architecture: Architecture.X86_64,
         memorySize: step.memorySize ?? 512,
-        ephemeralStorageSize: Size.gibibytes(step.handler === "render" ? 4 : 1),
+        ephemeralStorageSize: Size.gibibytes(step.storageGiB ?? 1),
         timeout: step.timeout,
         logGroup: new LogGroup(this, `${step.name}Logs`, {
           retention: RetentionDays.ONE_WEEK,
@@ -121,20 +149,33 @@ export class VideoGuideStack extends Stack {
       return this.workflowTask(step, fn, bucket);
     };
 
-    const extract = task({
-      name: "Extract",
-      handler: "extract",
+    // Ingest: one branch per extension, each ending in Sanitize. An upload is uploads/<id>/<file>.
+    const ingestStep = (name: string, handler: string, memorySize?: number): Step => ({
+      name,
+      handler,
       timeout: Duration.minutes(2),
-      memorySize: 1024,
+      memorySize,
       reads: ["uploads"],
-      writes: ["documents"],
+      writes: ["documents/*/raw.txt"],
+    });
+    const ingestText = task(ingestStep("IngestText", "ingest_text"));
+    const ingestPdf = task(ingestStep("IngestPdf", "ingest_pdf", 1024));
+    // Rejects every Word file before reading it, so it needs no access to the bucket.
+    const ingestDocx = task({ name: "IngestDocx", handler: "ingest_docx", timeout: Duration.seconds(30) });
+    const sanitize = task({
+      name: "Sanitize",
+      handler: "sanitize",
+      timeout: Duration.minutes(1),
+      reads: ["documents/*/raw.txt"],
+      writes: ["documents/*/text.txt", "documents/*/meta/ingest.json"],
     });
     const plan = task({
       name: "Plan",
       handler: "plan",
       timeout: Duration.minutes(6),
       environment: limits,
-      reads: ["documents"],
+      reads: ["documents/*/text.txt"],
+      writes: ["documents/*/plan.json", "documents/*/meta/plan.json"],
       spends: true,
       models: [SCRIPT_MODEL],
     });
@@ -142,100 +183,134 @@ export class VideoGuideStack extends Stack {
       name: "Script",
       handler: "script",
       timeout: Duration.minutes(11),
-      reads: ["documents"],
-      writes: ["videos"],
+      reads: ["documents/*/text.txt", "documents/*/plan.json"],
+      writes: ["videos/*/script.json", "videos/*/meta/script.json"],
       spends: true,
       models: [SCRIPT_MODEL],
     });
+    // The Map layout stage, still named after its handler.
     const maps = task({
       name: "Maps",
       handler: "maps",
       timeout: Duration.minutes(2),
       memorySize: 1024,
-      reads: ["videos"],
-      writes: ["videos"],
+      reads: ["videos/*/script.json"],
+      writes: ["videos/*/layout.json", "videos/*/meta/layout.json"],
     });
     const narrate = task({
       name: "Narrate",
       handler: "narrate",
       timeout: Duration.minutes(10),
-      reads: ["videos"],
-      writes: ["videos"],
+      reads: ["videos/*/script.json"],
+      writes: ["videos/*/audio", "videos/*/timing.json", "videos/*/meta/narrate.json"],
       spends: true,
       speaks: true,
     });
+    // The Assemble stage, still named after its handler.
     const renderProps = task({
       name: "RenderProps",
       handler: "render_props",
       timeout: Duration.minutes(1),
-      reads: ["videos"],
-      writes: ["videos/*/render-props.json"],
+      reads: ["videos/*/script.json", "videos/*/timing.json", "videos/*/layout.json"],
+      writes: ["videos/*/render-props.json", "videos/*/meta/assemble.json"],
     });
-    // Remotion draws the planned props in Node, with Chrome Headless Shell. The image builds from the
-    // repository root, narrowed by .dockerignore, because the lockfile lives there.
-    const renderStep: Step = {
+    const render = task({
       name: "Render",
       handler: "render",
+      video: true,
       timeout: Duration.minutes(15),
-      reads: ["videos"],
-      writes: ["videos/*/video.mp4"],
+      // The account caps Lambda at 3008 MB (about 2 vCPUs) until a quota increase; 10240 gives 6.
+      memorySize: 3008,
+      storageGiB: 4,
+      // Remotion's default, half the vCPUs, is one tab here; the first real render took 14 minutes with it.
+      environment: { RENDER_CONCURRENCY: "2" },
+      reads: ["videos/*/render-props.json"],
+      writes: ["videos/*/chunks"],
       spends: true,
       timeoutIsFinal: true,
-    };
-    const render = this.workflowTask(
-      renderStep,
-      new DockerImageFunction(this, renderStep.name, {
-        code: DockerImageCode.fromImageAsset(repositoryDirectory, {
-          file: "video/Dockerfile",
-          platform: Platform.LINUX_AMD64,
-          cmd: ["video/lambda/render.handler"],
-        }),
-        architecture: Architecture.X86_64,
-        // The account caps Lambda at 3008 MB (about 2 vCPUs) until a quota increase; 10240 gives 6.
-        memorySize: 3008,
-        ephemeralStorageSize: Size.gibibytes(4),
-        timeout: renderStep.timeout,
-        logGroup: new LogGroup(this, "RenderLogs", {
-          retention: RetentionDays.ONE_WEEK,
-          removalPolicy: RemovalPolicy.DESTROY,
-        }),
-        // Remotion's default, half the vCPUs, is one tab here; the first real render took 14 minutes with it.
-        environment: { BUCKET: bucket.bucketName, SPEND_LIMIT_USD: spendLimitUsd, RENDER_CONCURRENCY: "2" },
+    });
+    const concat = task({
+      name: "Concat",
+      handler: "concat",
+      video: true,
+      timeout: Duration.minutes(5),
+      memorySize: 1024,
+      storageGiB: 2,
+      reads: ["videos/*/render-props.json", "videos/*/chunks", "videos/*/audio"],
+      writes: ["videos/*/video.mp4", "videos/*/meta/concat.json"],
+      // It lists the video's own chunks; IAM cannot name that video, so any video's chunks.
+      lists: ["videos/*/chunks/*"],
+      spends: true,
+      input: TaskInput.fromObject({
+        video_id: JsonPath.stringAt("$.video_id"),
+        render_props_key: JsonPath.stringAt("$.render_props_key"),
+        chunks: JsonPath.listAt("$.chunks"),
       }),
-      bucket,
-    );
-    const storeMetadata = task({
-      name: "StoreMetadata",
-      handler: "store_metadata",
-      timeout: Duration.minutes(1),
-      reads: ["videos"],
-      writes: ["videos"],
-      readsSpend: true,
     });
 
+    const unsupported = new Fail(this, "UnsupportedDocument", {
+      error: "DocumentRejected",
+      cause: UNSUPPORTED_CAUSE,
+    });
+    // JSONPath string matching is case-sensitive, and ingest reads NOTES.MD as Markdown, so this one
+    // state compares in JSONata, on the lowercased key. With no Output it passes its input on.
+    const extensionIs = (...extensions: string[]) =>
+      Condition.jsonata(
+        `{% ${extensions
+          .map((extension) => `$substring($lowercase($states.input.document_key), -${extension.length}) = '${extension}'`)
+          .join(" or ")} %}`,
+      );
+    const ingest = Choice.jsonata(this, "Ingest")
+      .when(extensionIs(".txt", ".md"), ingestText)
+      .when(extensionIs(".pdf"), ingestPdf)
+      .when(extensionIs(".docx"), ingestDocx)
+      .otherwise(unsupported);
+    for (const branch of [ingestText, ingestPdf, ingestDocx]) branch.next(sanitize);
+
+    // Both read only the script, so they run at once; Assemble reads one object of their keys.
+    const narrateAndMaps = new Parallel(this, "NarrateAndMaps", {
+      resultSelector: {
+        "video_id.$": "$[0].video_id",
+        "script_key.$": "$[0].script_key",
+        "timing_key.$": "$[0].timing_key",
+        "audio_prefix.$": "$[0].audio_prefix",
+        "layout_key.$": "$[1].layout_key",
+      },
+    })
+      .branch(narrate)
+      .branch(maps);
+    // Each render returns its chunk's key, which Concat derives again, so none of it is kept.
+    const chunks = new MapState(this, "Chunks", {
+      itemsPath: "$.chunks",
+      maxConcurrency: MAX_CONCURRENT_CHUNKS,
+      itemSelector: {
+        "video_id.$": "$.video_id",
+        "render_props_key.$": "$.render_props_key",
+        chunk: JsonPath.stringAt("$$.Map.Item.Value"),
+      },
+      resultPath: JsonPath.DISCARD,
+    }).itemProcessor(render);
+
     const videos = new MapState(this, "Videos", {
-      itemsPath: "$.videos",
+      itemsPath: "$.video_ids",
       maxConcurrency: MAX_CONCURRENT_VIDEOS,
       itemSelector: {
         "document_key.$": "$.document_key",
         "document_id.$": "$.document_id",
         "text_key.$": "$.text_key",
-        video: JsonPath.stringAt("$$.Map.Item.Value"),
+        "plan_key.$": "$.plan_key",
+        video_id: JsonPath.stringAt("$$.Map.Item.Value"),
       },
-    }).itemProcessor(
-      Chain.start(script)
-        .next(narrate)
-        .next(maps)
-        .next(renderProps)
-        .next(render)
-        .next(storeMetadata),
-    );
+      // Each video's record is its fragments in S3, so the output stays the plan's ids.
+      resultPath: JsonPath.DISCARD,
+    }).itemProcessor(Chain.start(script).next(narrateAndMaps).next(renderProps).next(chunks).next(concat));
+    sanitize.next(plan).next(videos);
 
     const workflow = new StateMachine(this, "Workflow", {
       stateMachineName: WORKFLOW_NAME,
       stateMachineType: StateMachineType.STANDARD,
       timeout: Duration.hours(2),
-      definitionBody: DefinitionBody.fromChainable(Chain.start(extract).next(plan).next(videos)),
+      definitionBody: DefinitionBody.fromChainable(ingest),
     });
 
     const accessCode = new Secret(this, "AccessCode", {
@@ -271,12 +346,19 @@ export class VideoGuideStack extends Stack {
       api.addToRolePolicy(new PolicyStatement({ actions, resources, conditions }));
     // Signed URLs act with these permissions, so they limit what a URL can ever reach.
     allowApi(["s3:PutObject"], [bucket.arnForObjects("uploads/*")]);
+    // A video's record is merged from its stages' fragments, or read from its legacy metadata.json.
     allowApi(
       ["s3:GetObject"],
-      [bucket.arnForObjects("videos/*/metadata.json"), bucket.arnForObjects("videos/*/video.mp4")],
+      [
+        bucket.arnForObjects("videos/*/metadata.json"),
+        bucket.arnForObjects("videos/*/video.mp4"),
+        bucket.arnForObjects("videos/*/meta/*.json"),
+        bucket.arnForObjects("documents/*/meta/*.json"),
+      ],
     );
+    // costs/ is listed to add a video's spend up; the records hold their amount in the key.
     allowApi(["s3:ListBucket"], [bucket.bucketArn], {
-      StringLike: { "s3:prefix": ["uploads/*", "videos/*"] },
+      StringLike: { "s3:prefix": ["uploads/*", "videos/*", "costs/*"] },
     });
     allowApi(["states:StartExecution", "states:ListExecutions"], [workflow.stateMachineArn]);
     allowApi(
@@ -341,21 +423,21 @@ export class VideoGuideStack extends Stack {
   }
 
   private workflowTask(step: Step, fn: DockerImageFunction, bucket: Bucket): TaskStateBase {
-    for (const prefix of step.reads ?? []) {
-      fn.addToRolePolicy(
-        new PolicyStatement({ actions: ["s3:GetObject"], resources: [bucket.arnForObjects(`${prefix}/*`)] }),
-      );
+    // A path ending in a file name or its own wildcard is exact; any other is a prefix.
+    const keys = (path: string) => (/\*|\.\w+$/.test(path.split("/").pop()!) ? path : `${path}/*`);
+    for (const path of step.reads ?? []) {
+      fn.addToRolePolicy(new PolicyStatement({ actions: ["s3:GetObject"], resources: [bucket.arnForObjects(keys(path))] }));
     }
-    for (const prefix of [...(step.writes ?? []), ...(step.spends ? ["costs"] : [])]) {
-      const keys = prefix.includes("*") ? prefix : `${prefix}/*`;
-      fn.addToRolePolicy(new PolicyStatement({ actions: ["s3:PutObject"], resources: [bucket.arnForObjects(keys)] }));
+    for (const path of [...(step.writes ?? []), ...(step.spends ? ["costs"] : [])]) {
+      fn.addToRolePolicy(new PolicyStatement({ actions: ["s3:PutObject"], resources: [bucket.arnForObjects(keys(path))] }));
     }
-    if (step.spends || step.readsSpend) {
+    const listed = [...(step.spends ? ["costs/*"] : []), ...(step.lists ?? [])];
+    if (listed.length) {
       fn.addToRolePolicy(
         new PolicyStatement({
           actions: ["s3:ListBucket"],
           resources: [bucket.bucketArn],
-          conditions: { StringLike: { "s3:prefix": ["costs/*"] } },
+          conditions: { StringLike: { "s3:prefix": listed } },
         }),
       );
     }
@@ -375,6 +457,7 @@ export class VideoGuideStack extends Stack {
     const invoke = new LambdaInvoke(this, `${step.name}Task`, {
       stateName: step.name,
       lambdaFunction: fn,
+      payload: step.input,
       payloadResponseOnly: true,
       retryOnServiceExceptions: false,
     });

@@ -37,17 +37,21 @@ A shared code is a demo-level control, and it fits a single-tenant deployment wi
 
 Each Lambda gets its own role with only what its step needs:
 
-| Step | Permissions |
-|------|-------------|
-| Extract | Read `uploads/`, write `documents/` |
-| Plan | Read `documents/`, invoke the script model, read and write spend records |
-| Script | Read `documents/`, write `videos/`, invoke the script model, read and write spend records |
-| Maps | Read and write `videos/` |
-| Narrate | Read and write `videos/`, `polly:SynthesizeSpeech`, read and write spend records |
-| Render props | Read `videos/`, write `videos/*/render-props.json` |
-| Render (Node, Remotion) | Read `videos/`, write `videos/*/video.mp4`, read and write spend records |
-| Store metadata | Read and write `videos/`, read spend records |
-| API | Write `uploads/`, read each video's `metadata.json` and `video.mp4`, list `uploads/` and `videos/`, start and read the workflow's executions, read the access code |
+| Step | Permissions in the media bucket, and beyond it |
+|------|------|
+| IngestText, IngestPdf | Read `uploads/*`, write `documents/*/raw.txt` |
+| IngestDocx | Nothing: it rejects every Word file before reading it |
+| Sanitize | Read `documents/*/raw.txt`, write `documents/*/text.txt` and `documents/*/meta/ingest.json` |
+| Plan | Read `documents/*/text.txt`, write `documents/*/plan.json` and `documents/*/meta/plan.json`, invoke the script model, read and write spend records |
+| Script | Read `documents/*/text.txt` and `documents/*/plan.json`, write `videos/*/script.json` and `videos/*/meta/script.json`, invoke the script model, read and write spend records |
+| Narrate | Read `videos/*/script.json`, write `videos/*/audio/*`, `videos/*/timing.json` and `videos/*/meta/narrate.json`, `polly:SynthesizeSpeech`, read and write spend records |
+| Maps (Map layout) | Read `videos/*/script.json`, write `videos/*/layout.json` and `videos/*/meta/layout.json` |
+| RenderProps (Assemble) | Read `videos/*/script.json`, `timing.json` and `layout.json`, write `videos/*/render-props.json` and `videos/*/meta/assemble.json` |
+| Render (Node, Remotion) | Read `videos/*/render-props.json`, write `videos/*/chunks/*`, read and write spend records |
+| Concat (Node, Render image) | Read `videos/*/render-props.json`, `videos/*/chunks/*` and `videos/*/audio/*`, list `videos/*/chunks/`, write `videos/*/video.mp4` and `videos/*/meta/concat.json`, read and write spend records |
+| API | Write `uploads/*`; read `videos/*/metadata.json`, `videos/*/video.mp4`, `videos/*/meta/*.json` and `documents/*/meta/*.json`; list `uploads/`, `videos/` and `costs/`; start and read the workflow's executions; read the access code |
+
+Reading spend records is listing `costs/`, because each record holds its amount in its key. A policy cannot name the video a run is for, so `*` in a key pattern stands for any document or video id: a stage's role reaches the same file of every video, never another stage's file. Concat lists any video's chunks for the same reason. Every grant, and the boundary's room for it, is asserted in `infra/test/iam-policies.test.ts`.
 
 Signed URLs act with the API role's permissions, so these also limit what any URL can reach. Scope to prefixes and model ARNs, not `*`. The one exception on a role is `polly:SynthesizeSpeech`, which has no resource to name. The boundary's `kms:Decrypt` also uses `*`, limited to calls through Secrets Manager, and grants nothing by itself. The Marketplace permissions (`aws-marketplace:Subscribe`, `Unsubscribe`, `ViewSubscriptions`) are for the identity making the first invocation of a model sold through Marketplace, such as Stable Image Core. In a new account, make that call as an administrator before narrowing. The operator and application roles do not need them.
 
@@ -77,7 +81,7 @@ The media bucket and the site bucket must be emptied by hand before `cdk destroy
 - **ffmpeg and Graphviz** receive only files and arguments built by the pipeline. Never pass model text to a shell.
 - **Chrome in the Render Lambda** loads only the bundle baked into the image and the media the props name, copied to `/tmp` from the bucket. The props hold text from the script, which React renders as text, never as HTML.
 - **PDF parsing** runs on a Lambda with a page and size limit.
-- **Uploads** are limited to PDF, TXT and MD. The API checks the name and size before signing, S3 enforces the size through the signed policy, and the extract step checks both again on the stored file.
+- **Uploads** are limited to PDF, TXT and MD. The API checks the name and size before signing, S3 enforces the size through the signed policy, and the workflow's `Ingest` Choice sends any other extension to a `DocumentRejected` failure, while each ingest branch checks the size again on the stored file.
 
 ## Data handling
 

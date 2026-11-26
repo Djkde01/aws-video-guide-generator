@@ -35,7 +35,8 @@ def stored_run(aws):
         json.dumps(written),
         SCRIPT_PASSED,
     ]
-    document = steps.plan(steps.extract({"document_key": DOCUMENT_KEY}, None), None)
+    raw = steps.ingest_text({"document_key": DOCUMENT_KEY}, None)
+    document = steps.plan(steps.sanitize(raw, None), None)
     state = {key: value for key, value in document.items() if key != "video_ids"}
     state["video_id"] = document["video_ids"][0]
     inputs = {"Script": state}

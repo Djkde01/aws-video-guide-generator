@@ -6,23 +6,28 @@ An AWS Step Functions workflow turns an uploaded document into MP4 videos stored
 
 ```mermaid
 flowchart TD
-    A[Upload document to S3] --> X{Extension}
-    X -->|txt, md| T[Ingest text: decode UTF-8]
-    X -->|pdf| F[Ingest PDF with pypdf]
-    X -->|docx| W[Reject: not supported yet]
+    A[Upload document to S3] --> X{Ingest: extension, any case}
+    X -->|txt, md| T[IngestText: decode UTF-8]
+    X -->|pdf| F[IngestPdf with pypdf]
+    X -->|docx| W[IngestDocx: rejects, not supported yet]
+    X -->|other| R[Fail: DocumentRejected]
     T --> B[Sanitize the text]
     F --> B
+    W --> B
     B --> C[Plan series: topics, video count, durations]
-    C --> D[Write script for each video: generate, check in code, evaluate, rewrite]
-    D --> H[Synthesize narration per zone]
-    H --> P[Plan the render props in frames]
-    P --> I[Render MP4 with Remotion]
-    I --> J[Store video, transcript and real cost]
+    C --> V[[Videos: Map over video_ids, 2 at once]]
+    V --> D[Script: generate, check in code, evaluate, rewrite]
+    D --> H[Narrate: Polly per zone]
+    D --> M[Map layout: Graphviz]
+    H --> P[Assemble: render props and chunk ranges]
+    M --> P
+    P --> I[[Chunks: Map over chunks, 4 at once, Render with Remotion]]
+    I --> J[Concat: join, add the narration, store video.mp4 and its fragment]
 ```
 
 | Step | Input | Output | Service or tool |
 |------|-------|--------|-----------------|
-| Ingest, one branch per extension | `uploads/<doc>/<file>` | Raw text at `documents/<doc>/raw.txt` | A UTF-8 decode, or pypdf, on Lambda |
+| Ingest, a Choice on the extension, one branch each | `uploads/<doc>/<file>` | Raw text at `documents/<doc>/raw.txt` | A UTF-8 decode, or pypdf, on Lambda |
 | Sanitize | `documents/<doc>/raw.txt` | `documents/<doc>/text.txt` and the ingest fragment | Code on Lambda |
 | Plan series | `documents/<doc>/text.txt` | `documents/<doc>/plan.json` and the plan fragment | Mistral Large 3 on Bedrock, then an evaluator call |
 | Write script | `text.txt` and the video's entry in `plan.json`, by id | `videos/<id>/script.json` and the script fragment | Mistral Large 3, structured output, then an evaluator call; quotes, cards, names and terms checked in code |
@@ -32,7 +37,7 @@ flowchart TD
 | Render, one chunk per invocation | The render props and a frame range | `videos/<id>/chunks/<index>.ts`, video only | Remotion and Chrome Headless Shell on a Node container-image Lambda |
 | Concat | The chunks and the render props | `videos/<id>/video.mp4` and `meta/concat.json` | Remotion's `combineChunks` and its bundled ffmpeg, on the Render image |
 
-The workflow runs Script, Narrate, Maps, RenderProps and Render in that order. Maps is the Map layout stage and RenderProps the Assemble stage, both still deployed under those names and handlers. Narrate and Map layout each return only their own keys, so the workflow must run them as one Parallel's branches and join their outputs before Assemble (T-workflow). The script already says what each beat shows, so the cards, scenes and maps do not depend on the narration; Render takes each frame's length from the recorded audio.
+For each video the workflow runs Script, then Narrate and Map layout as the two branches of one Parallel (`NarrateAndMaps`), then Assemble, a Map of Render over the chunk ranges (`Chunks`), and Concat. Map layout and Assemble are deployed as the states and handlers `Maps` and `RenderProps`, the names `replay.step_input` and the web app's progress labels know. Narrate and Map layout each return only their own keys; the Parallel's `ResultSelector` joins them into the one object Assemble reads: `video_id`, `script_key`, `timing_key` and `audio_prefix` from Narrate, `layout_key` from Map layout. The script already says what each beat shows, so the cards, scenes and maps do not depend on the narration; Assemble takes each frame's length from the recorded audio.
 
 The Plan stage refuses an empty text or impossible limits with `StageError` before any model call. It plans, checks the plan in code (at least one video, each with a title and a summary; extra videos dropped and minutes clamped to the limits), and sends a plan that passes to an evaluator with the document. A failed check or the evaluator's remarks rerun the plan with that feedback, at most 2 reruns, so at most 3 plans and 3 evaluator calls; a plan that fails its checks is never evaluated. A check still failing after the last rerun fails the stage; open remarks do not: the last plan stands and the fragment keeps them. It stores `documents/<doc>/plan.json` with, per video, `video_id`, `title`, `summary`, `minutes`, `position` and `total`, then the plan fragment with `videos` and `evaluator` (`passed`, `rounds`, `remarks`). It returns `document_key`, `document_id`, `text_key`, `plan_key` and `video_ids`, nothing else. A Plan stage evaluator that fails a plan without remarks gives nothing to rerun on, so the plan stands with `passed` false and no remarks.
 
@@ -46,7 +51,7 @@ The Narrate stage reads only the script, by `script_key`. It refuses a script wi
 
 The Map layout stage (`steps.maps`) reads only the script, by `script_key`, and never the timing, so it can run beside Narrate. It refuses a replay id that cannot name its fragment before laying anything out. For each cycle whose concept shows a graph (`script.shows_map` and kind `graph`; steps and tables need no layout), it runs `maps.map_layout` on the concept's map with its quote as caption (`render.lay_out`), and stores every result once in `videos/<id>/layout.json`, an object keyed `c<cycle>-concept` (`c1-concept` for the first cycle), the prefix of that concept's zone keys. The same object always holds `chain`: the layout of the video's chain of concepts (see Render props), or `null` when there is none or its text would be smaller than 28 px. A video with no graph and no chain stores `{"chain": null}`. A graph Graphviz or the visual checks refuse raises `StageError` of the `layout` stage naming the cycle, chained to the `MapError`; a missing `dot` binary raises `FileNotFoundError` as it is, so a broken image never reads as a bad script. It then writes the layout fragment with `graphs`, the number of layouts stored, the chain's included, and returns the per-video ids and keys with `layout_key`, nothing else.
 
-The Assemble stage (`steps.render_props`) reads `script_key`, `timing_key` and `layout_key` from the event, and `audio_prefix` when it is there. It never runs Graphviz: a graph shot takes its layout from `layout.json` by its concept's key, and one with no stored layout raises `StageError` of the `assemble` stage, as does a `layout.json` without its `chain` entry. A video longer than `config.MAX_VIDEO_FRAMES` (23,400 frames, 13 minutes; see `docs/PERFORMANCE.md`) raises `StageError` before anything for the render is written. It stores `videos/<id>/render-props.json`, then the assemble fragment with `frames`, `chunks` (their number) and `seconds`, and returns the per-video ids and keys with `script_key` (Store metadata still reads it), `render_props_key` and `chunks`: `[{index, from, to}]`, `to` inclusive, every frame covered once in order, each `config.CHUNK_FRAMES` (1,800) long but the last, which is what the Render handler takes as `chunk` and Concat's `combineChunks` needs. A replay runs it under the replay id, reading the run's script, timing, layout and audio.
+The Assemble stage (`steps.render_props`) reads `script_key`, `timing_key` and `layout_key` from the event, and `audio_prefix` when it is there. It never runs Graphviz: a graph shot takes its layout from `layout.json` by its concept's key, and one with no stored layout raises `StageError` of the `assemble` stage, as does a `layout.json` without its `chain` entry. A video longer than `config.MAX_VIDEO_FRAMES` (23,400 frames, 13 minutes; see `docs/PERFORMANCE.md`) raises `StageError` before anything for the render is written. It stores `videos/<id>/render-props.json`, then the assemble fragment with `frames`, `chunks` (their number) and `seconds`, and returns the per-video ids and keys with `render_props_key` and `chunks`: `[{index, from, to}]`, `to` inclusive, every frame covered once in order, each `config.CHUNK_FRAMES` (1,800) long but the last, which is what the Render handler takes as `chunk` and Concat's `combineChunks` needs. A replay runs it under the replay id, reading the run's script, timing, layout and audio.
 
 Audio duration sets the timing: each zone's length decides how long its scene, card or map stage stays on screen.
 
@@ -72,14 +77,16 @@ Each extension has its own handler in `handlers/steps.py`, and each reads the up
 | `ingest_docx` | nothing | nothing | raises `DocumentRejected` | Every Word file, until a docx branch is built |
 | `sanitize` | `raw_key` | `documents/<doc>/text.txt`, `documents/<doc>/meta/ingest.json` | `document_key`, `document_id`, `text_key` | Empty once sanitized, over the character limit |
 
-Sanitize (`extract.sanitize_text`) applies, in this order: `\r\n` and `\r` become `\n`; Unicode NFC; control characters other than tab and newline are removed; spaces that end a line are removed; 3 or more newlines in a row become 2. It changes nothing else: no case, punctuation, quote marks, hyphenation or spaces inside a line, so a quote found in the raw text is still found in the sanitized text. These rules await the owner's confirmation. The ingest fragment holds `source_document`, `extension` and `characters`. The workflow's Choice branches on the lowercased extension of `$.document_key`; until `T-workflow` wires it, the `extract` handler runs the matching branch and then sanitize.
+Sanitize (`extract.sanitize_text`) applies, in this order: `\r\n` and `\r` become `\n`; Unicode NFC; control characters other than tab and newline are removed; spaces that end a line are removed; 3 or more newlines in a row become 2. It changes nothing else: no case, punctuation, quote marks, hyphenation or spaces inside a line, so a quote found in the raw text is still found in the sanitized text. These rules await the owner's confirmation. The ingest fragment holds `source_document`, `extension` and `characters`. The workflow's `Ingest` Choice branches on the lowercased extension of `$.document_key`, so `NOTES.MD` is Markdown as `extract.extension_of` reads it, and sends any other extension to a Fail state with the error `DocumentRejected` and the cause `{"errorMessage": "Upload a PDF, TXT or MD file."}`, which the API shows. The upload API accepts only PDF, TXT and MD, so the docx branch is unreachable until it accepts docx.
 
 ## Orchestration
 
-- A Step Functions Standard workflow with an inline Map per scene, limited concurrency (about 5) and retries with backoff.
-- Lambdas pass S3 keys between steps, never media, because state payloads are limited in size.
-- Rendering uses a container-image Lambda, with 3008 MB of memory (this account's cap), 4 GB of `/tmp`, and a 15-minute limit.
+- A Step Functions Standard workflow, `VideoGuide-Workflow`, with a 2-hour limit: `Ingest` (Choice) → `IngestText`, `IngestPdf` or `IngestDocx` → `Sanitize` → `Plan` → `Videos`, an inline Map over `$.video_ids`, 2 videos at once. Each video runs `Script` → `NarrateAndMaps` (Parallel: `Narrate`, `Maps`) → `RenderProps` → `Chunks`, an inline Map over `$.chunks`, 4 renders at once → `Concat`. The concurrency numbers and why are in [PERFORMANCE.md](PERFORMANCE.md#workflow-concurrency).
+- The state holds only ids, keys and chunk ranges, never the plan, a script or the document's text. `Videos` gives each video `document_key`, `document_id`, `text_key`, `plan_key` and its `video_id`; `Chunks` gives each render `{video_id, render_props_key, chunk: {index, from, to}}`; `Concat` takes `video_id`, `render_props_key` and the same `chunks`. Both Maps discard their results (`ResultPath: null`): a video's record is its fragments in S3, so the execution's output is the plan's ids. `infra/test/workflow-state.test.ts` holds every path of the definition to that list.
+- Only the `Ingest` Choice is JSONata, because JSONPath string matching is case-sensitive; every other state is JSONPath.
+- Every task stops at once, with no retry, on `SpendLimitExceeded`, `DocumentRejected`, `StageError` and `ChunkMissing`, which a retry cannot fix; Lambda reports a Python exception by its class name and a Node one by its `error.name`. `ThrottlingException` waits longer (30 s, 4 attempts, full jitter), and anything else retries 3 times from 5 s.
 - The Render step does not retry when its Lambda times out (`Sandbox.Timedout`, per the Step Functions [error names](https://docs.aws.amazon.com/step-functions/latest/dg/concepts-error-handling.html)): a second attempt on the same input times out again and pays twice. Its other failures keep their retries.
+- Render runs on a container-image Lambda with 3008 MB of memory (this account's cap), 4 GB of `/tmp` and a 15-minute limit. Concat runs on the same image with `video/lambda/concat.handler`, 1024 MB, 2 GB of `/tmp` and 5 minutes. Each Lambda has its own log group, kept a week.
 
 ## Web application
 
@@ -99,15 +106,15 @@ A generation is named after its document, so starting one twice while it runs ke
 
 ## Deployment
 
-Single-tenant CDK stack in TypeScript, deployed to `us-west-2`. The Python Lambdas share one container image and differ in their entry point. The Render Lambda has its own Node image, built from `video/Dockerfile` with the repository root as context, which `.dockerignore` narrows to the workspace manifests and `video/`.
+Single-tenant CDK stack in TypeScript, deployed to `us-west-2`. The Python Lambdas share one container image and differ in their entry point. The Render and Concat Lambdas share their own Node image, built from `video/Dockerfile` with the repository root as context, which `.dockerignore` narrows to the workspace manifests and `video/`.
 
 | What | Where | Why |
 |------|-------|-----|
 | Workflow state | The Step Functions execution, holding only S3 keys | No store to run |
-| Video metadata | One fragment per stage at `videos/<video id>/meta/<stage>.json` or `documents/<document id>/meta/<stage>.json`, and the legacy `videos/<video id>/metadata.json` | One tenant and a handful of videos need no database. Move to DynamoDB if listing by prefix gets slow |
+| Video metadata | One fragment per stage at `videos/<video id>/meta/<stage>.json` or `documents/<document id>/meta/<stage>.json`; videos made before the stages, the legacy `videos/<video id>/metadata.json`, which nothing writes any more | One tenant and a handful of videos need no database. Move to DynamoDB if listing by prefix gets slow |
 | Spend records | Empty objects at `costs/<owner>/<step>/<attempt>/<usd>` | Listing them gives the total in one call, and retries add to it instead of replacing it |
 
-Each video's metadata also holds `steps` (in the Script fragment once Script writes one): for the plan, script and narrate steps, the model or voice, its parameters and a SHA-256 hash of the step's prompt templates (`step_config.py`); for the plan, that hash covers its three prompt files. The hash names a configuration and holds no document text, so two runs can be compared step by step.
+The Script fragment also holds `steps`: for the plan, script and narrate steps, the model or voice, its parameters and a SHA-256 hash of the step's prompt templates (`step_config.py`); for the plan, that hash covers its three prompt files. The hash names a configuration and holds no document text, so two runs can be compared step by step.
 
 ### Stage contract and metadata fragments
 
@@ -123,9 +130,9 @@ The API lists a video once `videos/<id>/meta/concat.json` exists, and builds the
 | `transcript` (and `steps`, which the API does not return) | Script | `videos/<id>/meta/script.json`, `data.transcript` and `data.steps` |
 | `video_key`, `duration_seconds` | Concat | `videos/<id>/meta/concat.json`, `data`; `video_key` must be `videos/<id>/video.mp4` |
 | `created_at` | Concat | That fragment's own `written_at` |
-| `cost_usd` | The API, on read | The video's `costs/<id>/` records plus its share of `costs/<doc>/`, as `store_metadata` adds them, because Concat's cost record is written after its fragment |
+| `cost_usd` | The API, on read | The video's `costs/<id>/` records plus its share of `costs/<doc>/`, added on read because Concat's cost record is written after its fragment |
 
-Fragments are untrusted data: a missing, unreadable or malformed one, a field of the wrong type, or a `video_key` outside the video's own prefix leaves that video out of the listing (or falls back to its legacy file) and never breaks the others. A video with only the legacy `metadata.json` lists as before; with both, the fragments win. `store_metadata` keeps writing the legacy file until the stages write their fragments. To read fragments, the API role needs `s3:GetObject` on `videos/*/meta/*.json` and `documents/*/meta/*.json`, and `s3:ListBucket` with the prefix `costs/*`; the stack grants them when the workflow is rewired (`T-workflow`).
+Fragments are untrusted data: a missing, unreadable or malformed one, a field of the wrong type, or a `video_key` outside the video's own prefix leaves that video out of the listing (or falls back to its legacy file) and never breaks the others. A video with only the legacy `metadata.json` lists as before; with both, the fragments win. The workflow has no Store metadata step: every field above is written by the stage that owns it. To read fragments, the API role holds `s3:GetObject` on `videos/*/meta/*.json` and `documents/*/meta/*.json`, and `s3:ListBucket` with the prefix `costs/*`.
 
 Steps running at once can read the same spend total, so the limit can be passed by a few cents. The code stops at 49 USD, and the 1 USD left covers the spikes, which spent before these records existed.
 

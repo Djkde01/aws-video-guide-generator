@@ -67,13 +67,18 @@ describe("API", () => {
     expect(resourcesOf("s3:PutObject")).toContain("/uploads/*");
     expect(resourcesOf("s3:GetObject")).toContain("/videos/*/metadata.json");
     expect(resourcesOf("s3:GetObject")).toContain("/videos/*/video.mp4");
+    // The stages' fragments, which the API merges into a video's record.
+    expect(resourcesOf("s3:GetObject")).toContain('"/videos/*/meta/*.json"');
+    expect(resourcesOf("s3:GetObject")).toContain('"/documents/*/meta/*.json"');
+    expect(resourcesOf("s3:GetObject")).not.toContain('"/documents/*"');
     expect(resourcesOf("s3:GetObject")).not.toContain("/uploads/");
     expect(resourcesOf("s3:GetObject")).not.toContain("/costs/");
   });
 
   it("lists only the prefixes it looks in", () => {
     const [list] = apiStatements().filter((statement) => statement.Action === "s3:ListBucket");
-    expect(list.Condition).toEqual({ StringLike: { "s3:prefix": ["uploads/*", "videos/*"] } });
+    // costs/ holds the spend records it adds up for each video.
+    expect(list.Condition).toEqual({ StringLike: { "s3:prefix": ["uploads/*", "videos/*", "costs/*"] } });
   });
 
   it("reads only the access code, and touches only its own workflow", () => {

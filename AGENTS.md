@@ -4,7 +4,7 @@ Turn a document (PDF, TXT, MD) into 1 to 5 narrated explainer videos in Spanish,
 
 DWP standard: 7.0.0 (onboarded 2026-11-04; skill 7.9.0)
 
-> **State of the repository:** the packages are scaffolded and the toolchain commands are verified. Pipeline steps, the stack and the web pages arrive through the active plan.
+> **State of the repository:** the pipeline stages, the stack and the web pages are built, and the toolchain commands are verified. The stack's workflow runs the staged flow (Ingest Choice, Plan, and per video Script, Narrate beside Map layout, Assemble, Render in chunks, Concat); the active plan's real run proves it on AWS.
 
 ## Documentation index
 
@@ -122,6 +122,7 @@ Work with autonomy, ownership and sound judgment. Pursue correctness, clarity, s
 | Test one package | `pnpm --filter web exec vitest run` | scoped | Verified |
 | Lint and type-check TypeScript | `pnpm -r lint && pnpm -r typecheck` | full | Verified |
 | Validate infrastructure | `pnpm --filter infra exec cdk synth` | full | Verified |
+| Test the workflow definition | `pnpm --filter infra exec vitest run test/workflow.test.ts test/workflow-state.test.ts` | scoped | Verified |
 | End-to-end evidence | `bash scripts/e2e-gate.sh --all` | full | Verified |
 | Every check, as CI runs it | `bash scripts/ci.sh` | full | Verified |
 | One end-to-end criterion | `bash scripts/e2e-gate.sh AC-toolchain-runs` | scoped | Verified |

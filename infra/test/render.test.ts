@@ -61,7 +61,7 @@ describe("AC-render-lambda-synth", () => {
     expect(JSON.stringify(role.Properties.PermissionsBoundary)).toContain("video-guide-boundary");
   });
 
-  it("reads only the video's files and writes only its MP4 and its cost", () => {
+  it("reads only the render props and writes only its chunk and its cost", () => {
     const statements = roleStatements(render).map((statement) => ({
       actions: ([] as string[]).concat(statement.Action),
       resource: JSON.stringify(statement.Resource),
@@ -69,8 +69,8 @@ describe("AC-render-lambda-synth", () => {
     }));
     const objects = statements.filter((statement) => statement.actions.some((a) => a.endsWith("Object")));
     expect(objects.map((s) => s.actions.join())).toEqual(["s3:GetObject", "s3:PutObject", "s3:PutObject"]);
-    expect(objects[0].resource).toContain("/videos/*");
-    expect(objects[1].resource).toContain("/videos/*/video.mp4");
+    expect(objects[0].resource).toContain('"/videos/*/render-props.json"');
+    expect(objects[1].resource).toContain('"/videos/*/chunks/*"');
     expect(objects[2].resource).toContain("/costs/*");
     const listing = statements.filter((statement) => statement.actions.includes("s3:ListBucket"));
     expect(listing).toHaveLength(1);
@@ -86,11 +86,11 @@ describe("AC-render-lambda-synth", () => {
     expect(render.Environment.Variables.RENDER_CONCURRENCY).toBe("2");
   });
 
-  it("passes the render props from the step that plans them", () => {
+  it("renders the chunks the step that plans the render props cuts", () => {
     const states = definition(template).States;
-    const map = Object.values(states as Record<string, any>).find((state) => state.Type === "Map");
-    const steps = map.ItemProcessor.States;
-    expect(steps.RenderProps.Next).toBe("Render");
+    const steps = states.Videos.ItemProcessor.States;
+    expect(steps.RenderProps.Next).toBe("Chunks");
+    expect(steps.Chunks.ItemProcessor.StartAt).toBe("Render");
     expect(tasks(states).map(([name]) => name)).toContain("Render");
     expect(functionsByHandler(template)["video_guide.handlers.steps.render_props"]).toBeDefined();
   });

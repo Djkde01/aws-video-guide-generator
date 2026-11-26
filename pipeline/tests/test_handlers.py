@@ -14,7 +14,6 @@ from botocore.exceptions import ClientError
 from video_guide import config, prompts, replay
 from video_guide import script as script_module
 from video_guide.cost import SpendLimitExceeded
-from video_guide.extract import DocumentRejected
 from video_guide.handlers import steps
 from video_guide.render import narrated_zones, plan_segments
 from video_guide.script import ScriptRejected, transcript
@@ -166,39 +165,31 @@ def test_every_step_finds_what_the_earlier_steps_left(aws):
         SCRIPT_PASSED,
     ]
 
-    document = steps.plan(steps.extract({"document_key": DOCUMENT_KEY}, None), None)
+    # The workflow's Choice sends a .md upload to ingest_text, and every branch to sanitize.
+    raw = steps.ingest_text({"document_key": DOCUMENT_KEY}, None)
+    document = steps.plan(steps.sanitize(raw, None), None)
     # The workflow's Map over video_ids gives each video the plan's state and its own id.
     state = {key: value for key, value in document.items() if key != "video_ids"}
     state["video_id"] = document["video_ids"][0]
     state = steps.script(state, None)
-    # Narrate and Map layout run as a Parallel's branches; the workflow joins their keys.
-    state = steps.narrate(state, None) | steps.maps(state, None)
-    state = steps.render_props(state, None)
-    # The Remotion render Lambda in video/ adds the video it stores and its length.
-    state |= {"video_key": "videos/doc1-1/video.mp4", "duration_seconds": 2.0}
-    result = steps.store_metadata(state, None)
+    # Narrate and Map layout run as a Parallel's branches; its ResultSelector keeps these keys.
+    narrated, laid_out = steps.narrate(state, None), steps.maps(state, None)
+    kept = ("video_id", "script_key", "timing_key", "audio_prefix")
+    joined = {key: narrated[key] for key in kept}
+    state = steps.render_props({**joined, "layout_key": laid_out["layout_key"]}, None)
 
-    record = json.loads(aws["s3"].objects[result["metadata_key"]])
-    assert record["title"] == "El ciclo"
-    assert Decimal(record["cost_usd"]) > 0
-
-
-def test_extract_stores_the_text_and_passes_its_key(aws):
-    state = steps.extract({"document_key": DOCUMENT_KEY}, None)
-
-    assert state == {
-        "document_key": DOCUMENT_KEY,
-        "document_id": "doc1",
-        "text_key": "documents/doc1/text.txt",
-    }
-    assert aws["s3"].objects["documents/doc1/text.txt"].decode() == DOCUMENT
-
-
-def test_extract_rejects_an_unsupported_document(aws):
-    aws["s3"].objects["uploads/doc1/guide.exe"] = b"x"
-
-    with pytest.raises(DocumentRejected):
-        steps.extract({"document_key": "uploads/doc1/guide.exe"}, None)
+    # Only what Render and Concat in video/ read: the video, the props key and the chunk ranges.
+    s3 = aws["s3"].objects
+    assert set(state) == {"video_id", "render_props_key", "chunks"}
+    props = json.loads(s3[state["render_props_key"]])
+    assert state["chunks"][-1]["to"] == props["durationInFrames"] - 1
+    # With Concat's own fragment, these hold every field the API returns for the video.
+    ingested = json.loads(s3["documents/doc1/meta/ingest.json"])["data"]
+    assert ingested["source_document"] == DOCUMENT_KEY
+    planned = json.loads(s3["documents/doc1/meta/plan.json"])["data"]["videos"]
+    assert planned == [{"video_id": "doc1-1", "title": "El ciclo", "position": 1, "total": 1}]
+    assert json.loads(s3["videos/doc1-1/meta/script.json"])["data"]["transcript"]
+    assert cost_keys(aws["s3"], "costs/doc1/") and cost_keys(aws["s3"], "costs/doc1-1/")
 
 
 PLAN_STATE = {
@@ -267,10 +258,8 @@ def test_plan_records_a_fail_the_evaluator_gave_no_reason_for(aws):
 
 @pytest.mark.parametrize(
     ("step", "stage", "extra"),
-    [(steps.script, "script", {}),
-     (steps.store_metadata, "store_metadata",
-      {"script_key": "videos/doc1-9/script.json", "video_key": "v.mp4", "duration_seconds": 1.0})],
-    ids=["script", "store_metadata"],
+    [(steps.script, "script", {})],
+    ids=["script"],
 )  # fmt: skip
 def test_a_video_the_plan_does_not_hold_is_refused_before_any_model_call(aws, step, stage, extra):
     aws["s3"].objects["documents/doc1/text.txt"] = DOCUMENT.encode()
@@ -666,67 +655,8 @@ def test_render_props_stores_the_props_the_render_lambda_draws_and_passes_their_
     assert {shot["kind"] for shot in props["shots"]} <= {"card", "scene", "map"}
 
 
-def test_metadata_of_a_finished_video_holds_transcript_cost_duration_and_source(aws):
-    script = recorded_script()
-    s3 = aws["s3"]
-    s3.objects["videos/doc1-1/script.json"] = json.dumps(script).encode()
-    s3.objects["costs/doc1-1/script/a/0.25"] = b""
-    s3.objects["costs/doc1-1/narrate/b/0.5"] = b""
-    s3.objects["costs/doc1/plan/c/0.02"] = b""
-    s3.objects["costs/other-1/script/d/9"] = b""
-    state = video_state(
-        script_key="videos/doc1-1/script.json",
-        video_key="videos/doc1-1/video.mp4",
-        duration_seconds=301.5,
-    )
-    store_plan(s3, {**PLANNED, "total": 2}, {**PLANNED, "video_id": "doc1-2", "position": 2})
-
-    result = steps.store_metadata(state, None)
-
-    record = json.loads(s3.objects["videos/doc1-1/metadata.json"])
-    assert result == {"video_id": "doc1-1", "metadata_key": "videos/doc1-1/metadata.json"}
-    assert record["video_id"] == "doc1-1"
-    assert record["title"] == "El ciclo"
-    assert record["transcript"] == transcript(script)
-    assert Decimal(record["cost_usd"]) == Decimal("0.76")
-    assert record["duration_seconds"] == 301.5
-    assert record["source_document"] == DOCUMENT_KEY
-    assert record["document_id"] == "doc1"
-    assert record["video_key"] == "videos/doc1-1/video.mp4"
-    assert record["created_at"]
-
-
-def test_metadata_never_holds_the_document_text(aws):
-    aws["s3"].objects["videos/doc1-1/script.json"] = json.dumps(recorded_script()).encode()
-
-    steps.store_metadata(
-        video_state(
-            script_key="videos/doc1-1/script.json",
-            video_key="videos/doc1-1/video.mp4",
-            duration_seconds=1.0,
-        ),
-        None,
-    )
-
-    record = aws["s3"].objects["videos/doc1-1/metadata.json"].decode()
-    assert DOCUMENT not in record
-
-
-def stored_metadata(aws):
-    aws["s3"].objects["videos/doc1-1/script.json"] = json.dumps(recorded_script()).encode()
-    steps.store_metadata(
-        video_state(
-            script_key="videos/doc1-1/script.json",
-            video_key="videos/doc1-1/video.mp4",
-            duration_seconds=1.0,
-        ),
-        None,
-    )
-    return json.loads(aws["s3"].objects["videos/doc1-1/metadata.json"])
-
-
-def test_config_version_records_each_model_and_voice_step(aws):
-    used = stored_metadata(aws)["steps"]
+def test_config_version_records_each_model_and_voice_step():
+    used = step_config()
 
     assert "illustrate" not in used
     for step in ("plan", "script"):
@@ -742,14 +672,14 @@ def test_config_version_records_each_model_and_voice_step(aws):
     }
 
 
-def test_config_version_hash_changes_with_the_prompt(aws, monkeypatch, tmp_path):
-    before = stored_metadata(aws)["steps"]
+def test_config_version_hash_changes_with_the_prompt(monkeypatch, tmp_path):
+    before = step_config()
     edited = tmp_path / "prompts"
     shutil.copytree(prompts.PROMPTS, edited)
     with (edited / "script.md").open("a") as file:
         file.write(" Be brief.")
     monkeypatch.setattr(prompts, "PROMPTS", edited)
-    after = stored_metadata(aws)["steps"]
+    after = step_config()
 
     assert after["script"]["prompt_sha256"] != before["script"]["prompt_sha256"]
     assert after["plan"]["prompt_sha256"] == before["plan"]["prompt_sha256"]

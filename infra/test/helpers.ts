@@ -38,10 +38,14 @@ export function definition(template: Template): Record<string, any> {
   return JSON.parse(text);
 }
 
-export function tasks(states: Record<string, any>): [string, Record<string, any>][] {
+/** Every state, including those inside Maps and Parallel branches, by name. */
+export function allStates(states: Record<string, any>): [string, Record<string, any>][] {
   return Object.entries(states).flatMap(([name, state]) => {
-    if (state.Type === "Task") return [[name, state] as [string, Record<string, any>]];
-    const nested = state.ItemProcessor?.States ?? state.Iterator?.States;
-    return nested ? tasks(nested) : [];
+    const nested = [state.ItemProcessor ?? state.Iterator, ...(state.Branches ?? [])].filter(Boolean);
+    return [[name, state] as [string, Record<string, any>], ...nested.flatMap((graph) => allStates(graph.States))];
   });
+}
+
+export function tasks(states: Record<string, any>): [string, Record<string, any>][] {
+  return allStates(states).filter(([, state]) => state.Type === "Task");
 }

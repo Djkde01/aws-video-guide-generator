@@ -57,11 +57,14 @@ Verified on 2026-11-04 with one test per package and one end-to-end test.
 | Lint and type-check | `pnpm -r lint && pnpm -r typecheck` | full |
 | Type-check one package | `pnpm --filter infra typecheck` | scoped |
 | Synthesize the stack | `pnpm --filter infra exec cdk synth` | full |
+| Test the workflow definition, its states and the ids it passes | `pnpm --filter infra exec vitest run test/workflow.test.ts test/workflow-state.test.ts` | scoped |
+| Test the stack roles' grants | `pnpm --filter infra exec vitest run test/iam-policies.test.ts` | scoped |
 | Run the web app | `pnpm --filter web dev` | full |
 | Test the video package | `pnpm --filter video exec vitest run` | scoped |
 | Render the video fixture and check it | `pnpm --filter video run check:fixture` | scoped |
+| Render the fixture in chunks, join them and add the narration, as Render and Concat do | `pnpm --filter video run check:chunks` | scoped |
 | Preview compositions in Remotion Studio | `pnpm --filter video run studio` | full |
-| Build the Render Lambda image locally (downloads the packages and Chrome Headless Shell, about 92 MB, so it needs the owner's approval) | `docker build -f video/Dockerfile -t video-guide-render .` | full |
+| Build the Render and Concat Lambda image locally (downloads the packages and Chrome Headless Shell, about 92 MB, so it needs the owner's approval) | `docker build -f video/Dockerfile -t video-guide-render .` | full |
 | End to end | `bash scripts/e2e-gate.sh --all` | full |
 | One end-to-end criterion | `bash scripts/e2e-gate.sh AC-toolchain-runs` | scoped |
 | Test the evidence gate | `bash scripts/test-e2e-gate.sh` | full |

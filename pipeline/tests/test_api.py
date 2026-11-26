@@ -12,7 +12,6 @@ import pytest
 from botocore.exceptions import ClientError
 
 from video_guide import api, config
-from video_guide.handlers import steps
 from video_guide.script import transcript
 from video_guide.stage import write_meta
 
@@ -493,30 +492,16 @@ def test_video_details_return_the_stored_transcript_and_real_cost(s3):
 
 def test_video_details_serve_what_the_pipeline_really_stores(s3):
     script = json.loads((FIXTURES / "script_cycles.json").read_text())
-    s3.objects[f"videos/{VIDEO_ID}/script.json"] = json.dumps(script).encode()
-    s3.objects[f"costs/{VIDEO_ID}/script/one/0.50"] = b""
-    s3.objects[f"costs/{DOCUMENT_ID}/plan/one/0.20"] = b""
-    plan_key = f"documents/{DOCUMENT_ID}/plan.json"
-    planned = {"video_id": VIDEO_ID, "title": "El ciclo", "position": 1, "total": 2}
-    s3.objects[plan_key] = json.dumps({"videos": [planned]}).encode()
-    steps.store_metadata(
-        {
-            "video_id": VIDEO_ID,
-            "plan_key": plan_key,
-            "document_id": DOCUMENT_ID,
-            "document_key": DOCUMENT_KEY,
-            "script_key": f"videos/{VIDEO_ID}/script.json",
-            "video_key": f"videos/{VIDEO_ID}/video.mp4",
-            "duration_seconds": 301.5,
-        },
-        None,
-    )
+    store_fragments(s3)
+    # The Script stage's fragment holds the transcript of the script it stored.
+    write_meta(s3, VIDEO_ID, "script", {"transcript": transcript(script), "steps": {}})
 
     details = payload(call("GET", f"/videos/{VIDEO_ID}"))
     listed = payload(call("GET", "/videos"))["videos"]
 
     assert details["transcript"] == transcript(script)
-    assert Decimal(details["cost_usd"]) == Decimal("0.60")
+    # The video's script and concat records, and half of the 2-video series' plan.
+    assert Decimal(details["cost_usd"]) == Decimal("0.85")
     assert details["document_name"] == "guide.md"
     assert urlparse(details["video_url"]).path == f"/videos/{VIDEO_ID}/video.mp4"
     assert [video["video_id"] for video in listed] == [VIDEO_ID]

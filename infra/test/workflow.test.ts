@@ -1,7 +1,7 @@
 // CloudFormation templates are untyped JSON, so these tests read them loosely.
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { describe, expect, it } from "vitest";
-import { definition, synthesize, tasks } from "./helpers.js";
+import { allStates, definition, functionsByHandler, synthesize, tasks } from "./helpers.js";
 import { REGION } from "../lib/video-guide-stack.js";
 
 const template = synthesize();
@@ -22,9 +22,6 @@ describe("AC-infra-workflow", () => {
   });
 
   it("gives every task bounded retries with backoff", () => {
-    expect(allTasks.map(([name]) => name).sort()).toEqual(
-      ["Extract", "Maps", "Narrate", "Plan", "Render", "RenderProps", "Script", "StoreMetadata"].sort(),
-    );
     for (const [name, task] of allTasks) {
       const retrying = (task.Retry as Record<string, any>[]).filter((rule) => rule.MaxAttempts > 0);
       expect(retrying.length, name).toBeGreaterThan(0);
@@ -33,35 +30,6 @@ describe("AC-infra-workflow", () => {
         expect(rule.BackoffRate, name).toBeGreaterThan(1);
       }
     }
-  });
-
-  it("never retries a failure that a retry cannot fix", () => {
-    for (const [name, task] of allTasks) {
-      const first = (task.Retry as Record<string, any>[])[0];
-      expect(first.ErrorEquals, name).toEqual(
-        expect.arrayContaining(["SpendLimitExceeded", "DocumentRejected"]),
-      );
-      expect(first.MaxAttempts, name).toBe(0);
-    }
-  });
-
-  it("runs the videos in an inline Map with limited concurrency", () => {
-    const map = Object.values(machine.States as Record<string, any>).find((s) => s.Type === "Map");
-    expect(map.MaxConcurrency).toBeGreaterThan(0);
-    expect(map.MaxConcurrency).toBeLessThanOrEqual(5);
-    expect(map.ItemProcessor.ProcessorConfig?.Mode ?? "INLINE").toBe("INLINE");
-    expect(map.ItemsPath).toBe("$.videos");
-  });
-
-  it("gives each video the fields its steps read", () => {
-    const map = Object.values(machine.States as Record<string, any>).find((s) => s.Type === "Map");
-    const selector = map.ItemSelector ?? map.Parameters;
-    expect(selector).toEqual({
-      "document_key.$": "$.document_key",
-      "document_id.$": "$.document_id",
-      "text_key.$": "$.text_key",
-      "video.$": "$$.Map.Item.Value",
-    });
   });
 
   it("waits longer for throttling, with jitter, before the general retry", () => {
@@ -75,16 +43,129 @@ describe("AC-infra-workflow", () => {
       expect(rules[throttling].JitterStrategy, name).toBe("FULL");
     }
   });
+});
 
-  it("orders the steps of a video so each has what it reads", () => {
-    const map = Object.values(machine.States as Record<string, any>).find((s) => s.Type === "Map");
+describe("AC-workflow-shape", () => {
+  const states = machine.States as Record<string, any>;
+  const videos = states.Videos;
+  const perVideo = videos?.ItemProcessor;
+  const sequence = (graph: { StartAt: string; States: Record<string, any> }) => {
     const order: string[] = [];
-    let current: string | undefined = map.ItemProcessor.StartAt;
-    while (current) {
+    for (let current: string | undefined = graph.StartAt; current; current = graph.States[current].Next) {
       order.push(current);
-      current = map.ItemProcessor.States[current].Next;
     }
-    expect(order).toEqual(["Script", "Narrate", "Maps", "RenderProps", "Render", "StoreMetadata"]);
+    return order;
+  };
+
+  it("runs exactly the stages of the approved flow, with no StoreMetadata", () => {
+    expect(allTasks.map(([name]) => name).sort()).toEqual(
+      [
+        "Concat",
+        "IngestDocx",
+        "IngestPdf",
+        "IngestText",
+        "Maps",
+        "Narrate",
+        "Plan",
+        "Render",
+        "RenderProps",
+        "Sanitize",
+        "Script",
+      ].sort(),
+    );
+    expect(allStates(states).map(([name]) => name)).not.toContain("StoreMetadata");
+    const handlers = Object.keys(functionsByHandler(template));
+    expect(handlers).not.toContain("video_guide.handlers.steps.store_metadata");
+    expect(handlers).not.toContain("video_guide.handlers.steps.extract");
+  });
+
+  it("starts with a Choice on the document's extension, in any case", () => {
+    expect(machine.StartAt).toBe("Ingest");
+    const ingest = states.Ingest;
+    expect(ingest.Type).toBe("Choice");
+    // JSONPath string matching is case-sensitive, so the Choice compares in JSONata, lowercased.
+    expect(ingest.QueryLanguage).toBe("JSONata");
+    const branches = Object.fromEntries(
+      (ingest.Choices as Record<string, any>[]).map((choice) => [choice.Next, choice.Condition as string]),
+    );
+    expect(Object.keys(branches).sort()).toEqual(["IngestDocx", "IngestPdf", "IngestText"]);
+    const compared = (condition: string) =>
+      [...condition.matchAll(/\$substring\(\$lowercase\(\$states\.input\.document_key\), -(\d)\) = '([^']+)'/g)].map(
+        ([, length, extension]) => {
+          expect(extension.length, extension).toBe(Number(length));
+          return extension;
+        },
+      );
+    expect(compared(branches.IngestText)).toEqual([".txt", ".md"]);
+    expect(compared(branches.IngestPdf)).toEqual([".pdf"]);
+    expect(compared(branches.IngestDocx)).toEqual([".docx"]);
+  });
+
+  it("rejects any other extension with a cause the API can show", () => {
+    const rejected = machine.States[machine.States.Ingest.Default];
+    expect(rejected.Type).toBe("Fail");
+    expect(rejected.Error).toBe("DocumentRejected");
+    // The API shows the errorMessage of a DocumentRejected cause; extract.FORMATS says the same.
+    expect(JSON.parse(rejected.Cause)).toEqual({ errorMessage: "Upload a PDF, TXT or MD file." });
+  });
+
+  it("joins every ingest branch into one sanitize step, then plans", () => {
+    for (const branch of ["IngestText", "IngestPdf", "IngestDocx"]) {
+      expect(states[branch].Next, branch).toBe("Sanitize");
+    }
+    expect(states.Sanitize.Next).toBe("Plan");
+    expect(states.Plan.Next).toBe("Videos");
+    expect(videos.End).toBe(true);
+  });
+
+  it("runs the videos in an inline Map over the plan's ids, with limited concurrency", () => {
+    expect(videos.Type).toBe("Map");
+    expect(videos.ItemsPath).toBe("$.video_ids");
+    expect(videos.MaxConcurrency).toBe(2);
+    expect(perVideo.ProcessorConfig?.Mode ?? "INLINE").toBe("INLINE");
+  });
+
+  it("runs Script, Narrate beside Map layout, Assemble, the chunks and Concat for each video", () => {
+    expect(sequence(perVideo)).toEqual(["Script", "NarrateAndMaps", "RenderProps", "Chunks", "Concat"]);
+    const parallel = perVideo.States.NarrateAndMaps;
+    expect(parallel.Type).toBe("Parallel");
+    expect((parallel.Branches as any[]).map(sequence)).toEqual([["Narrate"], ["Maps"]]);
+    expect(perVideo.States.Concat.End).toBe(true);
+  });
+
+  it("renders the chunks in an inline Map, bounded with the videos inside the account's Lambda concurrency", () => {
+    const chunks = perVideo.States.Chunks;
+    expect(chunks.Type).toBe("Map");
+    expect(chunks.ItemsPath).toBe("$.chunks");
+    expect(chunks.ItemProcessor.ProcessorConfig?.Mode ?? "INLINE").toBe("INLINE");
+    expect(sequence(chunks.ItemProcessor)).toEqual(["Render"]);
+    expect(chunks.MaxConcurrency).toBe(4);
+    // docs/PERFORMANCE.md: render Lambdas at once stay under a new account's 10, leaving room for the others.
+    expect(videos.MaxConcurrency * chunks.MaxConcurrency).toBeLessThanOrEqual(8);
+  });
+
+  it("never retries a failure that a retry cannot fix, a StageError included", () => {
+    for (const [name, task] of allTasks) {
+      const first = (task.Retry as Record<string, any>[])[0];
+      expect(first.ErrorEquals, name).toEqual(
+        expect.arrayContaining(["SpendLimitExceeded", "DocumentRejected", "StageError", "ChunkMissing"]),
+      );
+      expect(first.MaxAttempts, name).toBe(0);
+    }
+  });
+
+  it("runs Concat on the Render image, sized for the join", () => {
+    const functions = functionsByHandler(template);
+    const concat = functions["video/lambda/concat.handler"];
+    const render = functions["video/lambda/render.handler"];
+    expect(concat, "Concat function").toBeDefined();
+    expect(concat.Code.ImageUri).toEqual(render.Code.ImageUri);
+    expect(concat.MemorySize).toBe(1024);
+    expect(concat.Timeout).toBe(300);
+    expect(concat.EphemeralStorage.Size).toBe(2048);
+    expect(concat.LoggingConfig.LogGroup).toBeDefined();
+    expect(concat.LoggingConfig.LogGroup).not.toEqual(render.LoggingConfig.LogGroup);
+    expect(Object.keys(concat.Environment.Variables).sort()).toEqual(["BUCKET", "SPEND_LIMIT_USD"]);
   });
 });
 
