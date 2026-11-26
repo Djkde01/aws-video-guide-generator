@@ -5,8 +5,10 @@ document text. They come from their files in pipeline/prompts/.
 """
 
 import hashlib
+import json
 
 from video_guide import config, script, series
+from video_guide.catalog import CATALOG, setting_lines
 from video_guide.prompts import load_prompt
 
 SCRIPT_PROMPTS = (
@@ -31,8 +33,10 @@ def step_config() -> dict:
             "max_tokens": series.MAX_OUTPUT_TOKENS,
             "evaluator_max_tokens": series.EVALUATOR_MAX_TOKENS,
             "max_reruns": series.MAX_RERUNS,
+            # The settings the plan prompt lists are part of it.
             "prompt_sha256": _sha256(
-                *(load_prompt(name) for name in ("plan", "plan-feedback", "plan-evaluator"))
+                *(load_prompt(name) for name in ("plan", "plan-feedback", "plan-evaluator")),
+                setting_lines(),
             ),
         },
         "script": {
@@ -40,7 +44,11 @@ def step_config() -> dict:
             "max_tokens": script.MAX_OUTPUT_TOKENS,
             "evaluator_max_tokens": script.EVALUATOR_MAX_TOKENS,
             "max_rewrites": script.MAX_REWRITES,
-            "prompt_sha256": _sha256(*(load_prompt(name) for name in SCRIPT_PROMPTS)),
+            # The script prompt describes the video's setting, its props, the poses and the limits.
+            "prompt_sha256": _sha256(
+                *(load_prompt(name) for name in SCRIPT_PROMPTS),
+                json.dumps(CATALOG, sort_keys=True, ensure_ascii=False),
+            ),
         },
         "narrate": {
             "voice": config.NARRATION_VOICE,

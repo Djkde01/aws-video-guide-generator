@@ -22,6 +22,13 @@ from collections.abc import Iterator
 from dataclasses import dataclass, field
 from typing import Any
 
+from video_guide.catalog import (
+    MAX_LABEL_CHARS,
+    MAX_PROPS,
+    pose_lines,
+    prop_lines,
+    setting_description,
+)
 from video_guide.cost import CostLedger
 from video_guide.maps import (
     MAX_STEPS,
@@ -47,9 +54,10 @@ from video_guide.scenes import (
     MAX_PANEL_WORDS,
     MAX_REVIEW_LINES,
     MAX_TASKS,
+    PANEL_SETTING,
     drawn_scene,
 )
-from video_guide.schemas import SCRIPT_REVIEW_SCHEMA, SCRIPT_SCHEMA
+from video_guide.schemas import SCRIPT_REVIEW_SCHEMA, script_schema
 from video_guide.series import PlannedVideo
 from video_guide.terms import unexplained
 
@@ -104,6 +112,9 @@ MAX_REWRITES = 2
 EVALUATOR_MAX_TOKENS = 1_500
 # What each feedback line asks, in prompts/script-findings.md; the facts before it stay in code.
 FINDING_KEYS = ("quote_missing", "term_unexplained")
+# What the script prompt asks of the office's panel sits between these tags, and is left out of
+# the prompt of a video set anywhere else, as the panel is left out of its schema.
+PANEL_RULE = re.compile(r"<office_panel>\n?(.*?)</office_panel>\n?", re.DOTALL)
 
 
 class ScriptRejected(Exception):
@@ -176,12 +187,12 @@ def write_script(
     total: int,
 ) -> WrittenScript:
     fewest, most = cycles_for(video.minutes)
-    schema = copy.deepcopy(SCRIPT_SCHEMA)
+    schema = script_schema(video.setting)
     # Without bounds, the model often writes an extra cycle for a longer target.
     schema["properties"]["cycles"].update(minItems=fewest, maxItems=most)
     request = dict(
         system=fill(
-            load_prompt("script"),
+            _scene_rule(load_prompt("script"), video.setting),
             position=position,
             total=total,
             min_cycles=fewest,
@@ -200,12 +211,13 @@ def write_script(
             quote_words=QUOTE_WORDS_ASKED,
             zone_words=MAX_ZONE_WORDS,
             opener_rule=_opener_rule(total),
-            panel_words=MAX_PANEL_WORDS,
-            text_words=MAX_PANEL_TEXT_WORDS,
-            max_tasks=MAX_TASKS,
-            code_lines=MAX_CODE_LINES,
-            code_chars=MAX_CODE_CHARS,
-            review_lines=MAX_REVIEW_LINES,
+            setting=video.setting,
+            setting_description=setting_description(video.setting),
+            props=prop_lines(video.setting),
+            max_props=MAX_PROPS,
+            label_chars=MAX_LABEL_CHARS,
+            poses=pose_lines(),
+            **_panel_limits(video.setting),
         ),
         user=(
             data_block("video", f"Title: {video.title}\nSummary: {video.summary}")
@@ -221,7 +233,7 @@ def write_script(
     def assessed(answer: dict) -> tuple[dict, dict, list[Finding]]:
         """The answer, the script cleaned from it for reading, and what the checks find."""
         script = copy.deepcopy(answer)
-        return answer, script, _findings(script, target, document_text)
+        return answer, script, _findings(script, target, document_text, video.setting)
 
     answer, script, findings = assessed(call_structured(client, ledger, video_id, **request))
     for finding in findings:
@@ -277,11 +289,32 @@ def write_script(
     if kept is None:
         blocking = [finding for finding in findings if finding.blocking]
         raise ScriptRejected([f.rule for f in blocking], [f.message for f in blocking])
-    return dataclasses.replace(kept, rounds=rounds)
+    # Assemble reads the script alone, so it keeps the plan's setting and protagonist, which the
+    # model never writes: its schema names neither.
+    script = {**kept.script, "setting": video.setting, "protagonist": video.protagonist}
+    return dataclasses.replace(kept, script=script, rounds=rounds)
 
 
 def _asks(key: str, **values: object) -> str:
     return fill(load_keyed("script-findings", FINDING_KEYS)[key], **values)
+
+
+def _scene_rule(prompt: str, setting: str) -> str:
+    """The script prompt for a video in this setting: the panel's rule only in the office."""
+    return PANEL_RULE.sub(lambda found: found[1] if setting == PANEL_SETTING else "", prompt)
+
+
+def _panel_limits(setting: str) -> dict:
+    if setting != PANEL_SETTING:
+        return {}
+    return dict(
+        panel_words=MAX_PANEL_WORDS,
+        text_words=MAX_PANEL_TEXT_WORDS,
+        max_tasks=MAX_TASKS,
+        code_lines=MAX_CODE_LINES,
+        code_chars=MAX_CODE_CHARS,
+        review_lines=MAX_REVIEW_LINES,
+    )
 
 
 def _opener_rule(total: int) -> str:
@@ -387,9 +420,9 @@ def _remark_finding(remark: dict, cycles: int) -> Finding:
     return Finding("evaluator", f"A reviewer, on {where}: {remark['change']}", parts, False)
 
 
-def _findings(script: dict, target_words: int, document_text: str) -> list[Finding]:
+def _findings(script: dict, target_words: int, document_text: str, setting: str) -> list[Finding]:
     """Clean the script for reading, and list what its code checks find in it."""
-    _clean(script)
+    _clean(script, setting)
     for cycle in script["cycles"]:
         _align_anchors(cycle["concept"])
     findings = list(_broken_rules(script, target_words))
@@ -470,14 +503,14 @@ def _spliced(first: dict, rewrite: dict, parts: list[tuple[int, str]]) -> dict:
     return spliced
 
 
-def _clean(script: dict) -> None:
-    """Drop what is not read aloud, and keep each situation's scene as it may be drawn."""
+def _clean(script: dict, setting: str) -> None:
+    """Drop what is not read aloud, and keep each situation's scene as it may be drawn there."""
     script["opener"] = spoken(script["opener"])
     for cycle in script["cycles"]:
         for beat in BEATS:
             cycle[beat]["narration"] = spoken(FIELD_LEAK.sub("", cycle[beat]["narration"]))
         situation = cycle["situation"]
-        situation["scene"] = drawn_scene(situation["scene"], situation)
+        situation["scene"] = drawn_scene(situation["scene"], setting)
     for part in ("summary", "cta"):
         script["closing"][part] = spoken(script["closing"][part])
 

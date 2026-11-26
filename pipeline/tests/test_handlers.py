@@ -16,6 +16,7 @@ from video_guide import script as script_module
 from video_guide.cost import SpendLimitExceeded
 from video_guide.handlers import steps
 from video_guide.render import narrated_zones, plan_segments
+from video_guide.scenes import default_props
 from video_guide.script import ScriptRejected, transcript
 from video_guide.stage import StageError
 from video_guide.step_config import step_config
@@ -219,6 +220,8 @@ def test_plan_stores_the_plan_and_returns_its_key_and_the_video_ids(aws, monkeyp
                 "title": "Uno",
                 "summary": "S",
                 "minutes": 4,
+                "setting": "generic",
+                "protagonist": "female",
                 "position": 1,
                 "total": 1,
             }
@@ -303,6 +306,25 @@ def stored(s3, script, seconds=9.0):
 STORED = {"script_key": "videos/doc1-1/script.json", "timing_key": "videos/doc1-1/timing.json"}
 
 
+def test_script_draws_every_scene_in_the_setting_and_with_the_protagonist_of_the_plan(aws):
+    store_plan(aws["s3"], {**PLANNED, "setting": "clinic", "protagonist": "male"})
+    aws["s3"].objects["documents/doc1/text.txt"] = DOCUMENT.encode()
+    answer = script_without_findings()
+    shown = [{"id": "thermometer", "state": "fever", "label": "Fiebre"}]
+    for cycle in answer["cycles"]:
+        cycle["situation"]["scene"]["props"] = shown
+    answer["cycles"][0]["situation"]["scene"]["props"] = []
+    aws["bedrock-runtime"].texts = [json.dumps(answer), SCRIPT_PASSED]
+
+    state = steps.script(video_state(), None)
+
+    stored = json.loads(aws["s3"].objects[state["script_key"]])
+    assert (stored["setting"], stored["protagonist"]) == ("clinic", "male")
+    scenes = [cycle["situation"]["scene"] for cycle in stored["cycles"]]
+    assert scenes[0]["props"] == default_props("clinic")
+    assert all(scene["props"] == shown for scene in scenes[1:])
+
+
 def test_script_reads_its_video_by_id_and_stores_the_script_its_loop_settled_on(aws):
     aws["s3"].objects["documents/doc1/text.txt"] = DOCUMENT.encode()
     # The first answer says TXT and MD unexplained; the rewrite explains them.
@@ -318,7 +340,8 @@ def test_script_reads_its_video_by_id_and_stores_the_script_its_loop_settled_on(
     assert state == {**video_state(), "script_key": "videos/doc1-1/script.json"}
     stored = json.loads(aws["s3"].objects[state["script_key"]])
     assert len(stored["cycles"]) == 9
-    assert "protagonist" not in stored
+    # A plan stored with no setting reads as the fallback setting and the first protagonist.
+    assert (stored["setting"], stored["protagonist"]) == ("generic", "female")
     first = stored["cycles"][0]["situation"]
     assert first["scene"] == recorded_script()["cycles"][0]["situation"]["scene"]
     assert "TXT, es decir, texto plano, o MD, es decir, Markdown." in json.dumps(

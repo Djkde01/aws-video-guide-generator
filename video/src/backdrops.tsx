@@ -5,8 +5,10 @@ import { SCENE_COLORS as C } from "./theme";
 // hangs on the wall), a middle layer (furniture), where the figure stands, and three places for props
 // at different depths. The component decides all of it; the model only names the setting and props.
 // Layers move at different speeds under the camera, so each prop sits in the layer of what holds it.
+// holds lists the placements of the catalog (floor, surface, wall) a slot can take, by what the
+// backdrop draws under it.
 export type Layer = "back" | "mid" | "front";
-export type Slot = { x: number; y: number; scale: number; layer: Layer };
+export type Slot = { x: number; y: number; scale: number; layer: Layer; holds: string[] };
 type Part = (props: { frame: number }) => ReactNode;
 export type Layout = { figure: { x: number; y: number }; slots: Slot[]; Back: Part; Mid: Part };
 
@@ -37,9 +39,9 @@ const Window = ({ x, y }: { x: number; y: number }) => (
 const office: Layout = {
   figure: { x: 540, y: 1000 },
   slots: [
-    { x: 1060, y: 720, scale: 0.8, layer: "mid" },
-    { x: 1500, y: 800, scale: 0.8, layer: "mid" },
-    { x: 1770, y: 1045, scale: 0.9, layer: "front" },
+    { x: 1060, y: 720, scale: 0.8, layer: "mid", holds: ["surface"] },
+    { x: 1500, y: 800, scale: 0.8, layer: "mid", holds: ["floor"] },
+    { x: 1770, y: 1045, scale: 0.9, layer: "front", holds: ["floor"] },
   ],
   Back: () => (
     <>
@@ -62,9 +64,9 @@ const office: Layout = {
 const lab: Layout = {
   figure: { x: 520, y: 1000 },
   slots: [
-    { x: 960, y: 930, scale: 0.9, layer: "mid" },
-    { x: 1390, y: 720, scale: 0.8, layer: "mid" },
-    { x: 1780, y: 1045, scale: 0.9, layer: "front" },
+    { x: 960, y: 930, scale: 0.9, layer: "mid", holds: ["floor"] },
+    { x: 1390, y: 720, scale: 0.8, layer: "mid", holds: ["surface"] },
+    { x: 1780, y: 1045, scale: 0.9, layer: "front", holds: ["floor"] },
   ],
   Back: () => (
     <>
@@ -92,9 +94,9 @@ const lab: Layout = {
 const clinic: Layout = {
   figure: { x: 520, y: 1000 },
   slots: [
-    { x: 1000, y: 800, scale: 0.8, layer: "mid" },
-    { x: 1490, y: 560, scale: 0.55, layer: "back" },
-    { x: 1770, y: 1045, scale: 0.9, layer: "front" },
+    { x: 1000, y: 800, scale: 0.8, layer: "mid", holds: ["surface"] },
+    { x: 1490, y: 560, scale: 0.55, layer: "back", holds: ["wall", "surface"] },
+    { x: 1770, y: 1045, scale: 0.9, layer: "front", holds: ["floor"] },
   ],
   Back: () => (
     <>
@@ -130,9 +132,9 @@ const clinic: Layout = {
 const classroom: Layout = {
   figure: { x: 480, y: 1000 },
   slots: [
-    { x: 1060, y: 800, scale: 0.8, layer: "mid" },
-    { x: 1700, y: 520, scale: 0.55, layer: "back" },
-    { x: 1470, y: 1045, scale: 0.9, layer: "front" },
+    { x: 1060, y: 800, scale: 0.8, layer: "mid", holds: ["surface"] },
+    { x: 1700, y: 520, scale: 0.55, layer: "back", holds: ["surface", "wall"] },
+    { x: 1470, y: 1045, scale: 0.9, layer: "front", holds: ["floor"] },
   ],
   Back: () => (
     <>
@@ -158,9 +160,9 @@ const classroom: Layout = {
 const site: Layout = {
   figure: { x: 520, y: 1010 },
   slots: [
-    { x: 1040, y: 880, scale: 0.85, layer: "mid" },
-    { x: 1450, y: 735, scale: 0.55, layer: "back" },
-    { x: 1760, y: 1045, scale: 0.9, layer: "front" },
+    { x: 1040, y: 880, scale: 0.85, layer: "mid", holds: ["floor"] },
+    { x: 1450, y: 735, scale: 0.55, layer: "back", holds: ["floor"] },
+    { x: 1760, y: 1045, scale: 0.9, layer: "front", holds: ["floor"] },
   ],
   Back: ({ frame }) => (
     <>
@@ -187,9 +189,9 @@ const site: Layout = {
 const generic: Layout = {
   figure: { x: 520, y: 1000 },
   slots: [
-    { x: 1050, y: 820, scale: 0.8, layer: "mid" },
-    { x: 1430, y: 760, scale: 0.65, layer: "back" },
-    { x: 1750, y: 1045, scale: 0.9, layer: "front" },
+    { x: 1050, y: 820, scale: 0.8, layer: "mid", holds: ["surface"] },
+    { x: 1430, y: 760, scale: 0.65, layer: "back", holds: ["floor"] },
+    { x: 1750, y: 1045, scale: 0.9, layer: "front", holds: ["floor"] },
   ],
   Back: () => (
     <>

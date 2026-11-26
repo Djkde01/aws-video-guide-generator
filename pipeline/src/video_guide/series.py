@@ -8,6 +8,13 @@ import json
 from dataclasses import dataclass, field
 from typing import Any
 
+from video_guide.catalog import (
+    FALLBACK_SETTING,
+    PROTAGONISTS,
+    protagonist_of,
+    setting_lines,
+    setting_of,
+)
 from video_guide.cost import CostLedger
 from video_guide.limits import Limits
 from video_guide.model_call import call_structured, data_block, document_block
@@ -25,6 +32,9 @@ class PlannedVideo:
     title: str
     summary: str
     minutes: int
+    # The place every situation of the video happens in, and the person in it, from the catalog.
+    setting: str = FALLBACK_SETTING
+    protagonist: str = PROTAGONISTS[0]
 
 
 @dataclass(frozen=True)
@@ -49,17 +59,20 @@ def _checked(response: dict, limits: Limits) -> list[PlannedVideo] | str:
             title=video["title"],
             summary=video["summary"],
             minutes=int(min(max(video["minutes"], limits.min_minutes), limits.max_minutes)),
+            setting=setting_of(video.get("setting")),
+            protagonist=protagonist_of(video.get("protagonist")),
         )
         for video in videos
     ]
 
 
-def _with_limits(prompt: str, limits: Limits) -> str:
+def _with_limits(prompt: str, limits: Limits, **values: object) -> str:
     return fill(
         load_prompt(prompt),
         max_videos=limits.max_videos,
         min_minutes=limits.min_minutes,
         max_minutes=limits.max_minutes,
+        **values,
     )
 
 
@@ -104,7 +117,9 @@ def plan_series(
     client: Any, ledger: CostLedger, document_id: str, document_text: str, limits: Limits
 ) -> SeriesPlan:
     request = {
-        "system": _with_limits("plan", limits),
+        "system": _with_limits(
+            "plan", limits, settings=setting_lines(), protagonists=", ".join(PROTAGONISTS)
+        ),
         "user": document_block(document_text),
         "schema": SERIES_SCHEMA,
         "schema_name": "series_plan",

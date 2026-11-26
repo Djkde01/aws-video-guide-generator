@@ -4,9 +4,9 @@ from itertools import pairwise
 
 import pytest
 
+from video_guide.catalog import PROTAGONISTS
 from video_guide.narration import MAX_ZONE_WORDS, anchor_at
 from video_guide.render import narrated_zones, plan_segments
-from video_guide.scenes import FIGURE
 from video_guide.script import narrated_segments, transcript
 
 
@@ -22,7 +22,7 @@ def of(segments, prefix):
 # AC-script-visuals: what each beat shows.
 
 
-def test_beat_visual_each_situation_shows_its_vector_scene_with_the_fixed_figure(script):
+def test_beat_visual_each_situation_shows_its_vector_scene_and_its_props(script):
     segments = plan_segments(script)
 
     for number, cycle in enumerate(script["cycles"], start=1):
@@ -30,8 +30,9 @@ def test_beat_visual_each_situation_shows_its_vector_scene_with_the_fixed_figure
         assert shown
         for segment in shown:
             assert (segment.visual, segment.zooms) == (f"illustration-{number}", True)
-            assert segment.scene["protagonist"] == FIGURE
-            assert segment.scene["panel"] == cycle["situation"]["scene"]["panel"]
+            # A script with no stored protagonist draws the first one.
+            assert segment.scene["protagonist"] == PROTAGONISTS[0]
+            assert segment.scene["props"] == cycle["situation"]["scene"]["props"]
             assert segment.card is None and segment.map is None
 
 

@@ -19,6 +19,7 @@ from video_guide.render import (
     statement,
 )
 from video_guide.render_props import FPS, SHOWN_BEFORE, chunk_ranges, render_props
+from video_guide.scenes import default_props
 from video_guide.script import WORD_TOLERANCE, shows_map
 from video_guide.stage import StageError
 
@@ -583,3 +584,43 @@ def test_chain_map_video_fixture_is_what_the_pipeline_plans_for_the_third_cycle(
     planned = render_props(segments, timing(script), lay_out(script), "videos/v/audio")
 
     assert json.loads(fixture.read_text()) == planned
+
+
+def scene_shots(s3):
+    return [shot["scene"] for shot in json.loads(s3.objects[PROPS_KEY])["shots"]
+            if shot["kind"] == "scene"]  # fmt: skip
+
+
+def test_setting_assemble_draws_every_scene_shot_in_the_setting_the_script_stage_stored(
+    aws, recorded
+):
+    script = json.loads(recorded("script_cycles"))
+    stored_for_assemble(aws["s3"], {**script, "setting": "generic", "protagonist": "male"})
+
+    steps.render_props(assemble_event(), None)
+
+    scenes = scene_shots(aws["s3"])
+    asked = [cycle["situation"]["scene"] for cycle in script["cycles"]]
+    assert len(scenes) == len(asked)
+    for drawn, wanted in zip(scenes, asked, strict=True):
+        # Written explicitly on every shot: video/ reads a scene with no setting as the office.
+        assert (drawn["setting"], drawn["protagonist"]) == ("generic", "male")
+        assert drawn["props"] == wanted["props"]
+        assert drawn.get("pose") == wanted.get("pose")
+        assert "panel" not in drawn
+
+
+def test_setting_assemble_plans_a_script_stored_before_settings_without_error(aws, recorded):
+    script = json.loads(recorded("script_cycles"))
+    panel = {"kind": "tasks", "title": "", "items": [{"text": "Probar", "state": "pending"}],
+             "lines": [], "outcome": "success", "text": ""}  # fmt: skip
+    for cycle in script["cycles"]:
+        cycle["situation"]["scene"] = {"mood": "neutral", "companion": "none", "panel": panel}
+    stored_for_assemble(aws["s3"], script)
+
+    steps.render_props(assemble_event(), None)
+
+    for drawn in scene_shots(aws["s3"]):
+        assert (drawn["setting"], drawn["protagonist"]) == ("generic", "female")
+        assert drawn["props"] == default_props("generic")
+        assert "panel" not in drawn

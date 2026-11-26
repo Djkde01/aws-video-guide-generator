@@ -10,11 +10,12 @@ from pathlib import Path
 import jsonschema
 import pytest
 
-from video_guide import config, prompts
+from video_guide import catalog, config, prompts
 from video_guide.cost import CostLedger
 from video_guide.model_call import ModelResponseInvalid
 from video_guide.quotes import quote_in_document
-from video_guide.schemas import SCRIPT_SCHEMA
+from video_guide.scenes import MAX_CODE_CHARS
+from video_guide.schemas import script_schema
 from video_guide.script import FINDING_KEYS, write_script
 from video_guide.series import PlannedVideo, plan_series
 from video_guide.stage import StageError
@@ -93,14 +94,51 @@ def test_editing_a_plan_prompt_file_changes_the_plan_hash_and_no_other(edited, n
     assert after["script"] == before["script"]
 
 
+def test_editing_a_setting_description_changes_the_plan_and_script_hashes(monkeypatch):
+    # The plan prompt lists the settings, and the script prompt describes the video's own.
+    before = step_config()
+
+    settings = [dict(setting) for setting in catalog.CATALOG["settings"]]
+    settings[0]["description"] += " More."
+    monkeypatch.setitem(catalog.CATALOG, "settings", settings)
+    after = step_config()
+
+    assert after["plan"]["prompt_sha256"] != before["plan"]["prompt_sha256"]
+    assert after["script"]["prompt_sha256"] != before["script"]["prompt_sha256"]
+
+
+@pytest.mark.parametrize("edit", ["prop", "pose", "limit"])
+def test_editing_a_prop_a_pose_or_a_limit_changes_the_script_hash_and_no_other(monkeypatch, edit):
+    # The script prompt lists the setting's props, the poses and the limits.
+    before = step_config()
+
+    edited_catalog = json.loads(json.dumps(catalog.CATALOG))
+    if edit == "prop":
+        edited_catalog["settings"][1]["props"][0]["description"] += " More."
+    elif edit == "pose":
+        edited_catalog["poses"][0]["description"] += " More."
+    else:
+        edited_catalog["limits"]["label_chars"] += 1
+    for key, value in edited_catalog.items():
+        monkeypatch.setitem(catalog.CATALOG, key, value)
+    after = step_config()
+
+    assert after["script"]["prompt_sha256"] != before["script"]["prompt_sha256"]
+    assert after["plan"] == before["plan"]
+
+
 def test_the_plan_request_sends_the_prompt_file_as_written(edited, fake_bedrock):
-    (edited / "plan.md").write_text("Plan at most {max_videos}, {min_minutes} to {max_minutes}.")
+    (edited / "plan.md").write_text(
+        "Plan at most {max_videos}, {min_minutes} to {max_minutes}.\n{settings}\n{protagonists}"
+    )
     (edited / "plan-evaluator.md").write_text("Check {max_videos}, {min_minutes} to {max_minutes}.")
     client = fake_bedrock(ONE_VIDEO, PASSED)
 
     plan_series(client, CostLedger(Decimal(50)), "doc", "Text", config.DEMO_LIMITS)
 
-    assert client.requests[0]["system"][0]["text"] == "Plan at most 1, 3 to 4."
+    assert client.requests[0]["system"][0]["text"] == (
+        f"Plan at most 1, 3 to 4.\n{catalog.setting_lines()}\n{', '.join(catalog.PROTAGONISTS)}"
+    )
     assert client.requests[1]["system"][0]["text"] == "Check 1, 3 to 4."
 
 
@@ -172,12 +210,28 @@ def test_the_script_prompts_hold_the_placeholders_the_code_fills():
     assert "{feedback}" in feedback and "{parts}" in feedback
 
 
+@pytest.mark.parametrize("setting", catalog.SETTINGS)
+def test_the_script_prompt_asks_for_the_panel_only_in_the_office(fake_bedrock, setting):
+    client = fake_bedrock(json.dumps({"cycles": []}))
+    video = PlannedVideo(title="T", summary="S", minutes=5, setting=setting)
+
+    with contextlib.suppress(ModelResponseInvalid):
+        write_script(client, CostLedger(Decimal(50)), "v", "D", video, position=1, total=1)
+
+    sent = client.requests[0]["system"][0]["text"]
+    assert "office_panel>" not in sent and not re.search(r"\{[a-z_]+\}", sent.split("<example")[0])
+    assert all(f"{p['id']}:" in sent for p in catalog.props_in(setting))
+    # The panel's own limits are filled only where its rule is kept.
+    assert (f"{MAX_CODE_CHARS} characters" in sent) == (setting == "office")
+
+
 def test_the_script_example_is_two_chained_cycles_the_script_schema_accepts():
     text = prompts.load_prompt("script")
     example = re.search(r"<example_script>\n(.*)\n</example_script>", text, re.DOTALL)[1]
     written = json.loads(example)
 
-    jsonschema.validate(written, SCRIPT_SCHEMA)
+    # Its document is about an MRI magnet, so the video is set in the lab.
+    jsonschema.validate(written, script_schema("lab"))
     assert len(written["cycles"]) == 2
     assert "<example_document>" in text
     # Its quote comes from its own document, as a real script's must.

@@ -2,11 +2,16 @@ import data from "./settings.json";
 
 // The closed catalog of settings and their props. settings.json is the single source: the pipeline
 // reads the same file to describe the settings to the model and to check what it chose.
-export type CatalogProp = { id: string; description: string; states: string[] };
+// placement says what holds a prop (one of placements; none or an unknown one is the first, floor),
+// so the stage can put it in a place that fits it rather than by its order in the scene.
+export type CatalogProp = { id: string; description: string; states: string[]; placement?: string };
 export type CatalogSetting = { id: string; description: string; props: CatalogProp[] };
 export type Catalog = {
   limits: { props_per_scene: number; label_chars: number };
   fallback: string;
+  // The people a scene can draw as its protagonist; the pipeline's Plan stage picks one per video.
+  protagonists: string[];
+  placements: string[];
   poses: { id: string; description: string }[];
   pose_for_mood: Record<string, string>;
   settings: CatalogSetting[];
@@ -24,16 +29,25 @@ const FALLBACK = CATALOG.settings.find((setting) => setting.id === CATALOG.fallb
 export const settingOf = (name: string | undefined) =>
   CATALOG.settings.find((setting) => setting.id === (name ?? "office")) ?? FALLBACK;
 
-export type PlacedProp = { id: string; state: string; label: string };
+export type PlacedProp = { id: string; state: string; label: string; placement: string };
 
-/** The props a scene names that its setting owns, up to the limit; an unknown state shows the first one. */
+/** Where a prop belongs: its placement if the catalog knows it, otherwise the first one. */
+export const placementOf = (prop: CatalogProp) => CATALOG.placements.find((placement) => placement === prop.placement) ?? CATALOG.placements[0];
+
+/**
+ * The props a scene names that its setting owns, up to the limit; an unknown state shows the first one.
+ * The id, state and placement are the catalog's own strings, found by comparing, never the scene's;
+ * a label is only ever drawn as text.
+ */
 export const propsOf = (setting: CatalogSetting, named: { id: string; state: string; label: string }[] = []): PlacedProp[] =>
   named
     .flatMap((wanted) => {
       const prop = setting.props.find((candidate) => candidate.id === wanted.id);
       if (!prop) return [];
       const state = prop.states.find((candidate) => candidate === wanted.state) ?? prop.states[0];
-      return [{ id: prop.id, state, label: typeof wanted.label === "string" ? wanted.label : "" }];
+      // The pipeline cuts a label at a word; this only keeps any other from running off the frame.
+      const label = typeof wanted.label === "string" ? wanted.label.slice(0, CATALOG.limits.label_chars) : "";
+      return [{ id: prop.id, state, label, placement: placementOf(prop) }];
     })
     .slice(0, CATALOG.limits.props_per_scene);
 

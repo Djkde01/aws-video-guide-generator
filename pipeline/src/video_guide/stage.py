@@ -11,6 +11,8 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 
+from video_guide.catalog import protagonist_of, setting_of
+
 # Both become part of an S3 key, so neither may hold a slash, a dot or anything else.
 STAGE_NAME = re.compile(r"[a-z][a-z_]{0,31}")
 # A document id, or a video id: the document id and the video's position in the series, and
@@ -40,10 +42,18 @@ def read_json(s3: Any, key: str) -> Any:
 
 
 def planned_video(s3: Any, plan_key: str, video_id: str, stage: str) -> dict:
-    """The Plan stage's entry for one video, read from plan.json by its id."""
+    """The Plan stage's entry for one video, read from plan.json by its id.
+
+    A plan stored before settings existed, or naming one the catalog no longer holds, reads as
+    the fallback setting and the first protagonist.
+    """
     for video in read_json(s3, plan_key)["videos"]:
         if video["video_id"] == video_id:
-            return video
+            return {
+                **video,
+                "setting": setting_of(video.get("setting")),
+                "protagonist": protagonist_of(video.get("protagonist")),
+            }
     raise StageError(stage, f"The plan at {plan_key} holds no video {video_id}.")
 
 

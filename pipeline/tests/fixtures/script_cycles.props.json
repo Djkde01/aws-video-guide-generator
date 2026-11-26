@@ -28,22 +28,23 @@
    "from": 136,
    "frames": 210,
    "scene": {
+    "setting": "generic",
     "protagonist": "female",
     "companion": "",
     "mood": "puzzled",
-    "panel": {
-     "kind": "tasks",
-     "title": "Cambio",
-     "items": [
-      {
-       "text": "Probar a mano",
-       "state": "pending"
-      }
-     ],
-     "lines": [],
-     "outcome": "success",
-     "text": ""
-    }
+    "pose": "think",
+    "props": [
+     {
+      "id": "box",
+      "state": "open",
+      "label": "Tu cambio"
+     },
+     {
+      "id": "clock",
+      "state": "late",
+      "label": "Pruebas a mano"
+     }
+    ]
    }
   },
   {
@@ -250,17 +251,22 @@
    "from": 1228,
    "frames": 169,
    "scene": {
+    "setting": "generic",
     "protagonist": "female",
     "companion": "robot",
     "mood": "focused",
-    "panel": {
-     "kind": "result",
-     "title": "Pruebas del cambio",
-     "items": [],
-     "lines": [],
-     "outcome": "success",
-     "text": "Todas pasan"
-    }
+    "props": [
+     {
+      "id": "sign",
+      "state": "ok",
+      "label": "Pruebas automáticas"
+     },
+     {
+      "id": "lamp",
+      "state": "on",
+      "label": "Cada cambio"
+     }
+    ]
    }
   },
   {
@@ -331,26 +337,22 @@
    "from": 2163,
    "frames": 168,
    "scene": {
+    "setting": "generic",
     "protagonist": "female",
     "companion": "",
     "mood": "focused",
-    "panel": {
-     "kind": "tasks",
-     "title": "Pruebas",
-     "items": [
-      {
-       "text": "Rápidas primero",
-       "state": "done"
-      },
-      {
-       "text": "Lentas después",
-       "state": "pending"
-      }
-     ],
-     "lines": [],
-     "outcome": "success",
-     "text": ""
-    }
+    "props": [
+     {
+      "id": "scale",
+      "state": "tipped",
+      "label": "Rápidas primero"
+     },
+     {
+      "id": "clock",
+      "state": "early",
+      "label": "Segundos"
+     }
+    ]
    }
   },
   {
@@ -947,17 +949,23 @@
    "from": 2720,
    "frames": 157,
    "scene": {
+    "setting": "generic",
     "protagonist": "female",
     "companion": "male",
     "mood": "neutral",
-    "panel": {
-     "kind": "message",
-     "title": "Equipo",
-     "items": [],
-     "lines": [],
-     "outcome": "success",
-     "text": "¿Cuándo damos esto por terminado?"
-    }
+    "pose": "present",
+    "props": [
+     {
+      "id": "box",
+      "state": "closed",
+      "label": "Criterios"
+     },
+     {
+      "id": "sign",
+      "state": "ok",
+      "label": "Terminado"
+     }
+    ]
    }
   },
   {
@@ -1573,20 +1581,22 @@
    "from": 3318,
    "frames": 158,
    "scene": {
+    "setting": "generic",
     "protagonist": "female",
     "companion": "",
     "mood": "happy",
-    "panel": {
-     "kind": "code",
-     "title": "resultado.txt",
-     "items": [],
-     "lines": [
-      "criterio 1: pasa",
-      "criterio 2: pasa"
-     ],
-     "outcome": "success",
-     "text": ""
-    }
+    "props": [
+     {
+      "id": "box",
+      "state": "closed",
+      "label": "Evidencia"
+     },
+     {
+      "id": "sign",
+      "state": "ok",
+      "label": "Prueba pasada"
+     }
+    ]
    }
   },
   {
@@ -2183,19 +2193,23 @@
    "from": 3896,
    "frames": 136,
    "scene": {
+    "setting": "generic",
     "protagonist": "female",
     "companion": "male",
     "mood": "focused",
-    "panel": {
-     "kind": "review",
-     "title": "Falta un caso de error",
-     "items": [],
-     "lines": [
-      "def guardar(datos):"
-     ],
-     "outcome": "warning",
-     "text": "¿Qué pasa si datos está vacío?"
-    }
+    "pose": "point",
+    "props": [
+     {
+      "id": "lamp",
+      "state": "on",
+      "label": "Revisión"
+     },
+     {
+      "id": "sign",
+      "state": "failed",
+      "label": "Falta un caso de error"
+     }
+    ]
    }
   },
   {
@@ -2268,30 +2282,22 @@
    "from": 4694,
    "frames": 157,
    "scene": {
+    "setting": "generic",
     "protagonist": "female",
     "companion": "",
     "mood": "neutral",
-    "panel": {
-     "kind": "tasks",
-     "title": "Partes",
-     "items": [
-      {
-       "text": "Interfaz",
-       "state": "done"
-      },
-      {
-       "text": "Datos",
-       "state": "done"
-      },
-      {
-       "text": "Pagos",
-       "state": "pending"
-      }
-     ],
-     "lines": [],
-     "outcome": "success",
-     "text": ""
-    }
+    "props": [
+     {
+      "id": "box",
+      "state": "open",
+      "label": "Interfaz"
+     },
+     {
+      "id": "scale",
+      "state": "balanced",
+      "label": "Datos y pagos"
+     }
+    ]
    }
   },
   {
@@ -2888,17 +2894,22 @@
    "from": 5240,
    "frames": 168,
    "scene": {
+    "setting": "generic",
     "protagonist": "female",
     "companion": "male",
     "mood": "happy",
-    "panel": {
-     "kind": "result",
-     "title": "Cambio revisado",
-     "items": [],
-     "lines": [],
-     "outcome": "success",
-     "text": "Aprobado por la suplente"
-    }
+    "props": [
+     {
+      "id": "sign",
+      "state": "ok",
+      "label": "Cambio revisado"
+     },
+     {
+      "id": "lamp",
+      "state": "on",
+      "label": "Suplente"
+     }
+    ]
    }
   },
   {
@@ -3495,20 +3506,23 @@
    "from": 5817,
    "frames": 137,
    "scene": {
+    "setting": "generic",
     "protagonist": "female",
     "companion": "",
     "mood": "focused",
-    "panel": {
-     "kind": "code",
-     "title": "guia.md",
-     "items": [],
-     "lines": [
-      "# Reglas de revisión",
-      "1. Cada cambio con prueba"
-     ],
-     "outcome": "success",
-     "text": ""
-    }
+    "pose": "hold",
+    "props": [
+     {
+      "id": "box",
+      "state": "closed",
+      "label": "Reglas de revisión"
+     },
+     {
+      "id": "lamp",
+      "state": "on",
+      "label": "Guía"
+     }
+    ]
    }
   },
   {

@@ -16,6 +16,7 @@ from itertools import pairwise
 
 import jsonschema
 
+from video_guide.catalog import protagonist_of, setting_of
 from video_guide.maps import MIN_TEXT_PX, MapError, card_steps, map_layout, parts_of, stages_of
 from video_guide.narration import anchor_zones, zones
 from video_guide.scenes import scene_props
@@ -188,8 +189,12 @@ def plan_segments(script: dict, chained: bool = False) -> list[Segment]:
 
     The opener and the call to action are read over a statement card of their own text. Chained,
     a concept with no map of its own shows the video's chain of concepts instead of its card.
+    Every scene is drawn in the setting and with the protagonist the Script stage stored from the
+    plan; a script stored before settings existed has neither, and gets the catalog's fallbacks.
     """
     chain = chain_map(script) if chained else None
+    setting = setting_of(script.get("setting"))
+    protagonist = protagonist_of(script.get("protagonist"))
     segments = []
     if script["opener"].strip():
         opener = script["opener"]
@@ -197,7 +202,7 @@ def plan_segments(script: dict, chained: bool = False) -> list[Segment]:
     for number, cycle in enumerate(script["cycles"], start=1):
         keyed = _cycle_zones(number, cycle)
         situation = cycle["situation"]
-        drawn = scene_props(situation["scene"], situation)
+        drawn = scene_props(situation["scene"], setting, protagonist)
         segments += [
             Segment(key, piece, f"illustration-{number}", True, scene=drawn)
             for key, piece in keyed["situation"]

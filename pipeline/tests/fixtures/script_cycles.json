@@ -5,7 +5,7 @@
     {
       "situation": {
         "narration": "Imagina que cambias una función y, para saber si funciona, abres la aplicación y la pruebas a mano cada vez.",
-        "scene": {"mood": "puzzled", "companion": "none", "panel": {"kind": "tasks", "title": "Cambio", "items": [{"text": "Probar a mano", "state": "pending"}], "lines": [], "outcome": "success", "text": ""}}
+        "scene": {"mood": "puzzled", "companion": "none", "pose": "think", "props": [{"id": "box", "state": "open", "label": "Tu cambio"}, {"id": "clock", "state": "late", "label": "Pruebas a mano"}]}
       },
       "concept": {
         "name": "Desarrollo guiado por pruebas",
@@ -22,7 +22,7 @@
     {
       "situation": {
         "narration": "Entonces haces que una máquina corra todas las pruebas cada vez que alguien sube un cambio.",
-        "scene": {"mood": "focused", "companion": "robot", "panel": {"kind": "result", "title": "Pruebas del cambio", "items": [], "lines": [], "outcome": "success", "text": "Todas pasan"}}
+        "scene": {"mood": "focused", "companion": "robot", "props": [{"id": "sign", "state": "ok", "label": "Pruebas automáticas"}, {"id": "lamp", "state": "on", "label": "Cada cambio"}]}
       },
       "concept": {
         "name": "Integración continua",
@@ -39,7 +39,7 @@
     {
       "situation": {
         "narration": "Así que separas las pruebas rápidas de las lentas, y corres primero las que tardan segundos.",
-        "scene": {"mood": "focused", "companion": "none", "panel": {"kind": "tasks", "title": "Pruebas", "items": [{"text": "Rápidas primero", "state": "done"}, {"text": "Lentas después", "state": "pending"}], "lines": [], "outcome": "success", "text": ""}}
+        "scene": {"mood": "focused", "companion": "none", "props": [{"id": "scale", "state": "tipped", "label": "Rápidas primero"}, {"id": "clock", "state": "early", "label": "Segundos"}]}
       },
       "concept": {
         "name": "Pirámide de pruebas",
@@ -56,7 +56,7 @@
     {
       "situation": {
         "narration": "Entonces escribes antes de empezar qué tiene que pasar para dar el trabajo por terminado.",
-        "scene": {"mood": "neutral", "companion": "teammate", "panel": {"kind": "message", "title": "Equipo", "items": [], "lines": [], "outcome": "success", "text": "¿Cuándo damos esto por terminado?"}}
+        "scene": {"mood": "neutral", "companion": "teammate", "pose": "present", "props": [{"id": "box", "state": "closed", "label": "Criterios"}, {"id": "sign", "state": "ok", "label": "Terminado"}]}
       },
       "concept": {
         "name": "Criterio de aceptación",
@@ -73,7 +73,7 @@
     {
       "situation": {
         "narration": "Así que guardas, junto a cada cambio, la salida de la prueba que lo cerró.",
-        "scene": {"mood": "happy", "companion": "none", "panel": {"kind": "code", "title": "resultado.txt", "items": [], "lines": ["criterio 1: pasa", "criterio 2: pasa"], "outcome": "success", "text": ""}}
+        "scene": {"mood": "happy", "companion": "none", "props": [{"id": "box", "state": "closed", "label": "Evidencia"}, {"id": "sign", "state": "ok", "label": "Prueba pasada"}]}
       },
       "concept": {
         "name": "Evidencia",
@@ -90,7 +90,7 @@
     {
       "situation": {
         "narration": "Entonces pides que otra persona lea cada cambio antes de unirlo al proyecto.",
-        "scene": {"mood": "focused", "companion": "teammate", "panel": {"kind": "review", "title": "Falta un caso de error", "items": [], "lines": ["def guardar(datos):"], "outcome": "warning", "text": "¿Qué pasa si datos está vacío?"}}
+        "scene": {"mood": "focused", "companion": "teammate", "pose": "point", "props": [{"id": "lamp", "state": "on", "label": "Revisión"}, {"id": "sign", "state": "failed", "label": "Falta un caso de error"}]}
       },
       "concept": {
         "name": "Revisión de código",
@@ -107,7 +107,7 @@
     {
       "situation": {
         "narration": "Así que repartes el proyecto en partes y cada una tiene a alguien a cargo.",
-        "scene": {"mood": "neutral", "companion": "none", "panel": {"kind": "tasks", "title": "Partes", "items": [{"text": "Interfaz", "state": "done"}, {"text": "Datos", "state": "done"}, {"text": "Pagos", "state": "pending"}], "lines": [], "outcome": "success", "text": ""}}
+        "scene": {"mood": "neutral", "companion": "none", "props": [{"id": "box", "state": "open", "label": "Interfaz"}, {"id": "scale", "state": "balanced", "label": "Datos y pagos"}]}
       },
       "concept": {
         "name": "Dueño único",
@@ -124,7 +124,7 @@
     {
       "situation": {
         "narration": "Entonces nombras a una segunda persona que conoce esa parte y puede revisar en su lugar.",
-        "scene": {"mood": "happy", "companion": "teammate", "panel": {"kind": "result", "title": "Cambio revisado", "items": [], "lines": [], "outcome": "success", "text": "Aprobado por la suplente"}}
+        "scene": {"mood": "happy", "companion": "teammate", "props": [{"id": "sign", "state": "ok", "label": "Cambio revisado"}, {"id": "lamp", "state": "on", "label": "Suplente"}]}
       },
       "concept": {
         "name": "Suplente",
@@ -141,7 +141,7 @@
     {
       "situation": {
         "narration": "Así que escribes las reglas de revisión en un documento que todos leen.",
-        "scene": {"mood": "focused", "companion": "none", "panel": {"kind": "code", "title": "guia.md", "items": [], "lines": ["# Reglas de revisión", "1. Cada cambio con prueba"], "outcome": "success", "text": ""}}
+        "scene": {"mood": "focused", "companion": "none", "pose": "hold", "props": [{"id": "box", "state": "closed", "label": "Reglas de revisión"}, {"id": "lamp", "state": "on", "label": "Guía"}]}
       },
       "concept": {
         "name": "Guía de estilo",

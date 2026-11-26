@@ -77,6 +77,7 @@ The media bucket and the site bucket must be emptied by hand before `cdk destroy
 ## Untrusted input
 
 - **Uploaded documents** can contain instructions aimed at the model. Treat document text as data in prompts, and treat model output as untrusted: validate it against its schema and verify quotes in code.
+- **Setting, prop, state and pose names** are model output, or come from a stored plan or script. They only ever select from the closed catalog (`video/src/settings.json`): the pipeline and `video/src/catalog.ts` compare each name with the catalog's ids and keep the catalog's own string, so a name never becomes a key, a path, a URL or a lookup outside it, and anything else is dropped or falls back. A prop's label is text, cut to the catalog's limit, and reaches the scene only as a React text node.
 - **Concept map labels** come from model output and flow into Graphviz. Escape them, and generate DOT from structured data rather than concatenating raw model text.
 - **ffmpeg and Graphviz** receive only files and arguments built by the pipeline. Never pass model text to a shell.
 - **Chrome in the Render Lambda** loads only the bundle baked into the image and the media the props name, copied to `/tmp` from the bucket. The props hold text from the script, which React renders as text, never as HTML.

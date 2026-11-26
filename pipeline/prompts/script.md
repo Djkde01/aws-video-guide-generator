@@ -41,10 +41,21 @@ Rules:
 - {opener_rule}
 
 What each beat shows:
-- situation: scene, a figure at a desk beside one panel, about what the situation is about.
+- situation: scene, the person of this video in its setting, {setting}: {setting_description}
+  The setting stays the same in every situation; each scene chooses what appears in it. props
+  lists the two or three things the situation is about, at most {max_props}, chosen only from the
+  props of this setting below, each in the state the narration describes, with a label: a short
+  Spanish name of at most {label_chars} characters for what it stands for in the situation, or
+  empty when the prop speaks for itself. List first the prop the situation is mostly about.
+{props}
   mood is the figure's face: neutral, puzzled, focused or happy. companion is robot when an agent
-  or a tool acts, teammate when a colleague takes part, or none. panel is in real words, in
-  Spanish except code; kind picks it and fills only its fields, leaving the others empty:
+  or a tool acts, teammate when a colleague takes part, or none. pose is what the figure does;
+  leave it out to let the mood choose one:
+{poses}
+<office_panel>
+  In this setting a scene about software may also hold a panel, a screen beside the figure, which
+  then shows instead of its props. panel is in real words, in Spanish except code; kind picks it
+  and fills only its fields, leaving the others empty:
   tasks: an optional title of at most {panel_words} words and 1 to {max_tasks} items, each a
   text of at most {panel_words} words and a state, done, failed or pending.
   code: a title naming the file, and 1 to {code_lines} lines of at most {code_chars} characters.
@@ -53,6 +64,7 @@ What each beat shows:
   message: a title naming who writes, and a text of at most {text_words} words.
   review: a title of at most {panel_words} words with the comment, an optional text of at most
   {text_words} words, and 0 to {review_lines} lines of the code it comments.
+</office_panel>
 - concept: a card with its name and point, the concept restated in at most {point_words} Spanish
   words. When the concept names two or more parts, map holds them as well, and shows instead:
   table when the parts compare items along the same attributes, steps when they are an ordered
@@ -98,7 +110,7 @@ room, so scanners need regular refills.
  "terms": [],
  "cycles": [
   {"situation": {"narration": "si enrollas un cable en un tubo y le pasas corriente",
-    "scene": {"mood": "focused", "companion": "none", "panel": {"kind": "tasks", "title": "Bobina", "items": [{"text": "Enrollar el cable", "state": "done"}, {"text": "Pasar corriente", "state": "done"}], "lines": [], "outcome": "success", "text": ""}}},
+    "scene": {"mood": "focused", "companion": "none", "props": [{"id": "coil", "state": "on", "label": "Cable enrollado"}, {"id": "power_supply", "state": "on", "label": "Corriente"}]}},
    "concept": {"name": "Imán de resonancia",
     "narration": "tienes el funcionamiento de una resonancia, un imán gigante en el que te meten",
     "point": "Una bobina con corriente es el imán gigante de la resonancia",
@@ -107,7 +119,7 @@ room, so scanners need regular refills.
    "consequence": {"narration": "pero el cable se calienta por la cantidad de corriente que recibe",
     "statement": "Tanta corriente calienta el cable"}},
   {"situation": {"narration": "cambias el cable por uno de titanio y lo cubres en helio liquido a más de 250 grados bajo cero",
-    "scene": {"mood": "happy", "companion": "none", "panel": {"kind": "result", "title": "Cable de titanio", "items": [], "lines": [], "outcome": "success", "text": "Cubierto en helio líquido"}}},
+    "scene": {"mood": "happy", "companion": "none", "pose": "point", "props": [{"id": "dewar", "state": "cold", "label": "Helio líquido"}, {"id": "coil", "state": "on", "label": "Cable de titanio"}]}},
    "concept": {"name": "Imán superconductor",
     "narration": "ese es el imán superconductor y permite que el cable no se caliente y continue con corriente incluso si la desconectas",
     "point": "El cable frío no se calienta y conserva la corriente",

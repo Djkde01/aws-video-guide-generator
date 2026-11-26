@@ -1,5 +1,6 @@
 import json
 from decimal import Decimal
+from pathlib import Path
 
 import pytest
 
@@ -265,3 +266,120 @@ def test_the_evaluator_schema_closes_its_objects():
     remark = PLAN_REVIEW_SCHEMA["properties"]["remarks"]["items"]
     assert remark["additionalProperties"] is False
     assert remark["required"] == ["video", "change"]
+
+
+# The catalog of settings the video package draws, read here apart from the pipeline's own reader.
+SETTINGS_FILE = Path(__file__).resolve().parents[2] / "video" / "src" / "settings.json"
+SETTINGS_CATALOG = json.loads(SETTINGS_FILE.read_text(encoding="utf-8"))
+SETTING_IDS = [setting["id"] for setting in SETTINGS_CATALOG["settings"]]
+
+
+def staged(*chosen):
+    """A plan whose videos choose these (setting, protagonist) pairs; None leaves a field out."""
+    planned = []
+    for position, (setting, protagonist) in enumerate(chosen):
+        video = {"title": f"T{position}", "summary": "S", "minutes": 5}
+        video |= {"setting": setting} if setting else {}
+        video |= {"protagonist": protagonist} if protagonist else {}
+        planned.append(video)
+    return json.dumps({"videos": planned})
+
+
+def test_the_stored_plan_carries_each_videos_setting_and_protagonist(monkeypatch):
+    from test_handlers import PLAN_PASSED, PLAN_STATE, fake_aws
+
+    from video_guide.handlers import steps
+    from video_guide.stage import planned_video
+
+    aws = fake_aws(monkeypatch)
+    aws["bedrock-runtime"].texts = [staged(("lab", "male"), ("clinic", "female")), PLAN_PASSED]
+    aws["s3"].objects["documents/doc1/text.txt"] = b"Imanes superconductores y resonancia."
+
+    steps.plan(PLAN_STATE, None)
+
+    stored = json.loads(aws["s3"].objects["documents/doc1/plan.json"])["videos"]
+    assert [(v["setting"], v["protagonist"]) for v in stored] == [
+        ("lab", "male"),
+        ("clinic", "female"),
+    ]
+    second = planned_video(aws["s3"], "documents/doc1/plan.json", "doc1-2", "script")
+    assert (second["setting"], second["protagonist"]) == ("clinic", "female")
+    # The fragment keeps the fields the API reads, and no more.
+    fragment = json.loads(aws["s3"].objects["documents/doc1/meta/plan.json"])["data"]
+    assert [sorted(v) for v in fragment["videos"]] == [
+        ["position", "title", "total", "video_id"]
+    ] * 2
+
+
+def test_a_missing_setting_or_protagonist_falls_back_to_generic_and_the_first_figure(fake_bedrock):
+    result = plan(fake_bedrock, staged(("site", None), (None, "male"), (None, None)))
+
+    first_figure = SETTINGS_CATALOG["protagonists"][0]
+    assert [(v.setting, v.protagonist) for v in result.videos] == [
+        ("site", first_figure),
+        ("generic", "male"),
+        ("generic", first_figure),
+    ]
+
+
+def test_an_unknown_setting_or_protagonist_in_a_stored_plan_reads_as_the_fallback(monkeypatch):
+    from test_handlers import PLANNED, fake_aws, store_plan
+
+    from video_guide.stage import planned_video
+
+    s3 = fake_aws(monkeypatch)["s3"]
+    # A plan stored before settings existed, and one naming a setting the catalog no longer holds.
+    store_plan(
+        s3, PLANNED, {**PLANNED, "video_id": "doc1-2", "setting": "spaceship", "protagonist": "cat"}
+    )
+
+    for video_id in ("doc1-1", "doc1-2"):
+        video = planned_video(s3, "documents/doc1/plan.json", video_id, "script")
+        assert (video["setting"], video["protagonist"]) == (
+            "generic",
+            SETTINGS_CATALOG["protagonists"][0],
+        )
+
+
+def test_the_schema_offers_exactly_the_catalogs_settings_and_protagonists(fake_bedrock):
+    chosen = SERIES_SCHEMA["properties"]["videos"]["items"]["properties"]
+
+    assert chosen["setting"] == {"type": "string", "enum": SETTING_IDS}
+    assert chosen["protagonist"] == {"type": "string", "enum": SETTINGS_CATALOG["protagonists"]}
+    # A missing one falls back in code, so neither is required; one outside the catalog cannot pass.
+    assert {"setting", "protagonist"}.isdisjoint(
+        SERIES_SCHEMA["properties"]["videos"]["items"]["required"]
+    )
+    with pytest.raises(ModelResponseInvalid):
+        plan(fake_bedrock, staged(("spaceship", "female")))
+
+
+def test_the_plan_prompt_lists_every_setting_with_its_description(fake_bedrock):
+    client = fake_bedrock(staged(("lab", "male")), PASSED)
+
+    plan_series(client, ledger(), "doc", "Document text", config.DEFAULT_LIMITS)
+
+    system = client.requests[0]["system"][0]["text"]
+    for setting in SETTINGS_CATALOG["settings"]:
+        assert f"{setting['id']}: {setting['description']}" in system
+    for protagonist in SETTINGS_CATALOG["protagonists"]:
+        assert protagonist in system
+    assert "{" + "settings" + "}" not in system
+
+
+def test_the_pipeline_reads_the_setting_catalog_the_video_package_draws():
+    from video_guide import catalog
+
+    # In the repository, the very file video/ imports.
+    assert catalog.CATALOG_FILE.samefile(SETTINGS_FILE)
+    assert catalog.SETTINGS == SETTING_IDS
+    # In the Lambda image the package sits at /app/video_guide; the Dockerfile copies the file to
+    # where the reader looks from there.
+    in_image = catalog.located(Path("/app/video_guide/catalog.py"))
+    dockerfile = (Path(__file__).resolve().parents[1] / "Dockerfile").read_text(encoding="utf-8")
+    copied = [
+        line.split()[-1]
+        for line in dockerfile.splitlines()
+        if "settings.json" in line and line.startswith("COPY")
+    ]
+    assert copied == [str(in_image)]

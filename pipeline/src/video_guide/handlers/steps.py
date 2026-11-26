@@ -153,6 +153,8 @@ def plan(event: dict, _context: object) -> dict:
             "title": video.title,
             "summary": video.summary,
             "minutes": video.minutes,
+            "setting": video.setting,
+            "protagonist": video.protagonist,
             "position": position,
             "total": total,
         }
@@ -160,7 +162,8 @@ def plan(event: dict, _context: object) -> dict:
     ]
     plan_key = f"documents/{document_id}/plan.json"
     write_json(s3, plan_key, {"videos": videos})
-    # What the API reads per video; the summaries and minutes stay in plan.json.
+    # What the API reads per video; the summaries, minutes, settings and protagonists stay in
+    # plan.json.
     listed = [{key: v[key] for key in ("video_id", "title", "position", "total")} for v in videos]
     evaluator = {"passed": series.passed, "rounds": series.rounds, "remarks": series.remarks}
     write_meta(s3, document_id, "plan", {"videos": listed, "evaluator": evaluator})
@@ -192,7 +195,13 @@ def script(event: dict, _context: object) -> dict:
             ledger,
             video_id,
             text,
-            PlannedVideo(video["title"], video["summary"], video["minutes"]),
+            PlannedVideo(
+                video["title"],
+                video["summary"],
+                video["minutes"],
+                video["setting"],
+                video["protagonist"],
+            ),
             position=video["position"],
             total=video["total"],
         )

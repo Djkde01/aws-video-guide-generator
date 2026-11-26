@@ -17,6 +17,9 @@ RUN pip install --no-cache-dir uv==0.12.19 \
 COPY src/video_guide ./video_guide
 # The prompt loader looks two levels above the package: /app/video_guide reads /prompts.
 COPY prompts/ /prompts/
+# The catalog of settings is video/src/settings.json, outside this build context: the stack passes
+# video/src/ as the build context named catalog. The catalog reader looks in /video/src.
+COPY --from=catalog settings.json /video/src/settings.json
 COPY spikes/render_handler.py ./
 ENV PYTHONPATH=/app
 ENTRYPOINT ["python", "-m", "awslambdaric"]

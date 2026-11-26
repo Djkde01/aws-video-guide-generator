@@ -6,8 +6,8 @@ import type { Mood, Scene } from "./props";
 import { entered, FONT, SCENE_COLORS as C } from "./theme";
 
 // A scene staged in its setting: the camera eases in and across over the shot, the back layer moving
-// least and the front most; the figure stands in the middle layer; the props arrive one after another
-// through the first half of the shot, each in the place the setting gives its position in the list.
+// least and the front most; the figure stands in the middle layer; the props arrive one after another,
+// in the order the scene lists them, through the first half of the shot, each in a slot that holds it.
 const PAN = 70;
 const ZOOM = 0.04;
 const PARALLAX: Record<Layer, number> = { back: 0.3, mid: 0.65, front: 1 };
@@ -20,6 +20,18 @@ const WALK = [-90, 50];
 const LABEL = { size: 34, perChar: 19, pad: 44, height: 56 };
 
 const smooth = (t: number) => t * t * (3 - 2 * t);
+
+/**
+ * The slot each prop takes: the first free one that holds its placement, in the order the props are
+ * listed; a prop no free slot fits then takes the first one left. There are as many slots as props
+ * a scene may hold, so none is ever dropped.
+ */
+export const slotsFor = (placed: PlacedProp[], slots: Slot[]): Slot[] => {
+  const free = [...slots];
+  const take = (slot: Slot | undefined) => slot && free.splice(free.indexOf(slot), 1)[0];
+  const fitting = placed.map((prop) => take(free.find((slot) => slot.holds.includes(prop.placement))));
+  return fitting.map((slot) => slot ?? take(free[0])!);
+};
 
 const Label = ({ text, x, y, opacity }: { text: string; x: number; y: number; opacity: number }) => {
   const width = text.length * LABEL.perChar + LABEL.pad;
@@ -78,9 +90,10 @@ export const StageView = ({ scene, setting, frame, fps, frames }: { scene: Scene
   const gap = Math.max(14, Math.floor((length * ARRIVE_WITHIN) / Math.max(1, placed.length)));
   const walk = pose === "walk" ? WALK[0] + (WALK[1] - WALK[0]) * t : 0;
   const who = scene.protagonist === "male" ? "male" : "female";
+  const slots = slotsFor(placed, layout.slots);
   const inLayer = (layer: Layer) =>
     placed.map((prop, index) =>
-      layout.slots[index].layer === layer ? <PropView key={index} prop={prop} slot={layout.slots[index]} at={FIRST_AT + index * gap} frame={frame} fps={fps} /> : null,
+      slots[index].layer === layer ? <PropView key={index} prop={prop} slot={slots[index]} at={FIRST_AT + index * gap} frame={frame} fps={fps} /> : null,
     );
   const shifted = (layer: Layer) => `translate(${-t * PAN * PARALLAX[layer]} 0)`;
   return (

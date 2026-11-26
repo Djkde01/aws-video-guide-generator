@@ -7,10 +7,12 @@ from decimal import Decimal
 import pytest
 
 from video_guide import config
+from video_guide.catalog import FALLBACK_SETTING, SETTINGS
 from video_guide.cost import CostLedger
 from video_guide.model_call import ModelResponseInvalid
 from video_guide.prompts import fill, load_prompt
-from video_guide.schemas import SCRIPT_SCHEMA
+from video_guide.scenes import default_props
+from video_guide.schemas import script_schema
 from video_guide.script import (
     BEATS,
     MAX_CYCLE_WORDS,
@@ -84,7 +86,7 @@ def with_words(script, words):
 
 
 def test_cycle_shape_the_schema_holds_an_opener_cycles_of_three_beats_and_a_closing():
-    properties = SCRIPT_SCHEMA["properties"]
+    properties = script_schema(FALLBACK_SETTING)["properties"]
     cycle = properties["cycles"]["items"]["properties"]
 
     assert list(properties) == ["opener", "terms", "cycles", "closing"]
@@ -100,7 +102,7 @@ def test_cycle_shape_the_schema_holds_an_opener_cycles_of_three_beats_and_a_clos
 
 def test_cycle_shape_no_narration_is_the_last_field_of_its_beat():
     # With narration as the only field, Mistral Large 3 often kept writing it until max_tokens.
-    cycle = SCRIPT_SCHEMA["properties"]["cycles"]["items"]["properties"]
+    cycle = script_schema(FALLBACK_SETTING)["properties"]["cycles"]["items"]["properties"]
     for beat in BEATS:
         fields = list(cycle[beat]["properties"])
         assert fields == cycle[beat]["required"]
@@ -561,13 +563,12 @@ def test_anchor_a_map_with_fewer_than_two_parts_named_keeps_them_all(fake_bedroc
     assert all(node["anchor"].lower() in narration for node in written["nodes"])
 
 
-def test_a_situation_scene_that_breaks_its_panel_is_stored_as_its_fallback(fake_bedrock, script):
-    script["cycles"][0]["situation"]["scene"]["panel"]["items"] = []
+def test_a_situation_scene_with_no_props_is_stored_with_the_settings_defaults(fake_bedrock, script):
+    script["cycles"][0]["situation"]["scene"]["props"] = []
 
-    panel = write(fake_bedrock, script)["cycles"][0]["situation"]["scene"]["panel"]
+    scene = write(fake_bedrock, script)["cycles"][0]["situation"]["scene"]
 
-    assert panel["kind"] == "tasks"
-    assert panel["items"][0]["text"] == "Imagina que cambias una función y, para saber"
+    assert scene["props"] == default_props(FALLBACK_SETTING)
 
 
 # The request.
@@ -623,15 +624,18 @@ def test_rules_use_the_script_schema_with_a_token_limit(fake_bedrock, script):
     sent = json.loads(request["outputConfig"]["textFormat"]["structure"]["jsonSchema"]["schema"])
     sent["properties"]["cycles"].pop("maxItems")
     sent["properties"]["cycles"]["minItems"] = 1
-    assert sent == SCRIPT_SCHEMA
+    assert sent == script_schema(FALLBACK_SETTING)
     assert request["inferenceConfig"]["maxTokens"] > 0
 
 
-def test_the_schema_closes_every_object_and_avoids_unsupported_keywords():
+@pytest.mark.parametrize("setting", SETTINGS)
+def test_the_schema_closes_every_object_and_avoids_unsupported_keywords(setting):
+    optional = []
+
     def walk(node):
         if node.get("type") == "object":
             assert node["additionalProperties"] is False
-            assert set(node["required"]) == set(node["properties"])
+            optional.extend(set(node["properties"]) - set(node["required"]))
             for child in node["properties"].values():
                 walk(child)
         if node.get("type") == "array":
@@ -639,7 +643,10 @@ def test_the_schema_closes_every_object_and_avoids_unsupported_keywords():
             walk(node["items"])
         assert not {"minimum", "maximum", "minLength", "maxLength"} & set(node)
 
-    walk(SCRIPT_SCHEMA)
+    walk(script_schema(setting))
+    # Only a scene's pose, and the office's panel, may be left out. Bedrock refuses a schema of
+    # more than 12 optional properties.
+    assert sorted(optional) == (["panel", "pose"] if setting == "office" else ["pose"])
 
 
 def test_the_model_runs_at_the_configured_temperature(fake_bedrock, script):

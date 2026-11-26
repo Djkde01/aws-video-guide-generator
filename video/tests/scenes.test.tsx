@@ -1,11 +1,13 @@
+import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import settingsFixture from "../fixtures/settings.props.json";
 import type { Character, Mood, Panel, RenderProps, Scene, SceneProp, SceneShot } from "../src/props";
 import { CharacterView, SceneView } from "../src/scenes";
-import { CATALOG } from "../src/catalog";
+import { layoutOf, type Slot } from "../src/backdrops";
+import { CATALOG, placementOf } from "../src/catalog";
 import { drawingOf } from "../src/drawings";
-import { outfitOf, Person, POSES } from "../src/figures";
+import { LOOKS, outfitOf, Person, POSES } from "../src/figures";
 
 const FPS = 30;
 const CHARACTERS: Character[] = ["female", "male", "robot"];
@@ -155,6 +157,24 @@ const drawn = (value: Scene, frame = 90) => renderToStaticMarkup(<SceneView scen
 const propsOf = (markup: string) => [...markup.matchAll(/data-prop="([^"]+)" data-state="([^"]+)"/g)].map((match) => `${match[1]}:${match[2]}`);
 
 describe("settings", () => {
+  // The pipeline offers the model these lists from the same file, so each id must draw as itself.
+  it("draws every protagonist the catalog offers, and only the people it has looks for", () => {
+    expect(CATALOG.protagonists).toEqual(Object.keys(LOOKS));
+    for (const who of CATALOG.protagonists) {
+      expect(drawn(placed("generic", [], { protagonist: who as Scene["protagonist"] }))).toContain(`data-character="${who}"`);
+    }
+  });
+
+  it("gives every prop a placement from the catalog's closed list, floor when it names none", () => {
+    expect(CATALOG.placements[0]).toBe("floor");
+    for (const prop of CATALOG.settings.flatMap((setting) => setting.props)) {
+      expect(CATALOG.placements).toContain(prop.placement);
+      expect(placementOf(prop)).toBe(prop.placement);
+    }
+    expect(placementOf({ id: "x", description: "", states: [] })).toBe("floor");
+    expect(placementOf({ id: "x", description: "", states: [], placement: "ceiling" })).toBe("floor");
+  });
+
   it("lists about five settings plus the generic one, each with about five props in two states", () => {
     const ids = CATALOG.settings.map((setting) => setting.id);
     expect(ids).toContain("generic");
@@ -204,6 +224,57 @@ describe("settings", () => {
     expect(propsOf(drawn(placed("lab", all)))).toEqual(all.slice(0, CATALOG.limits.props_per_scene).map((prop) => `${prop.id}:${prop.state}`));
   });
 
+  // Where each prop of a scene is drawn, by its id.
+  const placesOf = (markup: string) =>
+    Object.fromEntries([...markup.matchAll(/data-prop="([^"]+)" data-state="[^"]+" transform="translate\(([-\d.]+) ([-\d.]+)\)"/g)].map((m) => [m[1], `${m[2]} ${m[3]}`]));
+  const placeOf = (slot: Slot) => `${slot.x} ${slot.y}`;
+
+  it("gives every slot of every setting the placements it can hold, from the catalog's list", () => {
+    for (const setting of CATALOG.settings) {
+      const { slots } = layoutOf(setting.id);
+      expect(slots).toHaveLength(CATALOG.limits.props_per_scene);
+      for (const slot of slots) {
+        expect(slot.holds.length).toBeGreaterThan(0);
+        for (const placement of slot.holds) expect(CATALOG.placements).toContain(placement);
+      }
+    }
+  });
+
+  it("puts a prop in the first slot that holds its placement, whatever its place in the list", () => {
+    for (const setting of CATALOG.settings) {
+      const { slots } = layoutOf(setting.id);
+      for (const prop of setting.props) {
+        const fitting = slots.find((slot) => slot.holds.includes(placementOf(prop))) ?? slots[0];
+        const markup = drawn(placed(setting.id, [{ id: prop.id, state: prop.states[0], label: "" }]));
+        expect(placesOf(markup)[prop.id], `${setting.id} ${prop.id}`).toBe(placeOf(fitting));
+      }
+    }
+    // In the lab a tank stands on the floor and a coil on the bench, in either order.
+    const lab = layoutOf("lab").slots;
+    const floor = lab.find((slot) => slot.holds.includes("floor"))!;
+    const bench = lab.find((slot) => slot.holds.includes("surface"))!;
+    for (const order of [["dewar", "coil"], ["coil", "dewar"]]) {
+      const places = placesOf(drawn(placed("lab", order.map((id) => ({ id, state: "on", label: "" })))));
+      expect(places).toEqual({ dewar: placeOf(floor), coil: placeOf(bench) });
+    }
+  });
+
+  it("gives a prop no slot fits the next free slot, after the props that fit, and never drops one", () => {
+    // The generic room has no wall: the clock takes what the lamp, on the table, leaves.
+    const generic = layoutOf("generic").slots;
+    const places = placesOf(drawn(placed("generic", ["clock", "lamp"].map((id) => ({ id, state: "on", label: "" })))));
+    expect(places.lamp).toBe(placeOf(generic.find((slot) => slot.holds.includes("surface"))!));
+    expect(places.clock).toBe(placeOf(generic.find((slot) => placeOf(slot) !== places.lamp)!));
+    for (const setting of CATALOG.settings) {
+      const ids = setting.props.map((prop) => prop.id);
+      for (const [a, b, c] of ids.flatMap((a, i) => ids.slice(i + 1).flatMap((b, j) => ids.slice(i + j + 2).map((c) => [a, b, c])))) {
+        const shown = placesOf(drawn(placed(setting.id, [a, b, c].map((id) => ({ id, state: "", label: "" })))));
+        expect(Object.keys(shown).sort(), `${setting.id} ${a} ${b} ${c}`).toEqual([a, b, c].sort());
+        expect(new Set(Object.values(shown)).size).toBe(3);
+      }
+    }
+  });
+
   it("pops the props in as the shot starts, from the frame alone", () => {
     const value = placed("lab", [{ id: "coil", state: "on", label: "" }]);
     expect(drawn(value, 0)).not.toBe(drawn(value, 90));
@@ -224,11 +295,39 @@ describe("settings", () => {
     expect(textOf(markup)).not.toContain("Nada");
   });
 
+  it("draws hostile states as the prop's first state, and a label only as text within its limit", () => {
+    for (const state of ["__proto__", "constructor", "toString", "../x", "https://example.com/x.svg"]) {
+      expect(propsOf(drawn(placed("lab", [{ id: "coil", state, label: "" }])))).toEqual(["coil:off"]);
+    }
+    const hostile = `<img src=x onerror=alert(1)> ${"a".repeat(470)}`;
+    const markup = drawn(placed("lab", [{ id: "coil", state: "on", label: hostile }]));
+    expect(markup).not.toContain("<img");
+    expect(markup).toContain("&lt;img src=x");
+    expect(textOf(markup)).not.toContain(hostile.slice(0, CATALOG.limits.label_chars + 1));
+    for (const label of [undefined, 3, { toString: "x" }] as unknown as string[]) {
+      expect(propsOf(drawn(placed("lab", [{ id: "coil", state: "on", label }])))).toEqual(["coil:on"]);
+    }
+  });
+
   it("ignores a panel outside the office, and draws the office's props when it has no panel", () => {
     expect(drawn(scene({ setting: "clinic" }))).not.toContain("data-panel");
     const office = drawn(placed("office", [{ id: "computer", state: "on", label: "" }]));
     expect(office).not.toContain("data-panel");
     expect(propsOf(office)).toEqual(["computer:on"]);
+  });
+
+  it("draws every scene shot the pipeline records, in its setting, with each of its props", () => {
+    const recorded = JSON.parse(readFileSync(new URL("../../pipeline/tests/fixtures/script_cycles.props.json", import.meta.url), "utf8")) as RenderProps;
+    const shots = recorded.shots.filter((shot): shot is SceneShot => shot.kind === "scene");
+    expect(shots.length).toBeGreaterThan(0);
+    for (const { scene: value } of shots) {
+      const markup = drawn(value);
+      expect(markup).toContain(`data-setting="${value.setting}"`);
+      expect(markup).toContain(`data-character="${value.protagonist}"`);
+      // Drawn back to front, so in the order of their layers rather than of the list.
+      expect(propsOf(markup).sort()).toEqual(value.props!.map((prop) => `${prop.id}:${prop.state}`).sort());
+      for (const prop of value.props!) expect(textOf(markup)).toContain(prop.label);
+    }
   });
 
   it("records one scene per setting in the settings fixture, and draws each one", () => {

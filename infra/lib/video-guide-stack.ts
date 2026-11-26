@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ArnFormat, CfnOutput, CfnParameter, Duration, RemovalPolicy, Size, Stack, type StackProps } from "aws-cdk-lib";
@@ -117,10 +119,19 @@ export class VideoGuideStack extends Stack {
     const repositoryDirectory = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
     const pipelineDirectory = join(repositoryDirectory, "pipeline");
 
+    // The pipeline reads the catalog of settings video/ draws from (video/src/settings.json), outside
+    // its directory, so the image gets video/src as a second build context. CDK hashes a build
+    // context by its path alone, so the catalog's contents go into the hash: an edit rebuilds it.
+    const catalogDirectory = join(repositoryDirectory, "video", "src");
+    const catalogHash = createHash("sha256")
+      .update(readFileSync(join(catalogDirectory, "settings.json"), "utf8"))
+      .digest("hex");
     const image = (handler: string) =>
       DockerImageCode.fromImageAsset(pipelineDirectory, {
         platform: Platform.LINUX_AMD64,
         cmd: [handler],
+        buildContexts: { catalog: catalogDirectory },
+        extraHash: catalogHash,
       });
     // Remotion draws the props in Node, with Chrome Headless Shell. The image builds from the
     // repository root, narrowed by .dockerignore, because the lockfile lives there.
