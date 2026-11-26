@@ -7,7 +7,7 @@ from decimal import Decimal
 import pytest
 
 from video_guide.cost import CostLedger
-from video_guide.render import plan_segments
+from video_guide.render import lay_out, plan_segments
 from video_guide.render_props import render_props
 from video_guide.scenes import (
     FIGURE,
@@ -209,7 +209,7 @@ def test_render_props_draw_one_scene_shot_per_situation(recorded_script):
     segments = plan_segments(recorded_script)
     durations = {segment.key: 3.0 for segment in segments}
 
-    props = render_props(segments, durations, {}, "videos/v/audio")
+    props = render_props(segments, durations, lay_out(recorded_script), "videos/v/audio")
 
     shots = [shot for shot in props["shots"] if shot["kind"] == "scene"]
     assert len(shots) == len(recorded_script["cycles"])

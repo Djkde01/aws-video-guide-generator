@@ -1,0 +1,4429 @@
+{
+ "fps": 30,
+ "width": 1920,
+ "height": 1080,
+ "durationInFrames": 6941,
+ "shots": [
+  {
+   "kind": "card",
+   "from": 0,
+   "frames": 136,
+   "card": {
+    "template": "statement",
+    "title": "",
+    "subtitle": "",
+    "text": "¿Y si la prueba que todavía no existe fuera lo primero que escribes?",
+    "source": "",
+    "bullets": [],
+    "anchors": [],
+    "sections": [],
+    "numbers": []
+   },
+   "reveals": [
+    0
+   ]
+  },
+  {
+   "kind": "scene",
+   "from": 136,
+   "frames": 210,
+   "scene": {
+    "protagonist": "female",
+    "companion": "",
+    "mood": "puzzled",
+    "panel": {
+     "kind": "tasks",
+     "title": "Cambio",
+     "items": [
+      {
+       "text": "Probar a mano",
+       "state": "pending"
+      }
+     ],
+     "lines": [],
+     "outcome": "success",
+     "text": ""
+    }
+   }
+  },
+  {
+   "kind": "map",
+   "from": 346,
+   "frames": 704,
+   "map": {
+    "kind": "graph",
+    "nodes": [
+     {
+      "id": "n1",
+      "label": "Prueba que falla",
+      "stage": 1,
+      "anchor": "una prueba que falla"
+     },
+     {
+      "id": "n2",
+      "label": "Código mínimo",
+      "stage": 2,
+      "anchor": "el código mínimo"
+     },
+     {
+      "id": "n3",
+      "label": "Mejora segura",
+      "stage": 3,
+      "anchor": "mejoras ese código"
+     }
+    ],
+    "edges": [
+     {
+      "source": "n1",
+      "target": "n2"
+     },
+     {
+      "source": "n2",
+      "target": "n3"
+     }
+    ],
+    "columns": [],
+    "rows": []
+   },
+   "caption": "Tests come first in this guide",
+   "layout": {
+    "nodes": [
+     {
+      "x": 360.05,
+      "y": 488.76,
+      "width": 570.3,
+      "height": 152.02,
+      "lines": [
+       {
+        "x": 360.05,
+        "y": 505.98,
+        "text": "Prueba que falla",
+        "size": 66.59
+       }
+      ]
+     },
+     {
+      "x": 989.64,
+      "y": 488.76,
+      "width": 539.07,
+      "height": 152.02,
+      "lines": [
+       {
+        "x": 989.64,
+        "y": 505.98,
+        "text": "Código mínimo",
+        "size": 66.59
+       }
+      ]
+     },
+     {
+      "x": 1589.61,
+      "y": 488.76,
+      "width": 510.98,
+      "height": 152.02,
+      "lines": [
+       {
+        "x": 1589.61,
+        "y": 505.98,
+        "text": "Mejora segura",
+        "size": 66.59
+       }
+      ]
+     }
+    ],
+    "edges": [
+     {
+      "source": 0,
+      "target": 1,
+      "path": [
+       [
+        645.58,
+        488.75
+       ],
+       [
+        662.27,
+        488.75
+       ],
+       [
+        679.08,
+        488.75
+       ],
+       [
+        695.81,
+        488.75
+       ]
+      ],
+      "arrow": [
+       [
+        695.42,
+        481.46
+       ],
+       [
+        716.23,
+        488.75
+       ],
+       [
+        695.42,
+        496.03
+       ]
+      ]
+     },
+     {
+      "source": 1,
+      "target": 2,
+      "path": [
+       [
+        1260.0,
+        488.75
+       ],
+       [
+        1276.59,
+        488.75
+       ],
+       [
+        1293.3,
+        488.75
+       ],
+       [
+        1309.9,
+        488.75
+       ]
+      ],
+      "arrow": [
+       [
+        1309.38,
+        481.46
+       ],
+       [
+        1330.19,
+        488.75
+       ],
+       [
+        1309.38,
+        496.03
+       ]
+      ]
+     }
+    ],
+    "caption": [
+     {
+      "x": 959.99,
+      "y": 632.39,
+      "text": "“Tests come first in this guide”",
+      "size": 62.43
+     }
+    ]
+   },
+   "reveals": [
+    168,
+    305,
+    399
+   ],
+   "highlights": [
+    {
+     "at": 578,
+     "part": 0
+    }
+   ]
+  },
+  {
+   "kind": "card",
+   "from": 1050,
+   "frames": 178,
+   "card": {
+    "template": "statement",
+    "title": "",
+    "subtitle": "",
+    "text": "Si nadie corre las pruebas, el error llega igual",
+    "source": "",
+    "bullets": [],
+    "anchors": [],
+    "sections": [],
+    "numbers": []
+   },
+   "reveals": [
+    0
+   ]
+  },
+  {
+   "kind": "scene",
+   "from": 1228,
+   "frames": 169,
+   "scene": {
+    "protagonist": "female",
+    "companion": "robot",
+    "mood": "focused",
+    "panel": {
+     "kind": "result",
+     "title": "Pruebas del cambio",
+     "items": [],
+     "lines": [],
+     "outcome": "success",
+     "text": "Todas pasan"
+    }
+   }
+  },
+  {
+   "kind": "map",
+   "from": 1397,
+   "frames": 588,
+   "map": {
+    "kind": "table",
+    "nodes": [],
+    "edges": [],
+    "columns": [
+     "Forma",
+     "Quién prueba"
+    ],
+    "rows": [
+     {
+      "cells": [
+       "A mano",
+       "Cada persona"
+      ],
+      "stage": 1,
+      "anchor": "A mano"
+     },
+     {
+      "cells": [
+       "Con CI",
+       "Una máquina"
+      ],
+      "stage": 2,
+      "anchor": "Con CI"
+     }
+    ]
+   },
+   "caption": "",
+   "layout": null,
+   "reveals": [
+    220,
+    346
+   ],
+   "highlights": [
+    {
+     "at": 493,
+     "part": 0
+    }
+   ]
+  },
+  {
+   "kind": "card",
+   "from": 1985,
+   "frames": 178,
+   "card": {
+    "template": "statement",
+    "title": "",
+    "subtitle": "",
+    "text": "Pruebas lentas, cambios a ciegas",
+    "source": "",
+    "bullets": [],
+    "anchors": [],
+    "sections": [],
+    "numbers": []
+   },
+   "reveals": [
+    0
+   ]
+  },
+  {
+   "kind": "scene",
+   "from": 2163,
+   "frames": 168,
+   "scene": {
+    "protagonist": "female",
+    "companion": "",
+    "mood": "focused",
+    "panel": {
+     "kind": "tasks",
+     "title": "Pruebas",
+     "items": [
+      {
+       "text": "Rápidas primero",
+       "state": "done"
+      },
+      {
+       "text": "Lentas después",
+       "state": "pending"
+      }
+     ],
+     "lines": [],
+     "outcome": "success",
+     "text": ""
+    }
+   }
+  },
+  {
+   "kind": "map",
+   "from": 2331,
+   "frames": 241,
+   "map": {
+    "kind": "graph",
+    "nodes": [
+     {
+      "id": "c1",
+      "label": "Desarrollo guiado por pruebas",
+      "stage": 1,
+      "anchor": ""
+     },
+     {
+      "id": "c2",
+      "label": "Integración continua",
+      "stage": 2,
+      "anchor": ""
+     },
+     {
+      "id": "c3",
+      "label": "Pirámide de pruebas",
+      "stage": 3,
+      "anchor": ""
+     },
+     {
+      "id": "c4",
+      "label": "Criterio de aceptación",
+      "stage": 4,
+      "anchor": ""
+     },
+     {
+      "id": "c5",
+      "label": "Evidencia",
+      "stage": 5,
+      "anchor": ""
+     },
+     {
+      "id": "c6",
+      "label": "Revisión de código",
+      "stage": 6,
+      "anchor": ""
+     },
+     {
+      "id": "c7",
+      "label": "Dueño único",
+      "stage": 7,
+      "anchor": ""
+     },
+     {
+      "id": "c8",
+      "label": "Suplente",
+      "stage": 8,
+      "anchor": ""
+     },
+     {
+      "id": "c9",
+      "label": "Guía de estilo",
+      "stage": 9,
+      "anchor": ""
+     }
+    ],
+    "edges": [
+     {
+      "source": "c1",
+      "target": "c2"
+     },
+     {
+      "source": "c2",
+      "target": "c3"
+     },
+     {
+      "source": "c3",
+      "target": "c4"
+     },
+     {
+      "source": "c4",
+      "target": "c5"
+     },
+     {
+      "source": "c5",
+      "target": "c6"
+     },
+     {
+      "source": "c6",
+      "target": "c7"
+     },
+     {
+      "source": "c7",
+      "target": "c8"
+     },
+     {
+      "source": "c8",
+      "target": "c9"
+     }
+    ],
+    "columns": [],
+    "rows": []
+   },
+   "caption": "",
+   "layout": {
+    "nodes": [
+     {
+      "x": 119.61,
+      "y": 540.0,
+      "width": 174.42,
+      "height": 145.39,
+      "lines": [
+       {
+        "x": 119.61,
+        "y": 507.62,
+        "text": "Desarrollo",
+        "size": 28.8
+       },
+       {
+        "x": 119.61,
+        "y": 547.45,
+        "text": "guiado por",
+        "size": 28.8
+       },
+       {
+        "x": 119.61,
+        "y": 587.27,
+        "text": "pruebas",
+        "size": 28.8
+       }
+      ]
+     },
+     {
+      "x": 329.46,
+      "y": 540.0,
+      "width": 180.49,
+      "height": 105.57,
+      "lines": [
+       {
+        "x": 329.46,
+        "y": 527.54,
+        "text": "Integración",
+        "size": 28.8
+       },
+       {
+        "x": 329.46,
+        "y": 567.35,
+        "text": "continua",
+        "size": 28.8
+       }
+      ]
+     },
+     {
+      "x": 546.06,
+      "y": 540.0,
+      "width": 187.91,
+      "height": 105.57,
+      "lines": [
+       {
+        "x": 546.06,
+        "y": 527.54,
+        "text": "Pirámide de",
+        "size": 28.8
+       },
+       {
+        "x": 546.06,
+        "y": 567.35,
+        "text": "pruebas",
+        "size": 28.8
+       }
+      ]
+     },
+     {
+      "x": 758.27,
+      "y": 540.0,
+      "width": 171.71,
+      "height": 105.57,
+      "lines": [
+       {
+        "x": 758.27,
+        "y": 527.54,
+        "text": "Criterio de",
+        "size": 28.8
+       },
+       {
+        "x": 758.27,
+        "y": 567.35,
+        "text": "aceptación",
+        "size": 28.8
+       }
+      ]
+     },
+     {
+      "x": 952.89,
+      "y": 540.0,
+      "width": 152.81,
+      "height": 65.74,
+      "lines": [
+       {
+        "x": 952.94,
+        "y": 547.45,
+        "text": "Evidencia",
+        "size": 28.8
+       }
+      ]
+     },
+     {
+      "x": 1151.33,
+      "y": 540.0,
+      "width": 179.14,
+      "height": 105.57,
+      "lines": [
+       {
+        "x": 1151.31,
+        "y": 527.54,
+        "text": "Revisión de",
+        "size": 28.8
+       },
+       {
+        "x": 1151.31,
+        "y": 567.35,
+        "text": "código",
+        "size": 28.8
+       }
+      ]
+     },
+     {
+      "x": 1371.65,
+      "y": 540.0,
+      "width": 196.69,
+      "height": 65.74,
+      "lines": [
+       {
+        "x": 1371.62,
+        "y": 547.45,
+        "text": "Dueño único",
+        "size": 28.8
+       }
+      ]
+     },
+     {
+      "x": 1574.41,
+      "y": 540.0,
+      "width": 144.04,
+      "height": 65.74,
+      "lines": [
+       {
+        "x": 1574.38,
+        "y": 547.45,
+        "text": "Suplente",
+        "size": 28.8
+       }
+      ]
+     },
+     {
+      "x": 1783.2,
+      "y": 540.0,
+      "width": 208.84,
+      "height": 65.74,
+      "lines": [
+       {
+        "x": 1783.22,
+        "y": 547.45,
+        "text": "Guía de estilo",
+        "size": 28.8
+       }
+      ]
+     }
+    ],
+    "edges": [
+     {
+      "source": 0,
+      "target": 1,
+      "path": [
+       [
+        207.24,
+        540.0
+       ],
+       [
+        214.36,
+        540.0
+       ],
+       [
+        221.59,
+        540.0
+       ],
+       [
+        228.8,
+        540.0
+       ]
+      ],
+      "arrow": [
+       [
+        228.59,
+        536.85
+       ],
+       [
+        237.59,
+        540.0
+       ],
+       [
+        228.59,
+        543.15
+       ]
+      ]
+     },
+     {
+      "source": 1,
+      "target": 2,
+      "path": [
+       [
+        419.9,
+        540.0
+       ],
+       [
+        427.09,
+        540.0
+       ],
+       [
+        434.41,
+        540.0
+       ],
+       [
+        441.69,
+        540.0
+       ]
+      ],
+      "arrow": [
+       [
+        441.6,
+        536.85
+       ],
+       [
+        450.6,
+        540.0
+       ],
+       [
+        441.6,
+        543.15
+       ]
+      ]
+     },
+     {
+      "source": 2,
+      "target": 3,
+      "path": [
+       [
+        640.17,
+        540.0
+       ],
+       [
+        647.41,
+        540.0
+       ],
+       [
+        654.74,
+        540.0
+       ],
+       [
+        662.0,
+        540.0
+       ]
+      ],
+      "arrow": [
+       [
+        661.85,
+        536.85
+       ],
+       [
+        670.85,
+        540.0
+       ],
+       [
+        661.85,
+        543.15
+       ]
+      ]
+     },
+     {
+      "source": 3,
+      "target": 4,
+      "path": [
+       [
+        844.33,
+        540.0
+       ],
+       [
+        851.53,
+        540.0
+       ],
+       [
+        858.82,
+        540.0
+       ],
+       [
+        866.02,
+        540.0
+       ]
+      ],
+      "arrow": [
+       [
+        865.78,
+        536.85
+       ],
+       [
+        874.78,
+        540.0
+       ],
+       [
+        865.78,
+        543.15
+       ]
+      ]
+     },
+     {
+      "source": 4,
+      "target": 5,
+      "path": [
+       [
+        1029.56,
+        540.0
+       ],
+       [
+        1036.69,
+        540.0
+       ],
+       [
+        1043.99,
+        540.0
+       ],
+       [
+        1051.29,
+        540.0
+       ]
+      ],
+      "arrow": [
+       [
+        1051.24,
+        536.85
+       ],
+       [
+        1060.24,
+        540.0
+       ],
+       [
+        1051.24,
+        543.15
+       ]
+      ]
+     },
+     {
+      "source": 5,
+      "target": 6,
+      "path": [
+       [
+        1241.09,
+        540.0
+       ],
+       [
+        1248.23,
+        540.0
+       ],
+       [
+        1255.51,
+        540.0
+       ],
+       [
+        1262.77,
+        540.0
+       ]
+      ],
+      "arrow": [
+       [
+        1262.65,
+        536.85
+       ],
+       [
+        1271.65,
+        540.0
+       ],
+       [
+        1262.65,
+        543.15
+       ]
+      ]
+     },
+     {
+      "source": 6,
+      "target": 7,
+      "path": [
+       [
+        1470.36,
+        540.0
+       ],
+       [
+        1477.54,
+        540.0
+       ],
+       [
+        1484.73,
+        540.0
+       ],
+       [
+        1491.79,
+        540.0
+       ]
+      ],
+      "arrow": [
+       [
+        1491.68,
+        536.85
+       ],
+       [
+        1500.68,
+        540.0
+       ],
+       [
+        1491.68,
+        543.15
+       ]
+      ]
+     },
+     {
+      "source": 7,
+      "target": 8,
+      "path": [
+       [
+        1646.83,
+        540.0
+       ],
+       [
+        1653.82,
+        540.0
+       ],
+       [
+        1661.02,
+        540.0
+       ],
+       [
+        1668.3,
+        540.0
+       ]
+      ],
+      "arrow": [
+       [
+        1668.26,
+        536.85
+       ],
+       [
+        1677.26,
+        540.0
+       ],
+       [
+        1668.26,
+        543.15
+       ]
+      ]
+     }
+    ],
+    "caption": []
+   },
+   "reveals": [
+    -30,
+    -30,
+    0,
+    241,
+    241,
+    241,
+    241,
+    241,
+    241
+   ],
+   "highlights": []
+  },
+  {
+   "kind": "card",
+   "from": 2572,
+   "frames": 148,
+   "card": {
+    "template": "statement",
+    "title": "",
+    "subtitle": "",
+    "text": "Una prueba que pasa no cierra una promesa",
+    "source": "",
+    "bullets": [],
+    "anchors": [],
+    "sections": [],
+    "numbers": []
+   },
+   "reveals": [
+    0
+   ]
+  },
+  {
+   "kind": "scene",
+   "from": 2720,
+   "frames": 157,
+   "scene": {
+    "protagonist": "female",
+    "companion": "male",
+    "mood": "neutral",
+    "panel": {
+     "kind": "message",
+     "title": "Equipo",
+     "items": [],
+     "lines": [],
+     "outcome": "success",
+     "text": "¿Cuándo damos esto por terminado?"
+    }
+   }
+  },
+  {
+   "kind": "map",
+   "from": 2877,
+   "frames": 115,
+   "map": {
+    "kind": "graph",
+    "nodes": [
+     {
+      "id": "c1",
+      "label": "Desarrollo guiado por pruebas",
+      "stage": 1,
+      "anchor": ""
+     },
+     {
+      "id": "c2",
+      "label": "Integración continua",
+      "stage": 2,
+      "anchor": ""
+     },
+     {
+      "id": "c3",
+      "label": "Pirámide de pruebas",
+      "stage": 3,
+      "anchor": ""
+     },
+     {
+      "id": "c4",
+      "label": "Criterio de aceptación",
+      "stage": 4,
+      "anchor": ""
+     },
+     {
+      "id": "c5",
+      "label": "Evidencia",
+      "stage": 5,
+      "anchor": ""
+     },
+     {
+      "id": "c6",
+      "label": "Revisión de código",
+      "stage": 6,
+      "anchor": ""
+     },
+     {
+      "id": "c7",
+      "label": "Dueño único",
+      "stage": 7,
+      "anchor": ""
+     },
+     {
+      "id": "c8",
+      "label": "Suplente",
+      "stage": 8,
+      "anchor": ""
+     },
+     {
+      "id": "c9",
+      "label": "Guía de estilo",
+      "stage": 9,
+      "anchor": ""
+     }
+    ],
+    "edges": [
+     {
+      "source": "c1",
+      "target": "c2"
+     },
+     {
+      "source": "c2",
+      "target": "c3"
+     },
+     {
+      "source": "c3",
+      "target": "c4"
+     },
+     {
+      "source": "c4",
+      "target": "c5"
+     },
+     {
+      "source": "c5",
+      "target": "c6"
+     },
+     {
+      "source": "c6",
+      "target": "c7"
+     },
+     {
+      "source": "c7",
+      "target": "c8"
+     },
+     {
+      "source": "c8",
+      "target": "c9"
+     }
+    ],
+    "columns": [],
+    "rows": []
+   },
+   "caption": "",
+   "layout": {
+    "nodes": [
+     {
+      "x": 119.61,
+      "y": 540.0,
+      "width": 174.42,
+      "height": 145.39,
+      "lines": [
+       {
+        "x": 119.61,
+        "y": 507.62,
+        "text": "Desarrollo",
+        "size": 28.8
+       },
+       {
+        "x": 119.61,
+        "y": 547.45,
+        "text": "guiado por",
+        "size": 28.8
+       },
+       {
+        "x": 119.61,
+        "y": 587.27,
+        "text": "pruebas",
+        "size": 28.8
+       }
+      ]
+     },
+     {
+      "x": 329.46,
+      "y": 540.0,
+      "width": 180.49,
+      "height": 105.57,
+      "lines": [
+       {
+        "x": 329.46,
+        "y": 527.54,
+        "text": "Integración",
+        "size": 28.8
+       },
+       {
+        "x": 329.46,
+        "y": 567.35,
+        "text": "continua",
+        "size": 28.8
+       }
+      ]
+     },
+     {
+      "x": 546.06,
+      "y": 540.0,
+      "width": 187.91,
+      "height": 105.57,
+      "lines": [
+       {
+        "x": 546.06,
+        "y": 527.54,
+        "text": "Pirámide de",
+        "size": 28.8
+       },
+       {
+        "x": 546.06,
+        "y": 567.35,
+        "text": "pruebas",
+        "size": 28.8
+       }
+      ]
+     },
+     {
+      "x": 758.27,
+      "y": 540.0,
+      "width": 171.71,
+      "height": 105.57,
+      "lines": [
+       {
+        "x": 758.27,
+        "y": 527.54,
+        "text": "Criterio de",
+        "size": 28.8
+       },
+       {
+        "x": 758.27,
+        "y": 567.35,
+        "text": "aceptación",
+        "size": 28.8
+       }
+      ]
+     },
+     {
+      "x": 952.89,
+      "y": 540.0,
+      "width": 152.81,
+      "height": 65.74,
+      "lines": [
+       {
+        "x": 952.94,
+        "y": 547.45,
+        "text": "Evidencia",
+        "size": 28.8
+       }
+      ]
+     },
+     {
+      "x": 1151.33,
+      "y": 540.0,
+      "width": 179.14,
+      "height": 105.57,
+      "lines": [
+       {
+        "x": 1151.31,
+        "y": 527.54,
+        "text": "Revisión de",
+        "size": 28.8
+       },
+       {
+        "x": 1151.31,
+        "y": 567.35,
+        "text": "código",
+        "size": 28.8
+       }
+      ]
+     },
+     {
+      "x": 1371.65,
+      "y": 540.0,
+      "width": 196.69,
+      "height": 65.74,
+      "lines": [
+       {
+        "x": 1371.62,
+        "y": 547.45,
+        "text": "Dueño único",
+        "size": 28.8
+       }
+      ]
+     },
+     {
+      "x": 1574.41,
+      "y": 540.0,
+      "width": 144.04,
+      "height": 65.74,
+      "lines": [
+       {
+        "x": 1574.38,
+        "y": 547.45,
+        "text": "Suplente",
+        "size": 28.8
+       }
+      ]
+     },
+     {
+      "x": 1783.2,
+      "y": 540.0,
+      "width": 208.84,
+      "height": 65.74,
+      "lines": [
+       {
+        "x": 1783.22,
+        "y": 547.45,
+        "text": "Guía de estilo",
+        "size": 28.8
+       }
+      ]
+     }
+    ],
+    "edges": [
+     {
+      "source": 0,
+      "target": 1,
+      "path": [
+       [
+        207.24,
+        540.0
+       ],
+       [
+        214.36,
+        540.0
+       ],
+       [
+        221.59,
+        540.0
+       ],
+       [
+        228.8,
+        540.0
+       ]
+      ],
+      "arrow": [
+       [
+        228.59,
+        536.85
+       ],
+       [
+        237.59,
+        540.0
+       ],
+       [
+        228.59,
+        543.15
+       ]
+      ]
+     },
+     {
+      "source": 1,
+      "target": 2,
+      "path": [
+       [
+        419.9,
+        540.0
+       ],
+       [
+        427.09,
+        540.0
+       ],
+       [
+        434.41,
+        540.0
+       ],
+       [
+        441.69,
+        540.0
+       ]
+      ],
+      "arrow": [
+       [
+        441.6,
+        536.85
+       ],
+       [
+        450.6,
+        540.0
+       ],
+       [
+        441.6,
+        543.15
+       ]
+      ]
+     },
+     {
+      "source": 2,
+      "target": 3,
+      "path": [
+       [
+        640.17,
+        540.0
+       ],
+       [
+        647.41,
+        540.0
+       ],
+       [
+        654.74,
+        540.0
+       ],
+       [
+        662.0,
+        540.0
+       ]
+      ],
+      "arrow": [
+       [
+        661.85,
+        536.85
+       ],
+       [
+        670.85,
+        540.0
+       ],
+       [
+        661.85,
+        543.15
+       ]
+      ]
+     },
+     {
+      "source": 3,
+      "target": 4,
+      "path": [
+       [
+        844.33,
+        540.0
+       ],
+       [
+        851.53,
+        540.0
+       ],
+       [
+        858.82,
+        540.0
+       ],
+       [
+        866.02,
+        540.0
+       ]
+      ],
+      "arrow": [
+       [
+        865.78,
+        536.85
+       ],
+       [
+        874.78,
+        540.0
+       ],
+       [
+        865.78,
+        543.15
+       ]
+      ]
+     },
+     {
+      "source": 4,
+      "target": 5,
+      "path": [
+       [
+        1029.56,
+        540.0
+       ],
+       [
+        1036.69,
+        540.0
+       ],
+       [
+        1043.99,
+        540.0
+       ],
+       [
+        1051.29,
+        540.0
+       ]
+      ],
+      "arrow": [
+       [
+        1051.24,
+        536.85
+       ],
+       [
+        1060.24,
+        540.0
+       ],
+       [
+        1051.24,
+        543.15
+       ]
+      ]
+     },
+     {
+      "source": 5,
+      "target": 6,
+      "path": [
+       [
+        1241.09,
+        540.0
+       ],
+       [
+        1248.23,
+        540.0
+       ],
+       [
+        1255.51,
+        540.0
+       ],
+       [
+        1262.77,
+        540.0
+       ]
+      ],
+      "arrow": [
+       [
+        1262.65,
+        536.85
+       ],
+       [
+        1271.65,
+        540.0
+       ],
+       [
+        1262.65,
+        543.15
+       ]
+      ]
+     },
+     {
+      "source": 6,
+      "target": 7,
+      "path": [
+       [
+        1470.36,
+        540.0
+       ],
+       [
+        1477.54,
+        540.0
+       ],
+       [
+        1484.73,
+        540.0
+       ],
+       [
+        1491.79,
+        540.0
+       ]
+      ],
+      "arrow": [
+       [
+        1491.68,
+        536.85
+       ],
+       [
+        1500.68,
+        540.0
+       ],
+       [
+        1491.68,
+        543.15
+       ]
+      ]
+     },
+     {
+      "source": 7,
+      "target": 8,
+      "path": [
+       [
+        1646.83,
+        540.0
+       ],
+       [
+        1653.82,
+        540.0
+       ],
+       [
+        1661.02,
+        540.0
+       ],
+       [
+        1668.3,
+        540.0
+       ]
+      ],
+      "arrow": [
+       [
+        1668.26,
+        536.85
+       ],
+       [
+        1677.26,
+        540.0
+       ],
+       [
+        1668.26,
+        543.15
+       ]
+      ]
+     }
+    ],
+    "caption": []
+   },
+   "reveals": [
+    -30,
+    -30,
+    -30,
+    0,
+    115,
+    115,
+    115,
+    115,
+    115
+   ],
+   "highlights": []
+  },
+  {
+   "kind": "card",
+   "from": 2992,
+   "frames": 148,
+   "card": {
+    "template": "quote",
+    "title": "",
+    "subtitle": "",
+    "text": "every change keeps its evidence",
+    "source": "Criterio de aceptación",
+    "bullets": [],
+    "anchors": [],
+    "sections": [],
+    "numbers": []
+   },
+   "reveals": [
+    0
+   ]
+  },
+  {
+   "kind": "card",
+   "from": 3140,
+   "frames": 178,
+   "card": {
+    "template": "statement",
+    "title": "",
+    "subtitle": "",
+    "text": "Sin la prueba guardada, nada demuestra el criterio",
+    "source": "",
+    "bullets": [],
+    "anchors": [],
+    "sections": [],
+    "numbers": []
+   },
+   "reveals": [
+    0
+   ]
+  },
+  {
+   "kind": "scene",
+   "from": 3318,
+   "frames": 158,
+   "scene": {
+    "protagonist": "female",
+    "companion": "",
+    "mood": "happy",
+    "panel": {
+     "kind": "code",
+     "title": "resultado.txt",
+     "items": [],
+     "lines": [
+      "criterio 1: pasa",
+      "criterio 2: pasa"
+     ],
+     "outcome": "success",
+     "text": ""
+    }
+   }
+  },
+  {
+   "kind": "map",
+   "from": 3476,
+   "frames": 231,
+   "map": {
+    "kind": "graph",
+    "nodes": [
+     {
+      "id": "c1",
+      "label": "Desarrollo guiado por pruebas",
+      "stage": 1,
+      "anchor": ""
+     },
+     {
+      "id": "c2",
+      "label": "Integración continua",
+      "stage": 2,
+      "anchor": ""
+     },
+     {
+      "id": "c3",
+      "label": "Pirámide de pruebas",
+      "stage": 3,
+      "anchor": ""
+     },
+     {
+      "id": "c4",
+      "label": "Criterio de aceptación",
+      "stage": 4,
+      "anchor": ""
+     },
+     {
+      "id": "c5",
+      "label": "Evidencia",
+      "stage": 5,
+      "anchor": ""
+     },
+     {
+      "id": "c6",
+      "label": "Revisión de código",
+      "stage": 6,
+      "anchor": ""
+     },
+     {
+      "id": "c7",
+      "label": "Dueño único",
+      "stage": 7,
+      "anchor": ""
+     },
+     {
+      "id": "c8",
+      "label": "Suplente",
+      "stage": 8,
+      "anchor": ""
+     },
+     {
+      "id": "c9",
+      "label": "Guía de estilo",
+      "stage": 9,
+      "anchor": ""
+     }
+    ],
+    "edges": [
+     {
+      "source": "c1",
+      "target": "c2"
+     },
+     {
+      "source": "c2",
+      "target": "c3"
+     },
+     {
+      "source": "c3",
+      "target": "c4"
+     },
+     {
+      "source": "c4",
+      "target": "c5"
+     },
+     {
+      "source": "c5",
+      "target": "c6"
+     },
+     {
+      "source": "c6",
+      "target": "c7"
+     },
+     {
+      "source": "c7",
+      "target": "c8"
+     },
+     {
+      "source": "c8",
+      "target": "c9"
+     }
+    ],
+    "columns": [],
+    "rows": []
+   },
+   "caption": "",
+   "layout": {
+    "nodes": [
+     {
+      "x": 119.61,
+      "y": 540.0,
+      "width": 174.42,
+      "height": 145.39,
+      "lines": [
+       {
+        "x": 119.61,
+        "y": 507.62,
+        "text": "Desarrollo",
+        "size": 28.8
+       },
+       {
+        "x": 119.61,
+        "y": 547.45,
+        "text": "guiado por",
+        "size": 28.8
+       },
+       {
+        "x": 119.61,
+        "y": 587.27,
+        "text": "pruebas",
+        "size": 28.8
+       }
+      ]
+     },
+     {
+      "x": 329.46,
+      "y": 540.0,
+      "width": 180.49,
+      "height": 105.57,
+      "lines": [
+       {
+        "x": 329.46,
+        "y": 527.54,
+        "text": "Integración",
+        "size": 28.8
+       },
+       {
+        "x": 329.46,
+        "y": 567.35,
+        "text": "continua",
+        "size": 28.8
+       }
+      ]
+     },
+     {
+      "x": 546.06,
+      "y": 540.0,
+      "width": 187.91,
+      "height": 105.57,
+      "lines": [
+       {
+        "x": 546.06,
+        "y": 527.54,
+        "text": "Pirámide de",
+        "size": 28.8
+       },
+       {
+        "x": 546.06,
+        "y": 567.35,
+        "text": "pruebas",
+        "size": 28.8
+       }
+      ]
+     },
+     {
+      "x": 758.27,
+      "y": 540.0,
+      "width": 171.71,
+      "height": 105.57,
+      "lines": [
+       {
+        "x": 758.27,
+        "y": 527.54,
+        "text": "Criterio de",
+        "size": 28.8
+       },
+       {
+        "x": 758.27,
+        "y": 567.35,
+        "text": "aceptación",
+        "size": 28.8
+       }
+      ]
+     },
+     {
+      "x": 952.89,
+      "y": 540.0,
+      "width": 152.81,
+      "height": 65.74,
+      "lines": [
+       {
+        "x": 952.94,
+        "y": 547.45,
+        "text": "Evidencia",
+        "size": 28.8
+       }
+      ]
+     },
+     {
+      "x": 1151.33,
+      "y": 540.0,
+      "width": 179.14,
+      "height": 105.57,
+      "lines": [
+       {
+        "x": 1151.31,
+        "y": 527.54,
+        "text": "Revisión de",
+        "size": 28.8
+       },
+       {
+        "x": 1151.31,
+        "y": 567.35,
+        "text": "código",
+        "size": 28.8
+       }
+      ]
+     },
+     {
+      "x": 1371.65,
+      "y": 540.0,
+      "width": 196.69,
+      "height": 65.74,
+      "lines": [
+       {
+        "x": 1371.62,
+        "y": 547.45,
+        "text": "Dueño único",
+        "size": 28.8
+       }
+      ]
+     },
+     {
+      "x": 1574.41,
+      "y": 540.0,
+      "width": 144.04,
+      "height": 65.74,
+      "lines": [
+       {
+        "x": 1574.38,
+        "y": 547.45,
+        "text": "Suplente",
+        "size": 28.8
+       }
+      ]
+     },
+     {
+      "x": 1783.2,
+      "y": 540.0,
+      "width": 208.84,
+      "height": 65.74,
+      "lines": [
+       {
+        "x": 1783.22,
+        "y": 547.45,
+        "text": "Guía de estilo",
+        "size": 28.8
+       }
+      ]
+     }
+    ],
+    "edges": [
+     {
+      "source": 0,
+      "target": 1,
+      "path": [
+       [
+        207.24,
+        540.0
+       ],
+       [
+        214.36,
+        540.0
+       ],
+       [
+        221.59,
+        540.0
+       ],
+       [
+        228.8,
+        540.0
+       ]
+      ],
+      "arrow": [
+       [
+        228.59,
+        536.85
+       ],
+       [
+        237.59,
+        540.0
+       ],
+       [
+        228.59,
+        543.15
+       ]
+      ]
+     },
+     {
+      "source": 1,
+      "target": 2,
+      "path": [
+       [
+        419.9,
+        540.0
+       ],
+       [
+        427.09,
+        540.0
+       ],
+       [
+        434.41,
+        540.0
+       ],
+       [
+        441.69,
+        540.0
+       ]
+      ],
+      "arrow": [
+       [
+        441.6,
+        536.85
+       ],
+       [
+        450.6,
+        540.0
+       ],
+       [
+        441.6,
+        543.15
+       ]
+      ]
+     },
+     {
+      "source": 2,
+      "target": 3,
+      "path": [
+       [
+        640.17,
+        540.0
+       ],
+       [
+        647.41,
+        540.0
+       ],
+       [
+        654.74,
+        540.0
+       ],
+       [
+        662.0,
+        540.0
+       ]
+      ],
+      "arrow": [
+       [
+        661.85,
+        536.85
+       ],
+       [
+        670.85,
+        540.0
+       ],
+       [
+        661.85,
+        543.15
+       ]
+      ]
+     },
+     {
+      "source": 3,
+      "target": 4,
+      "path": [
+       [
+        844.33,
+        540.0
+       ],
+       [
+        851.53,
+        540.0
+       ],
+       [
+        858.82,
+        540.0
+       ],
+       [
+        866.02,
+        540.0
+       ]
+      ],
+      "arrow": [
+       [
+        865.78,
+        536.85
+       ],
+       [
+        874.78,
+        540.0
+       ],
+       [
+        865.78,
+        543.15
+       ]
+      ]
+     },
+     {
+      "source": 4,
+      "target": 5,
+      "path": [
+       [
+        1029.56,
+        540.0
+       ],
+       [
+        1036.69,
+        540.0
+       ],
+       [
+        1043.99,
+        540.0
+       ],
+       [
+        1051.29,
+        540.0
+       ]
+      ],
+      "arrow": [
+       [
+        1051.24,
+        536.85
+       ],
+       [
+        1060.24,
+        540.0
+       ],
+       [
+        1051.24,
+        543.15
+       ]
+      ]
+     },
+     {
+      "source": 5,
+      "target": 6,
+      "path": [
+       [
+        1241.09,
+        540.0
+       ],
+       [
+        1248.23,
+        540.0
+       ],
+       [
+        1255.51,
+        540.0
+       ],
+       [
+        1262.77,
+        540.0
+       ]
+      ],
+      "arrow": [
+       [
+        1262.65,
+        536.85
+       ],
+       [
+        1271.65,
+        540.0
+       ],
+       [
+        1262.65,
+        543.15
+       ]
+      ]
+     },
+     {
+      "source": 6,
+      "target": 7,
+      "path": [
+       [
+        1470.36,
+        540.0
+       ],
+       [
+        1477.54,
+        540.0
+       ],
+       [
+        1484.73,
+        540.0
+       ],
+       [
+        1491.79,
+        540.0
+       ]
+      ],
+      "arrow": [
+       [
+        1491.68,
+        536.85
+       ],
+       [
+        1500.68,
+        540.0
+       ],
+       [
+        1491.68,
+        543.15
+       ]
+      ]
+     },
+     {
+      "source": 7,
+      "target": 8,
+      "path": [
+       [
+        1646.83,
+        540.0
+       ],
+       [
+        1653.82,
+        540.0
+       ],
+       [
+        1661.02,
+        540.0
+       ],
+       [
+        1668.3,
+        540.0
+       ]
+      ],
+      "arrow": [
+       [
+        1668.26,
+        536.85
+       ],
+       [
+        1677.26,
+        540.0
+       ],
+       [
+        1668.26,
+        543.15
+       ]
+      ]
+     }
+    ],
+    "caption": []
+   },
+   "reveals": [
+    -30,
+    -30,
+    -30,
+    -30,
+    0,
+    231,
+    231,
+    231,
+    231
+   ],
+   "highlights": []
+  },
+  {
+   "kind": "card",
+   "from": 3707,
+   "frames": 189,
+   "card": {
+    "template": "statement",
+    "title": "",
+    "subtitle": "",
+    "text": "Sin revisión, el diseño falla antes de la evidencia",
+    "source": "",
+    "bullets": [],
+    "anchors": [],
+    "sections": [],
+    "numbers": []
+   },
+   "reveals": [
+    0
+   ]
+  },
+  {
+   "kind": "scene",
+   "from": 3896,
+   "frames": 136,
+   "scene": {
+    "protagonist": "female",
+    "companion": "male",
+    "mood": "focused",
+    "panel": {
+     "kind": "review",
+     "title": "Falta un caso de error",
+     "items": [],
+     "lines": [
+      "def guardar(datos):"
+     ],
+     "outcome": "warning",
+     "text": "¿Qué pasa si datos está vacío?"
+    }
+   }
+  },
+  {
+   "kind": "map",
+   "from": 4032,
+   "frames": 504,
+   "map": {
+    "kind": "steps",
+    "nodes": [
+     {
+      "id": "s1",
+      "label": "Abrir la solicitud",
+      "stage": 1,
+      "anchor": "abres una solicitud"
+     },
+     {
+      "id": "s2",
+      "label": "Revisar",
+      "stage": 2,
+      "anchor": "lo revisa"
+     },
+     {
+      "id": "s3",
+      "label": "Corregir",
+      "stage": 3,
+      "anchor": "Corriges"
+     },
+     {
+      "id": "s4",
+      "label": "Unir el cambio",
+      "stage": 4,
+      "anchor": "se une"
+     }
+    ],
+    "edges": [],
+    "columns": [],
+    "rows": []
+   },
+   "caption": "",
+   "layout": null,
+   "reveals": [
+    116,
+    189,
+    262,
+    315
+   ],
+   "highlights": []
+  },
+  {
+   "kind": "card",
+   "from": 4536,
+   "frames": 158,
+   "card": {
+    "template": "statement",
+    "title": "",
+    "subtitle": "",
+    "text": "Un solo revisor frena a todo el equipo",
+    "source": "",
+    "bullets": [],
+    "anchors": [],
+    "sections": [],
+    "numbers": []
+   },
+   "reveals": [
+    0
+   ]
+  },
+  {
+   "kind": "scene",
+   "from": 4694,
+   "frames": 157,
+   "scene": {
+    "protagonist": "female",
+    "companion": "",
+    "mood": "neutral",
+    "panel": {
+     "kind": "tasks",
+     "title": "Partes",
+     "items": [
+      {
+       "text": "Interfaz",
+       "state": "done"
+      },
+      {
+       "text": "Datos",
+       "state": "done"
+      },
+      {
+       "text": "Pagos",
+       "state": "pending"
+      }
+     ],
+     "lines": [],
+     "outcome": "success",
+     "text": ""
+    }
+   }
+  },
+  {
+   "kind": "map",
+   "from": 4851,
+   "frames": 221,
+   "map": {
+    "kind": "graph",
+    "nodes": [
+     {
+      "id": "c1",
+      "label": "Desarrollo guiado por pruebas",
+      "stage": 1,
+      "anchor": ""
+     },
+     {
+      "id": "c2",
+      "label": "Integración continua",
+      "stage": 2,
+      "anchor": ""
+     },
+     {
+      "id": "c3",
+      "label": "Pirámide de pruebas",
+      "stage": 3,
+      "anchor": ""
+     },
+     {
+      "id": "c4",
+      "label": "Criterio de aceptación",
+      "stage": 4,
+      "anchor": ""
+     },
+     {
+      "id": "c5",
+      "label": "Evidencia",
+      "stage": 5,
+      "anchor": ""
+     },
+     {
+      "id": "c6",
+      "label": "Revisión de código",
+      "stage": 6,
+      "anchor": ""
+     },
+     {
+      "id": "c7",
+      "label": "Dueño único",
+      "stage": 7,
+      "anchor": ""
+     },
+     {
+      "id": "c8",
+      "label": "Suplente",
+      "stage": 8,
+      "anchor": ""
+     },
+     {
+      "id": "c9",
+      "label": "Guía de estilo",
+      "stage": 9,
+      "anchor": ""
+     }
+    ],
+    "edges": [
+     {
+      "source": "c1",
+      "target": "c2"
+     },
+     {
+      "source": "c2",
+      "target": "c3"
+     },
+     {
+      "source": "c3",
+      "target": "c4"
+     },
+     {
+      "source": "c4",
+      "target": "c5"
+     },
+     {
+      "source": "c5",
+      "target": "c6"
+     },
+     {
+      "source": "c6",
+      "target": "c7"
+     },
+     {
+      "source": "c7",
+      "target": "c8"
+     },
+     {
+      "source": "c8",
+      "target": "c9"
+     }
+    ],
+    "columns": [],
+    "rows": []
+   },
+   "caption": "",
+   "layout": {
+    "nodes": [
+     {
+      "x": 119.61,
+      "y": 540.0,
+      "width": 174.42,
+      "height": 145.39,
+      "lines": [
+       {
+        "x": 119.61,
+        "y": 507.62,
+        "text": "Desarrollo",
+        "size": 28.8
+       },
+       {
+        "x": 119.61,
+        "y": 547.45,
+        "text": "guiado por",
+        "size": 28.8
+       },
+       {
+        "x": 119.61,
+        "y": 587.27,
+        "text": "pruebas",
+        "size": 28.8
+       }
+      ]
+     },
+     {
+      "x": 329.46,
+      "y": 540.0,
+      "width": 180.49,
+      "height": 105.57,
+      "lines": [
+       {
+        "x": 329.46,
+        "y": 527.54,
+        "text": "Integración",
+        "size": 28.8
+       },
+       {
+        "x": 329.46,
+        "y": 567.35,
+        "text": "continua",
+        "size": 28.8
+       }
+      ]
+     },
+     {
+      "x": 546.06,
+      "y": 540.0,
+      "width": 187.91,
+      "height": 105.57,
+      "lines": [
+       {
+        "x": 546.06,
+        "y": 527.54,
+        "text": "Pirámide de",
+        "size": 28.8
+       },
+       {
+        "x": 546.06,
+        "y": 567.35,
+        "text": "pruebas",
+        "size": 28.8
+       }
+      ]
+     },
+     {
+      "x": 758.27,
+      "y": 540.0,
+      "width": 171.71,
+      "height": 105.57,
+      "lines": [
+       {
+        "x": 758.27,
+        "y": 527.54,
+        "text": "Criterio de",
+        "size": 28.8
+       },
+       {
+        "x": 758.27,
+        "y": 567.35,
+        "text": "aceptación",
+        "size": 28.8
+       }
+      ]
+     },
+     {
+      "x": 952.89,
+      "y": 540.0,
+      "width": 152.81,
+      "height": 65.74,
+      "lines": [
+       {
+        "x": 952.94,
+        "y": 547.45,
+        "text": "Evidencia",
+        "size": 28.8
+       }
+      ]
+     },
+     {
+      "x": 1151.33,
+      "y": 540.0,
+      "width": 179.14,
+      "height": 105.57,
+      "lines": [
+       {
+        "x": 1151.31,
+        "y": 527.54,
+        "text": "Revisión de",
+        "size": 28.8
+       },
+       {
+        "x": 1151.31,
+        "y": 567.35,
+        "text": "código",
+        "size": 28.8
+       }
+      ]
+     },
+     {
+      "x": 1371.65,
+      "y": 540.0,
+      "width": 196.69,
+      "height": 65.74,
+      "lines": [
+       {
+        "x": 1371.62,
+        "y": 547.45,
+        "text": "Dueño único",
+        "size": 28.8
+       }
+      ]
+     },
+     {
+      "x": 1574.41,
+      "y": 540.0,
+      "width": 144.04,
+      "height": 65.74,
+      "lines": [
+       {
+        "x": 1574.38,
+        "y": 547.45,
+        "text": "Suplente",
+        "size": 28.8
+       }
+      ]
+     },
+     {
+      "x": 1783.2,
+      "y": 540.0,
+      "width": 208.84,
+      "height": 65.74,
+      "lines": [
+       {
+        "x": 1783.22,
+        "y": 547.45,
+        "text": "Guía de estilo",
+        "size": 28.8
+       }
+      ]
+     }
+    ],
+    "edges": [
+     {
+      "source": 0,
+      "target": 1,
+      "path": [
+       [
+        207.24,
+        540.0
+       ],
+       [
+        214.36,
+        540.0
+       ],
+       [
+        221.59,
+        540.0
+       ],
+       [
+        228.8,
+        540.0
+       ]
+      ],
+      "arrow": [
+       [
+        228.59,
+        536.85
+       ],
+       [
+        237.59,
+        540.0
+       ],
+       [
+        228.59,
+        543.15
+       ]
+      ]
+     },
+     {
+      "source": 1,
+      "target": 2,
+      "path": [
+       [
+        419.9,
+        540.0
+       ],
+       [
+        427.09,
+        540.0
+       ],
+       [
+        434.41,
+        540.0
+       ],
+       [
+        441.69,
+        540.0
+       ]
+      ],
+      "arrow": [
+       [
+        441.6,
+        536.85
+       ],
+       [
+        450.6,
+        540.0
+       ],
+       [
+        441.6,
+        543.15
+       ]
+      ]
+     },
+     {
+      "source": 2,
+      "target": 3,
+      "path": [
+       [
+        640.17,
+        540.0
+       ],
+       [
+        647.41,
+        540.0
+       ],
+       [
+        654.74,
+        540.0
+       ],
+       [
+        662.0,
+        540.0
+       ]
+      ],
+      "arrow": [
+       [
+        661.85,
+        536.85
+       ],
+       [
+        670.85,
+        540.0
+       ],
+       [
+        661.85,
+        543.15
+       ]
+      ]
+     },
+     {
+      "source": 3,
+      "target": 4,
+      "path": [
+       [
+        844.33,
+        540.0
+       ],
+       [
+        851.53,
+        540.0
+       ],
+       [
+        858.82,
+        540.0
+       ],
+       [
+        866.02,
+        540.0
+       ]
+      ],
+      "arrow": [
+       [
+        865.78,
+        536.85
+       ],
+       [
+        874.78,
+        540.0
+       ],
+       [
+        865.78,
+        543.15
+       ]
+      ]
+     },
+     {
+      "source": 4,
+      "target": 5,
+      "path": [
+       [
+        1029.56,
+        540.0
+       ],
+       [
+        1036.69,
+        540.0
+       ],
+       [
+        1043.99,
+        540.0
+       ],
+       [
+        1051.29,
+        540.0
+       ]
+      ],
+      "arrow": [
+       [
+        1051.24,
+        536.85
+       ],
+       [
+        1060.24,
+        540.0
+       ],
+       [
+        1051.24,
+        543.15
+       ]
+      ]
+     },
+     {
+      "source": 5,
+      "target": 6,
+      "path": [
+       [
+        1241.09,
+        540.0
+       ],
+       [
+        1248.23,
+        540.0
+       ],
+       [
+        1255.51,
+        540.0
+       ],
+       [
+        1262.77,
+        540.0
+       ]
+      ],
+      "arrow": [
+       [
+        1262.65,
+        536.85
+       ],
+       [
+        1271.65,
+        540.0
+       ],
+       [
+        1262.65,
+        543.15
+       ]
+      ]
+     },
+     {
+      "source": 6,
+      "target": 7,
+      "path": [
+       [
+        1470.36,
+        540.0
+       ],
+       [
+        1477.54,
+        540.0
+       ],
+       [
+        1484.73,
+        540.0
+       ],
+       [
+        1491.79,
+        540.0
+       ]
+      ],
+      "arrow": [
+       [
+        1491.68,
+        536.85
+       ],
+       [
+        1500.68,
+        540.0
+       ],
+       [
+        1491.68,
+        543.15
+       ]
+      ]
+     },
+     {
+      "source": 7,
+      "target": 8,
+      "path": [
+       [
+        1646.83,
+        540.0
+       ],
+       [
+        1653.82,
+        540.0
+       ],
+       [
+        1661.02,
+        540.0
+       ],
+       [
+        1668.3,
+        540.0
+       ]
+      ],
+      "arrow": [
+       [
+        1668.26,
+        536.85
+       ],
+       [
+        1677.26,
+        540.0
+       ],
+       [
+        1668.26,
+        543.15
+       ]
+      ]
+     }
+    ],
+    "caption": []
+   },
+   "reveals": [
+    -30,
+    -30,
+    -30,
+    -30,
+    -30,
+    -30,
+    0,
+    221,
+    221
+   ],
+   "highlights": []
+  },
+  {
+   "kind": "card",
+   "from": 5072,
+   "frames": 168,
+   "card": {
+    "template": "statement",
+    "title": "",
+    "subtitle": "",
+    "text": "Sin su dueño, una parte se detiene",
+    "source": "",
+    "bullets": [],
+    "anchors": [],
+    "sections": [],
+    "numbers": []
+   },
+   "reveals": [
+    0
+   ]
+  },
+  {
+   "kind": "scene",
+   "from": 5240,
+   "frames": 168,
+   "scene": {
+    "protagonist": "female",
+    "companion": "male",
+    "mood": "happy",
+    "panel": {
+     "kind": "result",
+     "title": "Cambio revisado",
+     "items": [],
+     "lines": [],
+     "outcome": "success",
+     "text": "Aprobado por la suplente"
+    }
+   }
+  },
+  {
+   "kind": "map",
+   "from": 5408,
+   "frames": 262,
+   "map": {
+    "kind": "graph",
+    "nodes": [
+     {
+      "id": "c1",
+      "label": "Desarrollo guiado por pruebas",
+      "stage": 1,
+      "anchor": ""
+     },
+     {
+      "id": "c2",
+      "label": "Integración continua",
+      "stage": 2,
+      "anchor": ""
+     },
+     {
+      "id": "c3",
+      "label": "Pirámide de pruebas",
+      "stage": 3,
+      "anchor": ""
+     },
+     {
+      "id": "c4",
+      "label": "Criterio de aceptación",
+      "stage": 4,
+      "anchor": ""
+     },
+     {
+      "id": "c5",
+      "label": "Evidencia",
+      "stage": 5,
+      "anchor": ""
+     },
+     {
+      "id": "c6",
+      "label": "Revisión de código",
+      "stage": 6,
+      "anchor": ""
+     },
+     {
+      "id": "c7",
+      "label": "Dueño único",
+      "stage": 7,
+      "anchor": ""
+     },
+     {
+      "id": "c8",
+      "label": "Suplente",
+      "stage": 8,
+      "anchor": ""
+     },
+     {
+      "id": "c9",
+      "label": "Guía de estilo",
+      "stage": 9,
+      "anchor": ""
+     }
+    ],
+    "edges": [
+     {
+      "source": "c1",
+      "target": "c2"
+     },
+     {
+      "source": "c2",
+      "target": "c3"
+     },
+     {
+      "source": "c3",
+      "target": "c4"
+     },
+     {
+      "source": "c4",
+      "target": "c5"
+     },
+     {
+      "source": "c5",
+      "target": "c6"
+     },
+     {
+      "source": "c6",
+      "target": "c7"
+     },
+     {
+      "source": "c7",
+      "target": "c8"
+     },
+     {
+      "source": "c8",
+      "target": "c9"
+     }
+    ],
+    "columns": [],
+    "rows": []
+   },
+   "caption": "",
+   "layout": {
+    "nodes": [
+     {
+      "x": 119.61,
+      "y": 540.0,
+      "width": 174.42,
+      "height": 145.39,
+      "lines": [
+       {
+        "x": 119.61,
+        "y": 507.62,
+        "text": "Desarrollo",
+        "size": 28.8
+       },
+       {
+        "x": 119.61,
+        "y": 547.45,
+        "text": "guiado por",
+        "size": 28.8
+       },
+       {
+        "x": 119.61,
+        "y": 587.27,
+        "text": "pruebas",
+        "size": 28.8
+       }
+      ]
+     },
+     {
+      "x": 329.46,
+      "y": 540.0,
+      "width": 180.49,
+      "height": 105.57,
+      "lines": [
+       {
+        "x": 329.46,
+        "y": 527.54,
+        "text": "Integración",
+        "size": 28.8
+       },
+       {
+        "x": 329.46,
+        "y": 567.35,
+        "text": "continua",
+        "size": 28.8
+       }
+      ]
+     },
+     {
+      "x": 546.06,
+      "y": 540.0,
+      "width": 187.91,
+      "height": 105.57,
+      "lines": [
+       {
+        "x": 546.06,
+        "y": 527.54,
+        "text": "Pirámide de",
+        "size": 28.8
+       },
+       {
+        "x": 546.06,
+        "y": 567.35,
+        "text": "pruebas",
+        "size": 28.8
+       }
+      ]
+     },
+     {
+      "x": 758.27,
+      "y": 540.0,
+      "width": 171.71,
+      "height": 105.57,
+      "lines": [
+       {
+        "x": 758.27,
+        "y": 527.54,
+        "text": "Criterio de",
+        "size": 28.8
+       },
+       {
+        "x": 758.27,
+        "y": 567.35,
+        "text": "aceptación",
+        "size": 28.8
+       }
+      ]
+     },
+     {
+      "x": 952.89,
+      "y": 540.0,
+      "width": 152.81,
+      "height": 65.74,
+      "lines": [
+       {
+        "x": 952.94,
+        "y": 547.45,
+        "text": "Evidencia",
+        "size": 28.8
+       }
+      ]
+     },
+     {
+      "x": 1151.33,
+      "y": 540.0,
+      "width": 179.14,
+      "height": 105.57,
+      "lines": [
+       {
+        "x": 1151.31,
+        "y": 527.54,
+        "text": "Revisión de",
+        "size": 28.8
+       },
+       {
+        "x": 1151.31,
+        "y": 567.35,
+        "text": "código",
+        "size": 28.8
+       }
+      ]
+     },
+     {
+      "x": 1371.65,
+      "y": 540.0,
+      "width": 196.69,
+      "height": 65.74,
+      "lines": [
+       {
+        "x": 1371.62,
+        "y": 547.45,
+        "text": "Dueño único",
+        "size": 28.8
+       }
+      ]
+     },
+     {
+      "x": 1574.41,
+      "y": 540.0,
+      "width": 144.04,
+      "height": 65.74,
+      "lines": [
+       {
+        "x": 1574.38,
+        "y": 547.45,
+        "text": "Suplente",
+        "size": 28.8
+       }
+      ]
+     },
+     {
+      "x": 1783.2,
+      "y": 540.0,
+      "width": 208.84,
+      "height": 65.74,
+      "lines": [
+       {
+        "x": 1783.22,
+        "y": 547.45,
+        "text": "Guía de estilo",
+        "size": 28.8
+       }
+      ]
+     }
+    ],
+    "edges": [
+     {
+      "source": 0,
+      "target": 1,
+      "path": [
+       [
+        207.24,
+        540.0
+       ],
+       [
+        214.36,
+        540.0
+       ],
+       [
+        221.59,
+        540.0
+       ],
+       [
+        228.8,
+        540.0
+       ]
+      ],
+      "arrow": [
+       [
+        228.59,
+        536.85
+       ],
+       [
+        237.59,
+        540.0
+       ],
+       [
+        228.59,
+        543.15
+       ]
+      ]
+     },
+     {
+      "source": 1,
+      "target": 2,
+      "path": [
+       [
+        419.9,
+        540.0
+       ],
+       [
+        427.09,
+        540.0
+       ],
+       [
+        434.41,
+        540.0
+       ],
+       [
+        441.69,
+        540.0
+       ]
+      ],
+      "arrow": [
+       [
+        441.6,
+        536.85
+       ],
+       [
+        450.6,
+        540.0
+       ],
+       [
+        441.6,
+        543.15
+       ]
+      ]
+     },
+     {
+      "source": 2,
+      "target": 3,
+      "path": [
+       [
+        640.17,
+        540.0
+       ],
+       [
+        647.41,
+        540.0
+       ],
+       [
+        654.74,
+        540.0
+       ],
+       [
+        662.0,
+        540.0
+       ]
+      ],
+      "arrow": [
+       [
+        661.85,
+        536.85
+       ],
+       [
+        670.85,
+        540.0
+       ],
+       [
+        661.85,
+        543.15
+       ]
+      ]
+     },
+     {
+      "source": 3,
+      "target": 4,
+      "path": [
+       [
+        844.33,
+        540.0
+       ],
+       [
+        851.53,
+        540.0
+       ],
+       [
+        858.82,
+        540.0
+       ],
+       [
+        866.02,
+        540.0
+       ]
+      ],
+      "arrow": [
+       [
+        865.78,
+        536.85
+       ],
+       [
+        874.78,
+        540.0
+       ],
+       [
+        865.78,
+        543.15
+       ]
+      ]
+     },
+     {
+      "source": 4,
+      "target": 5,
+      "path": [
+       [
+        1029.56,
+        540.0
+       ],
+       [
+        1036.69,
+        540.0
+       ],
+       [
+        1043.99,
+        540.0
+       ],
+       [
+        1051.29,
+        540.0
+       ]
+      ],
+      "arrow": [
+       [
+        1051.24,
+        536.85
+       ],
+       [
+        1060.24,
+        540.0
+       ],
+       [
+        1051.24,
+        543.15
+       ]
+      ]
+     },
+     {
+      "source": 5,
+      "target": 6,
+      "path": [
+       [
+        1241.09,
+        540.0
+       ],
+       [
+        1248.23,
+        540.0
+       ],
+       [
+        1255.51,
+        540.0
+       ],
+       [
+        1262.77,
+        540.0
+       ]
+      ],
+      "arrow": [
+       [
+        1262.65,
+        536.85
+       ],
+       [
+        1271.65,
+        540.0
+       ],
+       [
+        1262.65,
+        543.15
+       ]
+      ]
+     },
+     {
+      "source": 6,
+      "target": 7,
+      "path": [
+       [
+        1470.36,
+        540.0
+       ],
+       [
+        1477.54,
+        540.0
+       ],
+       [
+        1484.73,
+        540.0
+       ],
+       [
+        1491.79,
+        540.0
+       ]
+      ],
+      "arrow": [
+       [
+        1491.68,
+        536.85
+       ],
+       [
+        1500.68,
+        540.0
+       ],
+       [
+        1491.68,
+        543.15
+       ]
+      ]
+     },
+     {
+      "source": 7,
+      "target": 8,
+      "path": [
+       [
+        1646.83,
+        540.0
+       ],
+       [
+        1653.82,
+        540.0
+       ],
+       [
+        1661.02,
+        540.0
+       ],
+       [
+        1668.3,
+        540.0
+       ]
+      ],
+      "arrow": [
+       [
+        1668.26,
+        536.85
+       ],
+       [
+        1677.26,
+        540.0
+       ],
+       [
+        1668.26,
+        543.15
+       ]
+      ]
+     }
+    ],
+    "caption": []
+   },
+   "reveals": [
+    -30,
+    -30,
+    -30,
+    -30,
+    -30,
+    -30,
+    -30,
+    0,
+    262
+   ],
+   "highlights": []
+  },
+  {
+   "kind": "card",
+   "from": 5670,
+   "frames": 147,
+   "card": {
+    "template": "statement",
+    "title": "",
+    "subtitle": "",
+    "text": "Más revisores, más reglas distintas",
+    "source": "",
+    "bullets": [],
+    "anchors": [],
+    "sections": [],
+    "numbers": []
+   },
+   "reveals": [
+    0
+   ]
+  },
+  {
+   "kind": "scene",
+   "from": 5817,
+   "frames": 137,
+   "scene": {
+    "protagonist": "female",
+    "companion": "",
+    "mood": "focused",
+    "panel": {
+     "kind": "code",
+     "title": "guia.md",
+     "items": [],
+     "lines": [
+      "# Reglas de revisión",
+      "1. Cada cambio con prueba"
+     ],
+     "outcome": "success",
+     "text": ""
+    }
+   }
+  },
+  {
+   "kind": "map",
+   "from": 5954,
+   "frames": 283,
+   "map": {
+    "kind": "graph",
+    "nodes": [
+     {
+      "id": "c1",
+      "label": "Desarrollo guiado por pruebas",
+      "stage": 1,
+      "anchor": ""
+     },
+     {
+      "id": "c2",
+      "label": "Integración continua",
+      "stage": 2,
+      "anchor": ""
+     },
+     {
+      "id": "c3",
+      "label": "Pirámide de pruebas",
+      "stage": 3,
+      "anchor": ""
+     },
+     {
+      "id": "c4",
+      "label": "Criterio de aceptación",
+      "stage": 4,
+      "anchor": ""
+     },
+     {
+      "id": "c5",
+      "label": "Evidencia",
+      "stage": 5,
+      "anchor": ""
+     },
+     {
+      "id": "c6",
+      "label": "Revisión de código",
+      "stage": 6,
+      "anchor": ""
+     },
+     {
+      "id": "c7",
+      "label": "Dueño único",
+      "stage": 7,
+      "anchor": ""
+     },
+     {
+      "id": "c8",
+      "label": "Suplente",
+      "stage": 8,
+      "anchor": ""
+     },
+     {
+      "id": "c9",
+      "label": "Guía de estilo",
+      "stage": 9,
+      "anchor": ""
+     }
+    ],
+    "edges": [
+     {
+      "source": "c1",
+      "target": "c2"
+     },
+     {
+      "source": "c2",
+      "target": "c3"
+     },
+     {
+      "source": "c3",
+      "target": "c4"
+     },
+     {
+      "source": "c4",
+      "target": "c5"
+     },
+     {
+      "source": "c5",
+      "target": "c6"
+     },
+     {
+      "source": "c6",
+      "target": "c7"
+     },
+     {
+      "source": "c7",
+      "target": "c8"
+     },
+     {
+      "source": "c8",
+      "target": "c9"
+     }
+    ],
+    "columns": [],
+    "rows": []
+   },
+   "caption": "",
+   "layout": {
+    "nodes": [
+     {
+      "x": 119.61,
+      "y": 540.0,
+      "width": 174.42,
+      "height": 145.39,
+      "lines": [
+       {
+        "x": 119.61,
+        "y": 507.62,
+        "text": "Desarrollo",
+        "size": 28.8
+       },
+       {
+        "x": 119.61,
+        "y": 547.45,
+        "text": "guiado por",
+        "size": 28.8
+       },
+       {
+        "x": 119.61,
+        "y": 587.27,
+        "text": "pruebas",
+        "size": 28.8
+       }
+      ]
+     },
+     {
+      "x": 329.46,
+      "y": 540.0,
+      "width": 180.49,
+      "height": 105.57,
+      "lines": [
+       {
+        "x": 329.46,
+        "y": 527.54,
+        "text": "Integración",
+        "size": 28.8
+       },
+       {
+        "x": 329.46,
+        "y": 567.35,
+        "text": "continua",
+        "size": 28.8
+       }
+      ]
+     },
+     {
+      "x": 546.06,
+      "y": 540.0,
+      "width": 187.91,
+      "height": 105.57,
+      "lines": [
+       {
+        "x": 546.06,
+        "y": 527.54,
+        "text": "Pirámide de",
+        "size": 28.8
+       },
+       {
+        "x": 546.06,
+        "y": 567.35,
+        "text": "pruebas",
+        "size": 28.8
+       }
+      ]
+     },
+     {
+      "x": 758.27,
+      "y": 540.0,
+      "width": 171.71,
+      "height": 105.57,
+      "lines": [
+       {
+        "x": 758.27,
+        "y": 527.54,
+        "text": "Criterio de",
+        "size": 28.8
+       },
+       {
+        "x": 758.27,
+        "y": 567.35,
+        "text": "aceptación",
+        "size": 28.8
+       }
+      ]
+     },
+     {
+      "x": 952.89,
+      "y": 540.0,
+      "width": 152.81,
+      "height": 65.74,
+      "lines": [
+       {
+        "x": 952.94,
+        "y": 547.45,
+        "text": "Evidencia",
+        "size": 28.8
+       }
+      ]
+     },
+     {
+      "x": 1151.33,
+      "y": 540.0,
+      "width": 179.14,
+      "height": 105.57,
+      "lines": [
+       {
+        "x": 1151.31,
+        "y": 527.54,
+        "text": "Revisión de",
+        "size": 28.8
+       },
+       {
+        "x": 1151.31,
+        "y": 567.35,
+        "text": "código",
+        "size": 28.8
+       }
+      ]
+     },
+     {
+      "x": 1371.65,
+      "y": 540.0,
+      "width": 196.69,
+      "height": 65.74,
+      "lines": [
+       {
+        "x": 1371.62,
+        "y": 547.45,
+        "text": "Dueño único",
+        "size": 28.8
+       }
+      ]
+     },
+     {
+      "x": 1574.41,
+      "y": 540.0,
+      "width": 144.04,
+      "height": 65.74,
+      "lines": [
+       {
+        "x": 1574.38,
+        "y": 547.45,
+        "text": "Suplente",
+        "size": 28.8
+       }
+      ]
+     },
+     {
+      "x": 1783.2,
+      "y": 540.0,
+      "width": 208.84,
+      "height": 65.74,
+      "lines": [
+       {
+        "x": 1783.22,
+        "y": 547.45,
+        "text": "Guía de estilo",
+        "size": 28.8
+       }
+      ]
+     }
+    ],
+    "edges": [
+     {
+      "source": 0,
+      "target": 1,
+      "path": [
+       [
+        207.24,
+        540.0
+       ],
+       [
+        214.36,
+        540.0
+       ],
+       [
+        221.59,
+        540.0
+       ],
+       [
+        228.8,
+        540.0
+       ]
+      ],
+      "arrow": [
+       [
+        228.59,
+        536.85
+       ],
+       [
+        237.59,
+        540.0
+       ],
+       [
+        228.59,
+        543.15
+       ]
+      ]
+     },
+     {
+      "source": 1,
+      "target": 2,
+      "path": [
+       [
+        419.9,
+        540.0
+       ],
+       [
+        427.09,
+        540.0
+       ],
+       [
+        434.41,
+        540.0
+       ],
+       [
+        441.69,
+        540.0
+       ]
+      ],
+      "arrow": [
+       [
+        441.6,
+        536.85
+       ],
+       [
+        450.6,
+        540.0
+       ],
+       [
+        441.6,
+        543.15
+       ]
+      ]
+     },
+     {
+      "source": 2,
+      "target": 3,
+      "path": [
+       [
+        640.17,
+        540.0
+       ],
+       [
+        647.41,
+        540.0
+       ],
+       [
+        654.74,
+        540.0
+       ],
+       [
+        662.0,
+        540.0
+       ]
+      ],
+      "arrow": [
+       [
+        661.85,
+        536.85
+       ],
+       [
+        670.85,
+        540.0
+       ],
+       [
+        661.85,
+        543.15
+       ]
+      ]
+     },
+     {
+      "source": 3,
+      "target": 4,
+      "path": [
+       [
+        844.33,
+        540.0
+       ],
+       [
+        851.53,
+        540.0
+       ],
+       [
+        858.82,
+        540.0
+       ],
+       [
+        866.02,
+        540.0
+       ]
+      ],
+      "arrow": [
+       [
+        865.78,
+        536.85
+       ],
+       [
+        874.78,
+        540.0
+       ],
+       [
+        865.78,
+        543.15
+       ]
+      ]
+     },
+     {
+      "source": 4,
+      "target": 5,
+      "path": [
+       [
+        1029.56,
+        540.0
+       ],
+       [
+        1036.69,
+        540.0
+       ],
+       [
+        1043.99,
+        540.0
+       ],
+       [
+        1051.29,
+        540.0
+       ]
+      ],
+      "arrow": [
+       [
+        1051.24,
+        536.85
+       ],
+       [
+        1060.24,
+        540.0
+       ],
+       [
+        1051.24,
+        543.15
+       ]
+      ]
+     },
+     {
+      "source": 5,
+      "target": 6,
+      "path": [
+       [
+        1241.09,
+        540.0
+       ],
+       [
+        1248.23,
+        540.0
+       ],
+       [
+        1255.51,
+        540.0
+       ],
+       [
+        1262.77,
+        540.0
+       ]
+      ],
+      "arrow": [
+       [
+        1262.65,
+        536.85
+       ],
+       [
+        1271.65,
+        540.0
+       ],
+       [
+        1262.65,
+        543.15
+       ]
+      ]
+     },
+     {
+      "source": 6,
+      "target": 7,
+      "path": [
+       [
+        1470.36,
+        540.0
+       ],
+       [
+        1477.54,
+        540.0
+       ],
+       [
+        1484.73,
+        540.0
+       ],
+       [
+        1491.79,
+        540.0
+       ]
+      ],
+      "arrow": [
+       [
+        1491.68,
+        536.85
+       ],
+       [
+        1500.68,
+        540.0
+       ],
+       [
+        1491.68,
+        543.15
+       ]
+      ]
+     },
+     {
+      "source": 7,
+      "target": 8,
+      "path": [
+       [
+        1646.83,
+        540.0
+       ],
+       [
+        1653.82,
+        540.0
+       ],
+       [
+        1661.02,
+        540.0
+       ],
+       [
+        1668.3,
+        540.0
+       ]
+      ],
+      "arrow": [
+       [
+        1668.26,
+        536.85
+       ],
+       [
+        1677.26,
+        540.0
+       ],
+       [
+        1668.26,
+        543.15
+       ]
+      ]
+     }
+    ],
+    "caption": []
+   },
+   "reveals": [
+    -30,
+    -30,
+    -30,
+    -30,
+    -30,
+    -30,
+    -30,
+    -30,
+    0
+   ],
+   "highlights": []
+  },
+  {
+   "kind": "card",
+   "from": 6237,
+   "frames": 147,
+   "card": {
+    "template": "statement",
+    "title": "",
+    "subtitle": "",
+    "text": "Una guía sin actualizar describe otro proyecto",
+    "source": "",
+    "bullets": [],
+    "anchors": [],
+    "sections": [],
+    "numbers": []
+   },
+   "reveals": [
+    0
+   ]
+  },
+  {
+   "kind": "card",
+   "from": 6384,
+   "frames": 399,
+   "card": {
+    "template": "hierarchy",
+    "title": "",
+    "subtitle": "",
+    "text": "",
+    "source": "",
+    "bullets": [
+     "Desarrollo guiado por pruebas",
+     "Integración continua",
+     "Criterio de aceptación",
+     "Evidencia",
+     "Revisión de código",
+     "Guía de estilo"
+    ],
+    "anchors": [
+     "Desarrollo guiado por pruebas",
+     "Integración continua",
+     "Criterio de aceptación",
+     "Evidencia",
+     "Revisión de código",
+     "Guía de estilo"
+    ],
+    "sections": [],
+    "numbers": []
+   },
+   "reveals": [
+    0,
+    158,
+    210,
+    242,
+    284,
+    305,
+    314
+   ]
+  },
+  {
+   "kind": "card",
+   "from": 6783,
+   "frames": 158,
+   "card": {
+    "template": "statement",
+    "title": "",
+    "subtitle": "",
+    "text": "Elige hoy una función sin prueba y escribe la prueba que falla antes de tocarla.",
+    "source": "",
+    "bullets": [],
+    "anchors": [],
+    "sections": [],
+    "numbers": []
+   },
+   "reveals": [
+    0
+   ]
+  }
+ ],
+ "audio": [
+  {
+   "src": "videos/v/audio/opener.mp3",
+   "from": 0,
+   "frames": 136
+  },
+  {
+   "src": "videos/v/audio/c1-situation-zone1.mp3",
+   "from": 136,
+   "frames": 210
+  },
+  {
+   "src": "videos/v/audio/c1-concept-zone1.mp3",
+   "from": 346,
+   "frames": 168
+  },
+  {
+   "src": "videos/v/audio/c1-concept-zone2.mp3",
+   "from": 514,
+   "frames": 137
+  },
+  {
+   "src": "videos/v/audio/c1-concept-zone3.mp3",
+   "from": 651,
+   "frames": 94
+  },
+  {
+   "src": "videos/v/audio/c1-concept-zone4.mp3",
+   "from": 745,
+   "frames": 179
+  },
+  {
+   "src": "videos/v/audio/c1-concept-zone5.mp3",
+   "from": 924,
+   "frames": 126
+  },
+  {
+   "src": "videos/v/audio/c1-consequence-zone1.mp3",
+   "from": 1050,
+   "frames": 178
+  },
+  {
+   "src": "videos/v/audio/c2-situation-zone1.mp3",
+   "from": 1228,
+   "frames": 169
+  },
+  {
+   "src": "videos/v/audio/c2-concept-zone1.mp3",
+   "from": 1397,
+   "frames": 168
+  },
+  {
+   "src": "videos/v/audio/c2-concept-zone2.mp3",
+   "from": 1565,
+   "frames": 52
+  },
+  {
+   "src": "videos/v/audio/c2-concept-zone3.mp3",
+   "from": 1617,
+   "frames": 126
+  },
+  {
+   "src": "videos/v/audio/c2-concept-zone4.mp3",
+   "from": 1743,
+   "frames": 147
+  },
+  {
+   "src": "videos/v/audio/c2-concept-zone5.mp3",
+   "from": 1890,
+   "frames": 95
+  },
+  {
+   "src": "videos/v/audio/c2-consequence-zone1.mp3",
+   "from": 1985,
+   "frames": 178
+  },
+  {
+   "src": "videos/v/audio/c3-situation-zone1.mp3",
+   "from": 2163,
+   "frames": 168
+  },
+  {
+   "src": "videos/v/audio/c3-concept-zone1.mp3",
+   "from": 2331,
+   "frames": 168
+  },
+  {
+   "src": "videos/v/audio/c3-concept-zone2.mp3",
+   "from": 2499,
+   "frames": 73
+  },
+  {
+   "src": "videos/v/audio/c3-consequence-zone1.mp3",
+   "from": 2572,
+   "frames": 148
+  },
+  {
+   "src": "videos/v/audio/c4-situation-zone1.mp3",
+   "from": 2720,
+   "frames": 157
+  },
+  {
+   "src": "videos/v/audio/c4-concept-zone1.mp3",
+   "from": 2877,
+   "frames": 115
+  },
+  {
+   "src": "videos/v/audio/c4-concept-zone2.mp3",
+   "from": 2992,
+   "frames": 148
+  },
+  {
+   "src": "videos/v/audio/c4-consequence-zone1.mp3",
+   "from": 3140,
+   "frames": 178
+  },
+  {
+   "src": "videos/v/audio/c5-situation-zone1.mp3",
+   "from": 3318,
+   "frames": 158
+  },
+  {
+   "src": "videos/v/audio/c5-concept-zone1.mp3",
+   "from": 3476,
+   "frames": 147
+  },
+  {
+   "src": "videos/v/audio/c5-concept-zone2.mp3",
+   "from": 3623,
+   "frames": 84
+  },
+  {
+   "src": "videos/v/audio/c5-consequence-zone1.mp3",
+   "from": 3707,
+   "frames": 189
+  },
+  {
+   "src": "videos/v/audio/c6-situation-zone1.mp3",
+   "from": 3896,
+   "frames": 136
+  },
+  {
+   "src": "videos/v/audio/c6-concept-zone1.mp3",
+   "from": 4032,
+   "frames": 116
+  },
+  {
+   "src": "videos/v/audio/c6-concept-zone2.mp3",
+   "from": 4148,
+   "frames": 73
+  },
+  {
+   "src": "videos/v/audio/c6-concept-zone3.mp3",
+   "from": 4221,
+   "frames": 73
+  },
+  {
+   "src": "videos/v/audio/c6-concept-zone4.mp3",
+   "from": 4294,
+   "frames": 53
+  },
+  {
+   "src": "videos/v/audio/c6-concept-zone5.mp3",
+   "from": 4347,
+   "frames": 189
+  },
+  {
+   "src": "videos/v/audio/c6-consequence-zone1.mp3",
+   "from": 4536,
+   "frames": 158
+  },
+  {
+   "src": "videos/v/audio/c7-situation-zone1.mp3",
+   "from": 4694,
+   "frames": 157
+  },
+  {
+   "src": "videos/v/audio/c7-concept-zone1.mp3",
+   "from": 4851,
+   "frames": 168
+  },
+  {
+   "src": "videos/v/audio/c7-concept-zone2.mp3",
+   "from": 5019,
+   "frames": 53
+  },
+  {
+   "src": "videos/v/audio/c7-consequence-zone1.mp3",
+   "from": 5072,
+   "frames": 168
+  },
+  {
+   "src": "videos/v/audio/c8-situation-zone1.mp3",
+   "from": 5240,
+   "frames": 168
+  },
+  {
+   "src": "videos/v/audio/c8-concept-zone1.mp3",
+   "from": 5408,
+   "frames": 94
+  },
+  {
+   "src": "videos/v/audio/c8-concept-zone2.mp3",
+   "from": 5502,
+   "frames": 168
+  },
+  {
+   "src": "videos/v/audio/c8-consequence-zone1.mp3",
+   "from": 5670,
+   "frames": 147
+  },
+  {
+   "src": "videos/v/audio/c9-situation-zone1.mp3",
+   "from": 5817,
+   "frames": 137
+  },
+  {
+   "src": "videos/v/audio/c9-concept-zone1.mp3",
+   "from": 5954,
+   "frames": 168
+  },
+  {
+   "src": "videos/v/audio/c9-concept-zone2.mp3",
+   "from": 6122,
+   "frames": 115
+  },
+  {
+   "src": "videos/v/audio/c9-consequence-zone1.mp3",
+   "from": 6237,
+   "frames": 147
+  },
+  {
+   "src": "videos/v/audio/summary-zone1.mp3",
+   "from": 6384,
+   "frames": 158
+  },
+  {
+   "src": "videos/v/audio/summary-zone2.mp3",
+   "from": 6542,
+   "frames": 52
+  },
+  {
+   "src": "videos/v/audio/summary-zone3.mp3",
+   "from": 6594,
+   "frames": 32
+  },
+  {
+   "src": "videos/v/audio/summary-zone4.mp3",
+   "from": 6626,
+   "frames": 42
+  },
+  {
+   "src": "videos/v/audio/summary-zone5.mp3",
+   "from": 6668,
+   "frames": 21
+  },
+  {
+   "src": "videos/v/audio/summary-zone6.mp3",
+   "from": 6689,
+   "frames": 94
+  },
+  {
+   "src": "videos/v/audio/cta.mp3",
+   "from": 6783,
+   "frames": 158
+  }
+ ]
+}

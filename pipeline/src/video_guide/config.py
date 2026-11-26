@@ -30,3 +30,10 @@ MAX_DOCUMENT_BYTES = 25 * 1024 * 1024
 
 DEFAULT_LIMITS = Limits(max_videos=5, min_minutes=3, max_minutes=10)
 DEMO_LIMITS = Limits(max_videos=1, min_minutes=3, max_minutes=4)
+# The longest video Assemble lets through to the render, in frames at 30 fps: the product's
+# longest video, with the 30% its script's words may run over the target (script.WORD_TOLERANCE).
+# See docs/PERFORMANCE.md.
+MAX_VIDEO_FRAMES = DEFAULT_LIMITS.max_minutes * 60 * 30 * 13 // 10
+# Frames each Render invocation draws: a minute of video, about a third of the Lambda's budget at
+# the slowest measured render rate. See docs/PERFORMANCE.md.
+CHUNK_FRAMES = 60 * 30

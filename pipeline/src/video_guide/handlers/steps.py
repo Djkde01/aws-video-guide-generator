@@ -14,7 +14,6 @@ from typing import Any
 from uuid import uuid4
 
 import boto3
-import jsonschema
 from botocore.config import Config
 
 from video_guide import config
@@ -29,11 +28,11 @@ from video_guide.extract import (
     extract_plain_text,
 )
 from video_guide.limits import Limits
-from video_guide.maps import MapError, map_layout
 from video_guide.narration import narrate_segment
-from video_guide.render import narrated_zones, plan_segments
+from video_guide.render import lay_out, narrated_zones, plan_segments
+from video_guide.render_props import FPS, chunk_ranges
 from video_guide.render_props import render_props as plan_render_props
-from video_guide.script import shows_map, transcript, write_script
+from video_guide.script import transcript, write_script
 from video_guide.series import PlannedVideo, plan_series
 from video_guide.stage import (
     StageError,
@@ -234,27 +233,14 @@ def maps(event: dict, _context: object) -> dict:
     video_id = event["video_id"]
     # Checked before laying out: a replay id that cannot name the fragment's key.
     meta_key(video_id, "layout")
-    layouts = {}
-    for number, cycle in enumerate(read_json(s3, event["script_key"])["cycles"], start=1):
-        concept = cycle["concept"]
-        if not shows_map(concept) or concept["map"]["kind"] != "graph":
-            continue
-        # A missing dot binary raises FileNotFoundError, which is not the script's fault.
-        try:
-            layouts[f"c{number}-concept"] = map_layout(concept["map"], concept["quote"])
-        except (MapError, jsonschema.ValidationError) as error:
-            raise StageError("layout", f"The map of cycle {number} cannot be laid out.") from error
+    layouts = lay_out(read_json(s3, event["script_key"]))
     layout_key = f"videos/{video_id}/layout.json"
     write_json(s3, layout_key, layouts)
-    write_meta(s3, video_id, "layout", {"graphs": len(layouts)})
-    # render_props still reads visuals, and the timing and audio keys when the workflow runs this
-    # step after Narrate; T-assemble drops both.
-    passed = (*VIDEO_STATE, "script_key", "timing_key", "audio_prefix")
-    return {
-        **{key: event[key] for key in passed if key in event},
-        "layout_key": layout_key,
-        "visuals": {},
-    }
+    write_meta(
+        s3, video_id, "layout", {"graphs": sum(laid is not None for laid in layouts.values())}
+    )
+    # A Parallel branch beside Narrate: the workflow joins both branches' keys for Assemble.
+    return {**{key: event[key] for key in VIDEO_STATE if key in event}, "layout_key": layout_key}
 
 
 def audio_prefix(video_id: str) -> str:
@@ -285,12 +271,17 @@ def narrate(event: dict, _context: object) -> dict:
             wait(futures, return_when=FIRST_EXCEPTION)
             # Zones not started yet are dropped; those in flight finish and record their spend.
             pool.shutdown(cancel_futures=True)
-        for (key, _), future in zip(zones, futures, strict=True):
-            error = None if future.cancelled() else future.exception()
-            if error is None:
-                continue
+        failed = [
+            (key, error)
+            for (key, _), future in zip(zones, futures, strict=True)
+            if not future.cancelled() and (error := future.exception())
+        ]
+        # An error the workflow names wins over any other, whichever zone it came from.
+        for _, error in failed:
             if type(error).__name__ in NAMED_FOR_THE_WORKFLOW:
                 raise error
+        if failed:
+            key, error = failed[0]
             raise StageError("narrate", f"Polly could not narrate the zone {key}.") from error
     # In the script's order, whatever order the workers finished in.
     timing = {
@@ -314,18 +305,46 @@ def narrate(event: dict, _context: object) -> dict:
 
 
 def render_props(event: dict, _context: object) -> dict:
-    """Plan what the Remotion render draws. The Node render Lambda in video/ reads the props."""
+    """The Assemble stage: join the script, timing and layout into the props video/ draws.
+
+    It refuses a video over the duration limit before writing anything for the render, then
+    returns the chunk ranges the render fans out over.
+    """
     s3 = boto3.client("s3")
     video_id = event["video_id"]
+    # Checked before reading: a replay id that cannot name the fragment's key.
+    meta_key(video_id, "assemble")
+    layouts = read_json(s3, event["layout_key"])
+    if "chain" not in layouts:
+        raise StageError(
+            "assemble", "The layout holds no entry for the map of the video's concepts."
+        )
     props = plan_render_props(
-        plan_segments(read_json(s3, event["script_key"])),
+        plan_segments(read_json(s3, event["script_key"]), chained=layouts["chain"] is not None),
         read_json(s3, event["timing_key"]),
-        event["visuals"],
+        layouts,
         event.get("audio_prefix", audio_prefix(video_id)),
     )
+    # The last cheap place to stop a video: nothing for the render is written past this point.
+    if props["durationInFrames"] > config.MAX_VIDEO_FRAMES:
+        seconds, most = props["durationInFrames"] / FPS, config.MAX_VIDEO_FRAMES / FPS
+        raise StageError(
+            "assemble",
+            f"The video lasts {seconds:.1f} seconds, over the {most:.1f} seconds a video may last.",
+        )
     props_key = f"videos/{video_id}/render-props.json"
     write_json(s3, props_key, props)
-    return {**event, "render_props_key": props_key}
+    frames = props["durationInFrames"]
+    chunks = chunk_ranges(frames)
+    data = {"frames": frames, "chunks": len(chunks), "seconds": round(frames / FPS, 3)}
+    write_meta(s3, video_id, "assemble", data)
+    # store_metadata still reads the script; the render Map fans out over chunks.
+    return {
+        **{key: event[key] for key in VIDEO_STATE if key in event},
+        "script_key": event["script_key"],
+        "render_props_key": props_key,
+        "chunks": chunks,
+    }
 
 
 def store_metadata(event: dict, _context: object) -> dict:

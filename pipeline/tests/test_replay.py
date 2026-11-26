@@ -38,10 +38,11 @@ def stored_run(aws):
     document = steps.plan(steps.extract({"document_key": DOCUMENT_KEY}, None), None)
     state = {key: value for key, value in document.items() if key != "video_ids"}
     state["video_id"] = document["video_ids"][0]
-    inputs = {}
-    for name in ("Script", "Narrate", "Maps"):
-        inputs[name] = state
-        state = getattr(steps, name.lower())(state, None)
+    inputs = {"Script": state}
+    state = steps.script(state, None)
+    # Narrate and Map layout are a Parallel's branches, and the workflow joins their keys.
+    inputs["Narrate"] = inputs["Maps"] = state
+    inputs["RenderProps"] = steps.narrate(state, None) | steps.maps(state, None)
     return inputs
 
 
@@ -122,4 +123,24 @@ def test_replaying_the_layout_stage_writes_its_layout_and_fragment_under_the_rep
     assert result["layout_key"] == "videos/doc1-1-replay-r1/layout.json"
     assert "videos/doc1-1-replay-r1/meta/layout.json" in aws["s3"].objects
     assert aws["s3"].objects[result["layout_key"]] == before["videos/doc1-1/layout.json"]
+    assert {key: aws["s3"].objects[key] for key in before} == before
+
+
+def test_step_input_finds_a_step_whose_state_name_joins_its_words():
+    events = [history_event("RenderProps", {"video_id": "doc1-1", "n": 1})]
+
+    assert replay.step_input(events, "render_props", "doc1-1")["n"] == 1
+
+
+def test_replaying_assemble_writes_its_props_and_fragment_under_the_replay_id(aws, stored_run):
+    before = dict(aws["s3"].objects)
+
+    result = replay.replay_step("render_props", stored_run["RenderProps"], "r1")
+
+    assert result["render_props_key"] == "videos/doc1-1-replay-r1/render-props.json"
+    assert result["chunks"]
+    assert "videos/doc1-1-replay-r1/meta/assemble.json" in aws["s3"].objects
+    # The replay draws the run's narration, which it does not record again.
+    props = json.loads(aws["s3"].objects[result["render_props_key"]])
+    assert props["audio"][0]["src"].startswith("videos/doc1-1/audio/")
     assert {key: aws["s3"].objects[key] for key in before} == before

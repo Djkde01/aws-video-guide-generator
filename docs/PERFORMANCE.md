@@ -33,6 +33,10 @@ Verified on 2026-11-03. Check them again before quoting them in the talk.
 
 These Bedrock image quotas are not adjustable. Check the account's Lambda concurrency before the demo.
 
+Assemble refuses a video longer than `config.MAX_VIDEO_FRAMES`, 23,400 frames: the product's longest video, 10 minutes (`config.DEFAULT_LIMITS`), plus the 30% its script's word total may run over the target (`script.WORD_TOLERANCE`), at 30 fps: 10 × 60 × 30 × 1.3 = 23,400, or 13 minutes. With chunks, the Lambda timeout no longer bounds a video's length, so the bound is the product's. Polly reads about 15% faster than the targets assume, so a real video stays well under it.
+
+The render fans out in chunks of `config.CHUNK_FRAMES`, 1,800 frames, a minute of video. At the slowest measured rate, one Chrome tab at 3.9 times the video's length, a chunk renders in about 60 × 3.9 = 234 seconds, plus a cold start that missed Chrome once (40 to 47 seconds) and a few seconds of start-up: about 290 seconds of the 870 seconds a render has before it cancels itself, a third, so a render twice as slow still fits. A 4-minute video (7,200 frames) takes 4 chunks, a 10-minute one 10, and the longest allowed 13. Shorter chunks would pay the fixed start-up more often, and every chunk is a Lambda running at once: 5 videos at the 13-chunk maximum are 65, so the workflow's Map must cap its concurrency to the account's Lambda quota.
+
 Narrate synthesizes 4 zones at once (`config.NARRATE_WORKERS`), half of Polly's 8 transactions per second, so one video stays under the quota while a call takes half a second or more. That call time is not measured yet. Videos narrated at the same time share the quota and can pass it; a `ThrottlingException` then reaches the workflow's throttling retry under its own name. Workers that check the spend guard at once can pass the limit by one zone each, under half a cent for a zone of 20 words.
 
 ## Critical paths

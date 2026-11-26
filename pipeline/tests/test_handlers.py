@@ -170,8 +170,10 @@ def test_every_step_finds_what_the_earlier_steps_left(aws):
     # The workflow's Map over video_ids gives each video the plan's state and its own id.
     state = {key: value for key, value in document.items() if key != "video_ids"}
     state["video_id"] = document["video_ids"][0]
-    for step in (steps.script, steps.narrate, steps.maps, steps.render_props):
-        state = step(state, None)
+    state = steps.script(state, None)
+    # Narrate and Map layout run as a Parallel's branches; the workflow joins their keys.
+    state = steps.narrate(state, None) | steps.maps(state, None)
+    state = steps.render_props(state, None)
     # The Remotion render Lambda in video/ adds the video it stores and its length.
     state |= {"video_key": "videos/doc1-1/video.mp4", "duration_seconds": 2.0}
     result = steps.store_metadata(state, None)
@@ -415,8 +417,7 @@ def test_maps_draws_no_images_now_that_video_draws_every_shot(aws):
 
     result = steps.maps(state, None)
 
-    # The deployed workflow still passes visuals on to render_props, which reads the key.
-    assert result == {**state, "layout_key": "videos/doc1-1/layout.json", "visuals": {}}
+    assert result == {**video_state(), "layout_key": "videos/doc1-1/layout.json"}
     assert not [key for key in aws["s3"].objects if key.startswith("videos/doc1-1/maps/")]
     assert not hasattr(steps, "illustrate")
 
@@ -565,6 +566,20 @@ def test_narrate_lets_throttling_reach_the_workflow_retry_under_its_own_name(aws
         steps.narrate(video_state(script_key=SCRIPT_KEY), None)
 
 
+def test_narrate_raises_an_error_the_workflow_names_over_an_earlier_zones_other_failure(aws):
+    script = recorded_script()
+    aws["s3"].objects[SCRIPT_KEY] = json.dumps(script).encode()
+    first, second = narrated_texts(script)[:2]
+    errors = {first: RuntimeError("connection lost"), second: ThrottlingException()}
+    # Both are in flight together; the first zone fails last, with an error retried as any other.
+    aws["polly"] = TimedPolly(
+        delay=lambda text: 0.05 if text == first else 0.01, fail=lambda text: errors.get(text)
+    )
+
+    with pytest.raises(ThrottlingException):
+        steps.narrate(video_state(script_key=SCRIPT_KEY), None)
+
+
 def test_narrate_refuses_a_zone_past_the_spend_limit_before_calling_polly(aws, monkeypatch):
     monkeypatch.setenv("SPEND_LIMIT_USD", "0.0001")
     aws["s3"].objects[SCRIPT_KEY] = json.dumps(recorded_script()).encode()
@@ -636,12 +651,11 @@ def test_render_props_stores_the_props_the_render_lambda_draws_and_passes_their_
     s3 = aws["s3"]
     stored(s3, script, seconds=2.0)
     segments = plan_segments(script)
-    visuals = {segment.visual: f"videos/doc1-1/{segment.visual}.png" for segment in segments}
+    layout = steps.maps(video_state(**STORED), None)
 
-    state = steps.render_props(video_state(**STORED, visuals=visuals), None)
+    state = steps.render_props(video_state(**STORED, **layout), None)
 
     assert state["render_props_key"] == "videos/doc1-1/render-props.json"
-    assert state["visuals"] == visuals
     props = json.loads(s3.objects[state["render_props_key"]])
     assert props["durationInFrames"] == len(segments) * 60
     assert [slot["src"] for slot in props["audio"]] == [

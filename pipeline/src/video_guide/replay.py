@@ -15,6 +15,7 @@ REPLAYABLE = {
     "script": steps.script,
     "narrate": steps.narrate,
     "maps": steps.maps,
+    "render_props": steps.render_props,
 }
 
 
@@ -24,7 +25,8 @@ class ReplayRefused(Exception):
 
 def step_input(events: list[dict], step: str, video_id: str) -> dict:
     """The input state of a step for one video, from a Step Functions execution history."""
-    name = step.capitalize()
+    # The workflow names a state by its handler's words joined: render_props is RenderProps.
+    name = "".join(word.capitalize() for word in step.split("_"))
     found = None
     for event in events:
         details = event.get("stateEnteredEventDetails")

@@ -24,6 +24,9 @@ FONT = "Atkinson Hyperlegible"
 # The counts stay small, so that the largest steps and tables still fit the frame.
 MIN_STEPS, MAX_STEPS = 2, 6
 MIN_TABLE_COLUMNS, MAX_TABLE_COLUMNS, MAX_TABLE_ROWS = 2, 4, 6
+# The smallest text the map components draw, in pixels: video/tests/maps.test.tsx holds every
+# label and caption to it, and so does tests/test_maps.py.
+MIN_TEXT_PX = 28
 # Newlines and tabs draw fine. Graphviz cannot parse NUL, and the rest draw as garbage.
 UNDRAWABLE = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f\ud800-\udfff]")
 

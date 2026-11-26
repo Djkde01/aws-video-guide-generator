@@ -18,8 +18,7 @@ from video_guide.maps import (
     stages_of,
     visual_problem,
 )
-from video_guide.render import narrated_zones, plan_segments
-from video_guide.render_props import render_props
+from video_guide.render import chain_map
 from video_guide.stage import StageError
 
 SVG = "{http://www.w3.org/2000/svg}"
@@ -538,29 +537,26 @@ def lay_out(aws, script, **extra):
     return steps.maps(video_state(script_key=SCRIPT_KEY, timing_key=TIMING_KEY, **extra), None)
 
 
-def test_layout_stage_stores_each_graph_as_render_props_lays_it_out_reading_only_the_script(aws):
+def test_layout_stage_stores_each_graph_layout_reading_only_the_script(aws):
     script = recorded_script()
 
     lay_out(aws, script)
 
     stored = json.loads(aws["s3"].objects[LAYOUT_KEY])
     concept = script["cycles"][0]["concept"]
-    assert stored == {"c1-concept": map_layout(concept["map"], concept["quote"])}
-    durations = {key: 2.0 for key, _ in narrated_zones(script)}
-    props = render_props(plan_segments(script), durations, {}, "a")
-    drawn = [shot["layout"] for shot in props["shots"] if shot["kind"] == "map" and shot["layout"]]
-    assert list(stored.values()) == drawn
+    chain = map_layout(chain_map(script))
+    assert stored == {"c1-concept": map_layout(concept["map"], concept["quote"]), "chain": chain}
     assert aws["s3"].read == [SCRIPT_KEY]
 
 
 def test_layout_stage_stores_an_empty_layout_for_a_video_without_a_graph(aws):
     script = recorded_script()
-    # Only the first cycle's concept shows a graph; the others show a table, steps or a card.
-    script["cycles"] = script["cycles"][1:]
+    # One cycle, whose concept shows a table: no graph of its own, and no chain of concepts.
+    script["cycles"] = script["cycles"][1:2]
 
     lay_out(aws, script)
 
-    assert json.loads(aws["s3"].objects[LAYOUT_KEY]) == {}
+    assert json.loads(aws["s3"].objects[LAYOUT_KEY]) == {"chain": None}
     fragment = json.loads(aws["s3"].objects["videos/doc1-1/meta/layout.json"])
     assert fragment["data"] == {"graphs": 0}
 
@@ -568,17 +564,11 @@ def test_layout_stage_stores_an_empty_layout_for_a_video_without_a_graph(aws):
 def test_layout_stage_writes_its_fragment_and_returns_only_keys_and_ids(aws):
     result = lay_out(aws, recorded_script(), audio_prefix="videos/doc1-1/audio", title="El ciclo")
 
-    # render_props still reads visuals and the timing key from this step's output.
-    assert result == video_state(
-        script_key=SCRIPT_KEY,
-        timing_key=TIMING_KEY,
-        audio_prefix="videos/doc1-1/audio",
-        layout_key=LAYOUT_KEY,
-        visuals={},
-    )
+    assert result == video_state(layout_key=LAYOUT_KEY)
     fragment = json.loads(aws["s3"].objects["videos/doc1-1/meta/layout.json"])
     assert fragment["stage"] == "layout"
-    assert fragment["data"] == {"graphs": 1}
+    # The first cycle's own graph, and the chain of the video's concepts.
+    assert fragment["data"] == {"graphs": 2}
 
 
 def test_layout_stage_refuses_a_graph_graphviz_cannot_lay_out(aws):

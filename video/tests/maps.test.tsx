@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import chainFixture from "../fixtures/chain.props.json";
 import fixture from "../fixtures/maps.props.json";
 import { MapView } from "../src/maps";
 import type { MapShot, RenderProps } from "../src/props";
@@ -109,5 +110,37 @@ describe("MapView", () => {
     expect(drawnAt(180, 0)).toBe(1);
     expect(drawnAt(239, 1)).toBe(0);
     expect(drawnAt(300, 1)).toBe(1);
+  });
+});
+
+// The video's chain of concepts on the third cycle's concept: two earlier concepts, its own, six later.
+const [chain] = (chainFixture as RenderProps).shots as MapShot[];
+const edgeOffset = (frame: number, edge: number) =>
+  Number(still(chain, frame).match(new RegExp(`data-edge="${edge}"[^>]*stroke-dashoffset="([\\d.e-]+)"`))![1]);
+
+describe("MapView with the chain of concepts", () => {
+  it("shows the earlier concepts and their edge drawn from the shot's first frame", () => {
+    expect(chain.layout?.nodes).toHaveLength(9);
+    expect(opacityOf(still(chain, 0), 0)).toBe(1);
+    expect(opacityOf(still(chain, 0), 1)).toBe(1);
+    expect(edgeOffset(0, 0)).toBe(0);
+  });
+
+  it("reveals this cycle's concept as its narration starts", () => {
+    expect(opacityOf(still(chain, 0), 2)).toBe(0);
+    expect(opacityOf(still(chain, 45), 2)).toBeGreaterThan(0.95);
+    expect(edgeOffset(60, 1)).toBe(0);
+  });
+
+  it("never shows a later concept or an edge into one", () => {
+    const last = still(chain, chain.frames - 1);
+    for (let part = 3; part < 9; part += 1) expect(opacityOf(last, part)).toBe(0);
+    for (let edge = 2; edge < 8; edge += 1) expect(edgeOffset(chain.frames - 1, edge)).toBe(1);
+  });
+
+  it("draws every label of the chain at 28 px or more", () => {
+    const sizes = [...still(chain, 0).matchAll(/font-size(?:="|:)([\d.]+)/g)].map((match) => Number(match[1]));
+    expect(sizes.length).toBeGreaterThan(0);
+    expect(Math.min(...sizes)).toBeGreaterThanOrEqual(28);
   });
 });

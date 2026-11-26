@@ -12,8 +12,11 @@ Remotion composition in video/ draws.
 """
 
 from dataclasses import dataclass
+from itertools import pairwise
 
-from video_guide.maps import card_steps, parts_of, stages_of
+import jsonschema
+
+from video_guide.maps import MIN_TEXT_PX, MapError, card_steps, map_layout, parts_of, stages_of
 from video_guide.narration import anchor_zones, zones
 from video_guide.scenes import scene_props
 from video_guide.script import (
@@ -24,6 +27,7 @@ from video_guide.script import (
     shows_map,
     summary_concepts,
 )
+from video_guide.stage import StageError
 
 
 @dataclass(frozen=True)
@@ -33,6 +37,7 @@ class Segment:
     card is the card drawn on that image and how many of its steps are revealed, or None.
     scene is the vector scene a situation shows, as video/ draws it, or None.
     map is the map, its caption, the stage shown and the part marked (or None), or None.
+    chain is True when map is the video's chain of concepts, its stage the cycle whose node shows.
     """
 
     key: str
@@ -42,6 +47,7 @@ class Segment:
     card: tuple[dict, int] | None = None
     scene: dict | None = None
     map: tuple[dict, str, int, int | None] | None = None
+    chain: bool = False
 
 
 def _card(template: str, **fields: object) -> dict:
@@ -141,22 +147,49 @@ def _map_segments(number: int, concept: dict, keyed: list[tuple[str, str]]) -> l
     return segments
 
 
-def _concept_segments(number: int, concept: dict, keyed: list[tuple[str, str]]) -> list[Segment]:
+def _concept_segments(
+    number: int, concept: dict, keyed: list[tuple[str, str]], chain: dict | None
+) -> list[Segment]:
     if shows_map(concept):
         return _map_segments(number, concept, keyed)
     named = keyed[:-1] if concept["quote"].strip() and len(keyed) > 1 else keyed
-    segments = _card_segments(f"{number}-concept", named, _concept_card(concept))
+    if chain:
+        shows = (chain, "", number, None)
+        segments = [
+            Segment(key, piece, f"chain-{number}-0", map=shows, chain=True) for key, piece in named
+        ]
+    else:
+        segments = _card_segments(f"{number}-concept", named, _concept_card(concept))
     if len(named) < len(keyed):
         quote = _card("quote", text=concept["quote"], source=concept["name"])
         segments += _card_segments(f"{number}-quote", keyed[-1:], quote)
     return segments
 
 
-def plan_segments(script: dict) -> list[Segment]:
+def chain_map(script: dict) -> dict | None:
+    """One graph of the video's concepts, their names chained in cycle order, or None.
+
+    A concept with no map of its own shows it instead of its card. There is none for a single
+    cycle, or when every concept shows its own map, steps or table.
+    """
+    cycles = script["cycles"]
+    if len(cycles) < 2 or all(shows_map(cycle["concept"]) for cycle in cycles):
+        return None
+    nodes = [
+        {"id": f"c{number}", "label": cycle["concept"]["name"], "stage": number, "anchor": ""}
+        for number, cycle in enumerate(cycles, start=1)
+    ]
+    edges = [{"source": a["id"], "target": b["id"]} for a, b in pairwise(nodes)]
+    return {"kind": "graph", "nodes": nodes, "edges": edges, "columns": [], "rows": []}
+
+
+def plan_segments(script: dict, chained: bool = False) -> list[Segment]:
     """Every narrated zone in the transcript's order, with what shows while it is read.
 
-    The opener and the call to action are read over a statement card of their own text.
+    The opener and the call to action are read over a statement card of their own text. Chained,
+    a concept with no map of its own shows the video's chain of concepts instead of its card.
     """
+    chain = chain_map(script) if chained else None
     segments = []
     if script["opener"].strip():
         opener = script["opener"]
@@ -169,7 +202,7 @@ def plan_segments(script: dict) -> list[Segment]:
             Segment(key, piece, f"illustration-{number}", True, scene=drawn)
             for key, piece in keyed["situation"]
         ]
-        segments += _concept_segments(number, cycle["concept"], keyed["concept"])
+        segments += _concept_segments(number, cycle["concept"], keyed["concept"], chain)
         said = cycle["consequence"]
         # Cut to what one reads at a glance; the opener and call to action are one zone already.
         line = (said["statement"].strip() or said["narration"]).split()[:MAX_STATEMENT_WORDS]
@@ -182,3 +215,34 @@ def plan_segments(script: dict) -> list[Segment]:
     cta = script["closing"]["cta"]
     segments.append(Segment("cta", cta, "cta", card=(statement(cta), 0)))
     return segments
+
+
+def _legible(layout: dict) -> bool:
+    return all(line["size"] >= MIN_TEXT_PX for node in layout["nodes"] for line in node["lines"])
+
+
+def lay_out(script: dict) -> dict:
+    """The Graphviz layout of every concept graph the video shows, keyed c<cycle>-concept, and of
+    its chain of concepts under "chain": None when there is none, or its text would be smaller
+    than the map components draw, so concepts keep their cards.
+
+    A concept's graph Graphviz or the visual checks refuse is the script's fault, so it raises
+    StageError; a missing dot binary raises FileNotFoundError as it is, which is the image's.
+    """
+    layouts = {}
+    for number, cycle in enumerate(script["cycles"], start=1):
+        concept = cycle["concept"]
+        if not shows_map(concept) or concept["map"]["kind"] != "graph":
+            continue
+        try:
+            layouts[f"c{number}-concept"] = map_layout(concept["map"], concept["quote"])
+        except (MapError, jsonschema.ValidationError) as error:
+            raise StageError("layout", f"The map of cycle {number} cannot be laid out.") from error
+    chain = chain_map(script)
+    try:
+        laid = map_layout(chain) if chain else None
+    except MapError:
+        # The names still read on their cards.
+        laid = None
+    layouts["chain"] = laid if laid and _legible(laid) else None
+    return layouts
