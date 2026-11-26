@@ -4,6 +4,7 @@ The loader looks two levels above this package: pipeline/prompts/ in the reposit
 /prompts/ in the Lambda image, where the package sits at /app/video_guide.
 """
 
+import re
 from pathlib import Path
 
 PROMPTS = Path(__file__).resolve().parents[2] / "prompts"
@@ -27,10 +28,14 @@ def load_keyed(name: str, keys: tuple[str, ...]) -> dict[str, str]:
 
 
 def fill(template: str, **values: object) -> str:
-    """Replace each {name} given, and nothing else, so an example's JSON braces stay as written."""
-    for name, value in values.items():
-        placeholder = f"{{{name}}}"
-        if placeholder not in template:
-            raise ValueError(f"The prompt has no {placeholder} placeholder")
-        template = template.replace(placeholder, str(value))
-    return template
+    """Replace each {name} given, and nothing else, so an example's JSON braces stay as written.
+
+    One pass over the template: a value is never scanned again, so a {name} in it stays text.
+    """
+    for name in values:
+        if f"{{{name}}}" not in template:
+            raise ValueError(f"The prompt has no {{{name}}} placeholder")
+    if not values:
+        return template
+    names = "|".join(map(re.escape, values))
+    return re.sub(rf"\{{({names})\}}", lambda found: str(values[found[1]]), template)

@@ -528,19 +528,20 @@ def test_narrate_stops_at_the_first_failed_zone_and_keeps_the_spend_already_made
     script = recorded_script()
     aws["s3"].objects[SCRIPT_KEY] = json.dumps(script).encode()
     zones = narrated_zones(script)
-    failing_key, failing = zones[1]
+    _, failing = zones[1]
     lost = RuntimeError("connection lost")
     aws["polly"] = polly = TimedPolly(
         delay=lambda text: 0 if text == failing else 0.05,
         fail=lambda text: lost if text == failing else None,
     )
 
-    with pytest.raises(StageError) as raised:
+    # Raised as it is, not as a StageError the workflow never retries: a Polly server error,
+    # a timeout or an S3 write failure may pass on the next attempt.
+    with pytest.raises(RuntimeError) as raised:
         steps.narrate(video_state(script_key=SCRIPT_KEY), None)
 
-    assert raised.value.stage == "narrate"
-    assert raised.value.reason == f"Polly could not narrate the zone {failing_key}."
-    assert raised.value.__cause__ is lost
+    assert raised.value is lost
+    assert not isinstance(raised.value, StageError)
     assert len(polly.texts) <= 2 * config.NARRATE_WORKERS < len(zones)
     assert narrate_spend(aws["s3"]) == usd(polly.finished)
     assert "videos/doc1-1/timing.json" not in aws["s3"].objects
@@ -691,8 +692,10 @@ def test_a_quote_missing_from_the_document_never_reaches_the_render(aws):
     aws["bedrock-runtime"].texts = [json.dumps(written)] * 3
     aws["s3"].objects["documents/doc1/text.txt"] = DOCUMENT.encode()
 
-    with pytest.raises(ScriptRejected, match="Cycle 4 concept quote"):
+    with pytest.raises(ScriptRejected) as rejected:
         steps.script(video_state(), None)
+
+    assert rejected.value.rule == "quote_not_found"
 
     assert "videos/doc1-1/script.json" not in aws["s3"].objects
     assert "videos/doc1-1/meta/script.json" not in aws["s3"].objects

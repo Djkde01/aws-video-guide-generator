@@ -29,6 +29,14 @@ def video(minutes=5):
     return PlannedVideo(title="El ciclo", summary="De la prueba al commit.", minutes=minutes)
 
 
+@contextlib.contextmanager
+def rejected_for(pattern):
+    """A ScriptRejected one of whose messages matches; its own text names only the rules."""
+    with pytest.raises(ScriptRejected) as rejected:
+        yield rejected
+    assert re.search(pattern, "; ".join(rejected.value.messages)), rejected.value.messages
+
+
 DOCUMENT = (
     "Document text. The guide caps a video at 50 pages and 5 videos.\n"
     "Tests come first in this guide, and every change keeps its evidence.\n"
@@ -173,7 +181,7 @@ def test_cycle_shape_a_cycle_at_its_length_limits_passes(fake_bedrock, script, w
 
 @pytest.mark.parametrize("words", [MIN_CYCLE_WORDS - 1, MAX_CYCLE_WORDS + 1])
 def test_cycle_shape_a_cycle_past_its_length_limits_is_rejected(fake_bedrock, script, words):
-    with pytest.raises(ScriptRejected, match=f"Cycle 3 reads {words} words") as rejected:
+    with rejected_for(f"Cycle 3 reads {words} words") as rejected:
         write(fake_bedrock, stretched(script, 3, words))
 
     assert rejected.value.rule == "cycle_length"
@@ -199,7 +207,7 @@ def test_cycle_shape_a_script_at_the_edge_of_its_word_tolerance_passes(fake_bedr
 
 @pytest.mark.parametrize("words", [594, 1106])
 def test_cycle_shape_a_script_just_past_its_word_tolerance_is_rejected(fake_bedrock, script, words):
-    with pytest.raises(ScriptRejected, match=f"{words} words") as rejected:
+    with rejected_for(f"{words} words") as rejected:
         write(fake_bedrock, with_words(script, words))
 
     assert rejected.value.rule == "word_total"
@@ -231,7 +239,7 @@ def test_closing_a_summary_naming_only_concepts_of_the_cycles_passes(fake_bedroc
 def test_closing_a_summary_naming_a_concept_no_cycle_named_is_rejected(fake_bedrock, script):
     script["closing"]["concepts"].append("Despliegue continuo")
 
-    with pytest.raises(ScriptRejected, match='"Despliegue continuo"') as rejected:
+    with rejected_for('"Despliegue continuo"') as rejected:
         write(fake_bedrock, script)
 
     assert rejected.value.rule == "summary_concepts"
@@ -259,7 +267,7 @@ def test_closing_a_call_to_action_that_is_not_one_short_sentence_is_rejected(
 ):
     script["closing"]["cta"] = cta
 
-    with pytest.raises(ScriptRejected, match="call to action") as rejected:
+    with rejected_for("call to action") as rejected:
         write(fake_bedrock, script)
 
     assert rejected.value.rule == "cta_not_one_sentence"
@@ -322,7 +330,7 @@ def test_closing_the_rubric_carries_the_chain_criterion():
 def test_narration_with_anything_not_spoken_is_rejected(fake_bedrock, script, narration):
     script["cycles"][1]["situation"]["narration"] = narration
 
-    with pytest.raises(ScriptRejected, match="Cycle 2 situation"):
+    with rejected_for("Cycle 2 situation"):
         write(fake_bedrock, script)
 
 
@@ -368,7 +376,7 @@ def test_emphasis_marks_are_removed_because_they_are_never_read_aloud(fake_bedro
 def test_a_list_marked_with_asterisks_is_still_rejected(fake_bedrock, script):
     script["cycles"][0]["concept"]["narration"] += "\n* Primer paso"
 
-    with pytest.raises(ScriptRejected, match="Cycle 1 concept"):
+    with rejected_for("Cycle 1 concept"):
         write(fake_bedrock, script)
 
 
@@ -393,14 +401,14 @@ def test_a_passage_in_another_language_is_removed_from_the_narration(
 def test_a_narration_only_in_another_language_is_rejected_as_blank(fake_bedrock, script):
     script["cycles"][1]["consequence"]["narration"] = "The gate fails when the test fails."
 
-    with pytest.raises(ScriptRejected, match="Cycle 2 has a blank narration"):
+    with rejected_for("Cycle 2 has a blank narration"):
         write(fake_bedrock, script)
 
 
 def test_a_concept_without_its_name_is_rejected_as_blank(fake_bedrock, script):
     script["cycles"][3]["concept"]["name"] = " "
 
-    with pytest.raises(ScriptRejected, match="Cycle 4 has a blank") as rejected:
+    with rejected_for("Cycle 4 has a blank") as rejected:
         write(fake_bedrock, script)
 
     assert rejected.value.rule == "beat_blank"
@@ -409,14 +417,14 @@ def test_a_concept_without_its_name_is_rejected_as_blank(fake_bedrock, script):
 def test_a_quote_too_long_to_read_on_screen_is_rejected(fake_bedrock, script):
     script["cycles"][0]["concept"]["quote"] = "word " * 46
 
-    with pytest.raises(ScriptRejected, match="Cycle 1 quote"):
+    with rejected_for("Cycle 1 quote"):
         write(fake_bedrock, script)
 
 
 def test_an_opener_with_anything_not_spoken_is_rejected(fake_bedrock, script):
     script["opener"] = "[música] Este es el segundo video."
 
-    with pytest.raises(ScriptRejected, match="opener"):
+    with rejected_for("opener"):
         write(fake_bedrock, script)
 
 
@@ -496,7 +504,7 @@ def test_a_table_or_steps_visual_is_accepted(fake_bedrock, script, visual):
 def test_a_map_that_does_not_match_its_kind_is_rejected(fake_bedrock, script, change):
     script["cycles"][1]["concept"]["map"].update(change)
 
-    with pytest.raises(ScriptRejected, match="Cycle 2 concept visual") as rejected:
+    with rejected_for("Cycle 2 concept visual") as rejected:
         write(fake_bedrock, script)
 
     assert rejected.value.rule == "map_invalid"
@@ -760,13 +768,13 @@ def test_loop_makes_at_most_3_generation_and_3_evaluator_calls(fake_bedrock, scr
     assert result.remarks == [remark(1, "concept", "Cambio 3.")]
 
 
-def test_loop_a_blocking_check_still_failing_after_2_rewrites_raises_a_stage_error(
+def test_loop_a_blocking_check_still_failing_after_2_rewrites_raises_a_retried_rejection(
     fake_bedrock, script
 ):
     long = stretched(script, 3, MAX_CYCLE_WORDS + 1)
     client = fake_bedrock(*[json.dumps(long)] * 3)
 
-    with pytest.raises(StageError, match="Cycle 3 reads") as failed:
+    with pytest.raises(ScriptRejected) as failed:
         write_script(
             client,
             CostLedger(limit_usd=Decimal("50")),
@@ -777,8 +785,11 @@ def test_loop_a_blocking_check_still_failing_after_2_rewrites_raises_a_stage_err
             total=3,
         )
 
-    assert failed.value.stage == "script"
+    # Not a StageError, which the workflow never retries: a fresh attempt writes a new script,
+    # and on the real bench one usually passed where a rejected one had failed on a quote.
+    assert not isinstance(failed.value, StageError)
     assert failed.value.rule == "cycle_length"
+    assert any("Cycle 3 reads" in message for message in failed.value.messages)
     # A script that fails its code checks is never sent to the evaluator.
     assert (len(client.requests), len(client.review_requests)) == (3, 0)
 

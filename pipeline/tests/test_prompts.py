@@ -58,6 +58,15 @@ def test_fill_replaces_only_the_named_placeholders_and_leaves_json_braces():
     )
 
 
+def test_fill_never_rewrites_a_placeholder_inside_a_value():
+    # A value is model or evaluator output, so a name in it stays text, whatever order it fills.
+    template = "Fix {feedback} in {parts}. Example: {\"parts\": 1}"
+
+    assert prompts.fill(template, feedback="the {parts} part", parts="cycle 2") == (
+        'Fix the {parts} part in cycle 2. Example: {"parts": 1}'
+    )
+
+
 def test_fill_refuses_a_template_missing_a_placeholder():
     with pytest.raises(ValueError, match="max_videos"):
         prompts.fill("No placeholder here.", max_videos=2)

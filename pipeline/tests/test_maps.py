@@ -242,6 +242,14 @@ def test_label_that_cannot_be_drawn_raises(label):
         map_layout(two_nodes(label))
 
 
+def test_label_that_cannot_be_drawn_is_not_quoted_in_the_error():
+    # The label is model output that may restate the document, and the error reaches the logs.
+    with pytest.raises(MapError) as raised:
+        map_layout(two_nodes("Despliegue\x00continuo"))
+    assert "Despliegue" not in str(raised.value)
+    assert "continuo" not in str(raised.value)
+
+
 def test_graphviz_failure_raises_with_its_reason():
     # Graphviz cannot parse a quoted string this long.
     with pytest.raises(MapError, match="syntax error"):

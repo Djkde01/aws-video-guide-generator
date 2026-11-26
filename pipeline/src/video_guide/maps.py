@@ -37,7 +37,8 @@ class MapError(Exception):
 
 def _checked(label: str) -> str:
     if not label.strip() or UNDRAWABLE.search(label):
-        raise MapError(f"The label {label!r} cannot be drawn")
+        # The label is model output that may restate the document, so the error names only the rule.
+        raise MapError("A label is blank or holds a character that cannot be drawn")
     return label
 
 

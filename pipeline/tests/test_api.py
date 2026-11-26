@@ -36,6 +36,13 @@ METADATA = {
     "transcript": "Una vez, un equipo decidió escribir primero sus pruebas.",
     "created_at": "2026-11-04T10:00:00+00:00",
 }
+# A legacy record of another document's video, pointing at its own file.
+OTHER_LEGACY = {
+    **METADATA,
+    "video_id": f"{'b' * 32}-1",
+    "document_id": "b" * 32,
+    "video_key": f"videos/{'b' * 32}-1/video.mp4",
+}
 REAL_CLIENT = boto3.client
 
 
@@ -513,6 +520,7 @@ def test_list_gives_stored_videos_newest_first_without_transcripts(s3):
         **METADATA,
         "video_id": f"{'b' * 32}-1",
         "document_id": "b" * 32,
+        "video_key": f"videos/{'b' * 32}-1/video.mp4",
         "source_document": f"uploads/{'b' * 32}/otro.pdf",
         "created_at": "2026-11-05T10:00:00+00:00",
     }
@@ -565,7 +573,7 @@ def test_fragments_list_a_video_only_once_its_concat_fragment_exists(s3):
 
 
 def test_fragments_give_the_same_fields_as_the_legacy_metadata(s3):
-    store(s3, {**METADATA, "video_id": f"{'b' * 32}-1", "document_id": "b" * 32})
+    store(s3, OTHER_LEGACY)
     store_fragments(s3)
 
     listed = {video["video_id"]: video for video in payload(call("GET", "/videos"))["videos"]}
@@ -635,7 +643,7 @@ def test_status_counts_and_shows_videos_built_from_fragments(s3, states):
     ],
 )
 def test_a_malformed_fragment_hides_only_its_own_video(s3, spoil):
-    other = {**METADATA, "video_id": f"{'b' * 32}-1", "document_id": "b" * 32}
+    other = OTHER_LEGACY
     store(s3, other)
     store_fragments(s3)
     spoil(s3)
@@ -653,6 +661,15 @@ def test_a_fragment_cannot_point_the_signed_url_outside_its_own_video(s3, key):
     write_meta(s3, VIDEO_ID, "concat", {"video_key": key, "duration_seconds": 1.0})
 
     assert call("GET", f"/videos/{VIDEO_ID}")["statusCode"] == 404
+    assert s3.signed == []
+
+
+@pytest.mark.parametrize("key", ["uploads/secret/doc.pdf", f"videos/{'b' * 32}-1/video.mp4"])
+def test_legacy_metadata_cannot_point_the_signed_url_outside_its_own_video(s3, key):
+    store(s3, {**METADATA, "video_key": key})
+
+    assert call("GET", f"/videos/{VIDEO_ID}")["statusCode"] == 404
+    assert payload(call("GET", "/videos")) == {"videos": []}
     assert s3.signed == []
 
 

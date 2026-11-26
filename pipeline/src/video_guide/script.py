@@ -50,7 +50,6 @@ from video_guide.scenes import (
 )
 from video_guide.schemas import SCRIPT_REVIEW_SCHEMA, SCRIPT_SCHEMA
 from video_guide.series import PlannedVideo
-from video_guide.stage import StageError
 from video_guide.terms import unexplained
 
 LOGGER = logging.getLogger(__name__)
@@ -106,15 +105,23 @@ EVALUATOR_MAX_TOKENS = 1_500
 FINDING_KEYS = ("quote_missing", "term_unexplained")
 
 
-class ScriptRejected(StageError):
+class ScriptRejected(Exception):
     """The script matches the schema but still breaks a rule after its last rewrite.
 
-    rule names the broken rule in a stable way, so rejections can be counted per rule.
+    Not a StageError, on purpose: the workflow retries it, and each attempt writes a new script.
+    On the real bench 3 of 10 scripts failed on a quote, and a fresh attempt usually passed.
+
+    rule names the first broken rule in a stable way, so rejections can be counted per rule, and
+    rules names them all. The error's text holds only those ids: it reaches CloudWatch and the
+    execution's cause, and the findings' messages quote the narration and the document. messages
+    keeps them for a caller in the same process, such as the bench.
     """
 
-    def __init__(self, message: str, *, rule: str):
-        super().__init__("script", message)
-        self.rule = rule
+    def __init__(self, rules: list[str], messages: list[str]):
+        self.rules = list(dict.fromkeys(rules))
+        self.rule = self.rules[0]
+        self.messages = messages
+        super().__init__(f"script: The script still breaks {', '.join(self.rules)}.")
 
 
 @dataclass(frozen=True)
@@ -259,7 +266,7 @@ def write_script(
         answer, script, findings = chosen
     if kept is None:
         blocking = [finding for finding in findings if finding.blocking]
-        raise ScriptRejected("; ".join(f.message for f in blocking), rule=blocking[0].rule)
+        raise ScriptRejected([f.rule for f in blocking], [f.message for f in blocking])
     return kept
 
 
@@ -427,9 +434,9 @@ def _clean(script: dict) -> None:
 
 
 def _unspoken(text: str) -> str:
-    """The passage that is not meant to be read, quoted for the error, or "" when there is none.
+    """The passage that is not meant to be read, quoted for the finding, or "" when there is none.
 
-    A rejected script is not stored, so the error is the only record of what failed.
+    It reaches the rewrite request and ScriptRejected.messages, never the error's text.
     """
     found = NOT_SPOKEN.search(text)
     if not found:

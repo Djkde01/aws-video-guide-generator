@@ -117,6 +117,10 @@ def _checked(value: Any, kind: type | tuple[type, ...]) -> Any:
     return value
 
 
+def _own_video_key(video_id: str) -> str:
+    return f"videos/{video_id}/video.mp4"
+
+
 def _from_fragments(s3: Any, video_id: str) -> dict:
     """The same record the legacy metadata file holds, merged from the stages' fragments.
 
@@ -131,7 +135,7 @@ def _from_fragments(s3: Any, video_id: str) -> dict:
         raise KeyError(f"The plan has no video {video_id}")
     # The signed URL may only ever point at this video's own file.
     video_key = _checked(finished["video_key"], str)
-    if video_key != f"videos/{video_id}/video.mp4":
+    if video_key != _own_video_key(video_id):
         raise ValueError(f"{video_id} names a video outside its own: {video_key!r}")
     total = _checked(video["total"], int)
     if total < 1:
@@ -164,7 +168,13 @@ def _video(s3: Any, video_id: str, finished: bool, legacy: bool) -> dict | None:
         # next request. Log it if that ever happens on stage.
         except (ClientError, LookupError, TypeError, ValueError):
             pass
-    return read_json(s3, f"videos/{video_id}{METADATA_FILE}") if legacy else None
+    if not legacy:
+        return None
+    metadata = read_json(s3, f"videos/{video_id}{METADATA_FILE}")
+    # The same rule as the fragments: the signed URL may only ever point at this video's own file.
+    if not isinstance(metadata, dict) or metadata.get("video_key") != _own_video_key(video_id):
+        return None
+    return metadata
 
 
 def _stored_videos(s3: Any, prefix: str) -> list[dict]:

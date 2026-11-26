@@ -266,13 +266,14 @@ def narrate(event: dict, _context: object) -> dict:
             for (key, _), future in zip(zones, futures, strict=True)
             if not future.cancelled() and (error := future.exception())
         ]
-        # An error the workflow names wins over any other, whichever zone it came from.
+        # An error the workflow names wins over any other, whichever zone it came from. Any other
+        # leaves as it is, never as a StageError: a Polly server error, a timeout or an S3 write
+        # may pass on the workflow's general retry.
         for _, error in failed:
             if type(error).__name__ in NAMED_FOR_THE_WORKFLOW:
                 raise error
         if failed:
-            key, error = failed[0]
-            raise StageError("narrate", f"Polly could not narrate the zone {key}.") from error
+            raise failed[0][1]
     # In the script's order, whatever order the workers finished in.
     timing = {
         key: future.result().duration_seconds

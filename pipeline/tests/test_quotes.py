@@ -79,17 +79,34 @@ def test_a_script_with_no_quote_at_all_is_refused(fake_bedrock, recorded):
         for cycle in cycles:
             cycle["concept"]["quote"] = " "
 
-    with pytest.raises(ScriptRejected, match="No concept has a quote") as refused:
+    with pytest.raises(ScriptRejected) as refused:
         written(fake_bedrock, recorded, unquoted)
 
     assert refused.value.rule == "quote_none"
+    assert any("No concept has a quote" in message for message in refused.value.messages)
 
 
 def test_a_quote_not_in_the_document_is_a_blocking_finding(fake_bedrock, recorded):
     def invented(cycles):
         cycles[3]["concept"]["quote"] = "every change keeps two owners"
 
-    with pytest.raises(ScriptRejected, match="Cycle 4 concept quote") as refused:
+    with pytest.raises(ScriptRejected) as refused:
         written(fake_bedrock, recorded, invented)
 
     assert refused.value.rule == "quote_not_found"
+    assert any("Cycle 4 concept quote" in message for message in refused.value.messages)
+
+
+def test_a_rejected_script_names_its_rules_and_never_the_quote_in_its_error(
+    fake_bedrock, recorded
+):
+    def invented(cycles):
+        cycles[3]["concept"]["quote"] = "every change keeps two owners"
+
+    with pytest.raises(ScriptRejected) as refused:
+        written(fake_bedrock, recorded, invented)
+
+    # The error's text reaches CloudWatch and the execution's cause: docs/SECURITY.md.
+    assert "quote_not_found" in str(refused.value)
+    assert "every change keeps two owners" not in str(refused.value)
+    assert "every change keeps two owners" in "; ".join(refused.value.messages)
