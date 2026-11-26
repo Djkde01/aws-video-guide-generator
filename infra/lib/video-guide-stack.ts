@@ -54,12 +54,16 @@ const DAILY_GENERATION_CAP = "5";
 // A retry cannot help these: the document stays the same, and so does the spend. StageError is a
 // stage refusing its input before spending; ChunkMissing is Concat finding a chunk not stored.
 // Lambda reports a Python exception by its class name and a Node one by its error.name.
+// ScriptRejected is left out on purpose: each attempt writes a new script, and one usually passes.
 const FINAL_ERRORS = ["SpendLimitExceeded", "DocumentRejected", "StageError", "ChunkMissing"];
 // The message extract.FORMATS gives, as the cause the API shows for a DocumentRejected failure.
 const UNSUPPORTED_CAUSE = JSON.stringify({ errorMessage: "Upload a PDF, TXT or MD file." });
 // Step Functions reports a Lambda that runs past its own timeout as this error
 // (https://docs.aws.amazon.com/step-functions/latest/dg/concepts-error-handling.html, "Error names").
 const LAMBDA_TIMEOUT = "Sandbox.Timedout";
+// video/lambda/guarded.mjs cancels a video step before that timeout, to record its cost, and fails
+// it under this name: a retry reaches the same deadline, and pays again.
+const DEADLINE_REACHED = "DeadlineReached";
 
 interface Step {
   name: string;
@@ -461,7 +465,14 @@ export class VideoGuideStack extends Stack {
       payloadResponseOnly: true,
       retryOnServiceExceptions: false,
     });
-    invoke.addRetry({ errors: [...FINAL_ERRORS, ...(step.timeoutIsFinal ? [LAMBDA_TIMEOUT] : [])], maxAttempts: 0 });
+    invoke.addRetry({
+      errors: [
+        ...FINAL_ERRORS,
+        ...(step.timeoutIsFinal ? [LAMBDA_TIMEOUT] : []),
+        ...(step.video ? [DEADLINE_REACHED] : []),
+      ],
+      maxAttempts: 0,
+    });
     // A per-minute quota needs longer than the general backoff to recover.
     invoke.addRetry({
       errors: ["ThrottlingException"],

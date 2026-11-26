@@ -154,6 +154,16 @@ describe("AC-workflow-shape", () => {
     }
   });
 
+  it("retries a rejected script, on purpose", () => {
+    // ScriptRejected is not final: each attempt writes a new script, and on the real bench a
+    // fresh attempt usually passed where one had failed on a quote. Only the general rule retries it.
+    for (const [name, task] of allTasks) {
+      const rules = task.Retry as Record<string, any>[];
+      const stops = rules.filter((rule) => rule.MaxAttempts === 0).flatMap((rule) => rule.ErrorEquals);
+      expect(stops, name).not.toContain("ScriptRejected");
+    }
+  });
+
   it("runs Concat on the Render image, sized for the join", () => {
     const functions = functionsByHandler(template);
     const concat = functions["video/lambda/concat.handler"];
@@ -190,6 +200,21 @@ describe("AC-render-no-timeout-retry", () => {
     const throttling = rules.find((rule) => rule.ErrorEquals.includes("ThrottlingException"));
     expect(general?.MaxAttempts).toBe(3);
     expect(throttling?.MaxAttempts).toBe(4);
+  });
+
+  // video/lambda/guarded.mjs cancels Render and Concat before their timeout and fails as DeadlineReached.
+  const stopsDeadline = (task: Record<string, any>) => {
+    const rules = task.Retry as Record<string, any>[];
+    const stop = rules.findIndex((rule) => rule.ErrorEquals.includes("DeadlineReached"));
+    const general = rules.findIndex((rule) => rule.ErrorEquals.includes("States.ALL"));
+    return stop >= 0 && stop < general && rules[stop].MaxAttempts === 0;
+  };
+
+  it("does not retry Render or Concat when the guard cancels them at their deadline", () => {
+    for (const name of ["Render", "Concat"]) {
+      const [, task] = allTasks.find(([found]) => found === name)!;
+      expect(stopsDeadline(task), name).toBe(true);
+    }
   });
 
   it("leaves the timeout retry of the other steps unchanged", () => {

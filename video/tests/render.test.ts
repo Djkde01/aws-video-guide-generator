@@ -181,7 +181,8 @@ describe("Render handler", () => {
         new Promise<void>((_, reject) => cancelSignal?.(() => ((cancelled = true), reject(new Error("renderMedia() got cancelled"))))),
     });
 
-    await expect(handler(EVENT, context(1_050))).rejects.toThrow("cancelled");
+    // Named so the workflow stops it: a retry reaches the same deadline, and pays again.
+    await expect(handler(EVENT, context(1_050))).rejects.toMatchObject({ name: "DeadlineReached" });
     expect(cancelled).toBe(true);
     expect(costKeys(storage)).toHaveLength(1);
   });
