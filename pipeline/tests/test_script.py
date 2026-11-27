@@ -5,10 +5,14 @@ import re
 from decimal import Decimal
 
 import pytest
+from test_handlers import DOCUMENT as HANDLER_DOCUMENT
+from test_handlers import PLANNED, SCRIPT_PASSED, fake_aws, store_plan, video_state
+from test_handlers import recorded_script as handler_script
 
 from video_guide import config
 from video_guide.catalog import FALLBACK_SETTING, SETTINGS
 from video_guide.cost import CostLedger
+from video_guide.handlers import steps
 from video_guide.model_call import ModelResponseInvalid
 from video_guide.prompts import fill, load_prompt
 from video_guide.scenes import default_props
@@ -92,7 +96,7 @@ def test_cycle_shape_the_schema_holds_an_opener_cycles_of_three_beats_and_a_clos
     assert list(properties) == ["opener", "terms", "cycles", "closing"]
     assert list(cycle) == ["situation", "concept", "consequence"]
     assert list(cycle["concept"]["properties"]) == ["name", "narration", "point", "map", "quote"]
-    assert list(properties["closing"]["properties"]) == ["summary", "concepts", "cta"]
+    assert list(properties["closing"]["properties"]) == ["summary", "concepts", "kind", "cta"]
     # No named character: nothing names or genders a protagonist.
     assert not {"protagonist", "name", "anecdote_callback", "next_link"} & set(
         json.dumps(properties["cycles"]["items"]["properties"]["situation"]).split('"')
@@ -269,7 +273,7 @@ def test_closing_a_call_to_action_that_is_not_one_short_sentence_is_rejected(
 ):
     script["closing"]["cta"] = cta
 
-    with rejected_for("call to action") as rejected:
+    with rejected_for("closing line") as rejected:
         write(fake_bedrock, script)
 
     assert rejected.value.rule == "cta_not_one_sentence"
@@ -309,6 +313,78 @@ def test_closing_the_rubric_carries_the_chain_criterion():
 
     assert 4 <= len(criteria) <= 6
     assert any("situation" in text and "consequence" in text for text in criteria)
+
+
+# AC-closing-line: the closing ends on one sentence, and says whether it is an action or an
+# achievement line.
+
+
+def test_closing_line_the_schema_asks_whether_the_last_line_is_an_action_or_an_achievement():
+    closing = script_schema(FALLBACK_SETTING)["properties"]["closing"]
+
+    assert list(closing["properties"]) == ["summary", "concepts", "kind", "cta"]
+    assert closing["properties"]["kind"] == {"type": "string", "enum": ["action", "achievement"]}
+    assert closing["required"] == ["summary", "concepts", "kind", "cta"]
+
+
+@pytest.mark.parametrize("kind", ["action", "achievement"])
+def test_closing_line_the_stored_script_carries_the_kind_the_model_wrote(
+    fake_bedrock, script, kind
+):
+    script["closing"]["kind"] = kind
+
+    client, result = looped(fake_bedrock, script)
+
+    assert result.script["closing"]["kind"] == kind
+    # The evaluator reads which kind the last line is, to judge it as one.
+    shown = client.review_requests[0]["messages"][0]["content"][0]["text"]
+    assert f'"kind": "{kind}"' in shown
+
+
+def test_closing_line_a_kind_other_than_action_or_achievement_is_refused_by_the_schema(
+    fake_bedrock, script
+):
+    script["closing"]["kind"] = "cta"
+
+    with pytest.raises(ModelResponseInvalid):
+        write(fake_bedrock, script)
+
+
+@pytest.mark.parametrize("kind", ["action", "achievement"])
+def test_closing_line_of_more_than_one_sentence_is_rejected_whatever_its_kind(
+    fake_bedrock, script, kind
+):
+    script["closing"]["kind"] = kind
+    script["closing"]["cta"] = "Ya sabes cómo funciona el ciclo. Has escrito tu primera prueba."
+
+    with rejected_for("closing line reads 2 sentences") as rejected:
+        write(fake_bedrock, script)
+
+    assert rejected.value.rule == "cta_not_one_sentence"
+
+
+def test_closing_line_an_achievement_line_of_one_sentence_passes(fake_bedrock, script):
+    script["closing"].update(kind="achievement", cta="Ya sabes cómo funciona el ciclo de pruebas.")
+
+    written = write(fake_bedrock, script)
+
+    assert written["closing"]["cta"] == "Ya sabes cómo funciona el ciclo de pruebas."
+
+
+@pytest.mark.parametrize("kind", ["action", "achievement"])
+def test_closing_line_the_script_fragment_records_its_kind(monkeypatch, kind):
+    aws = fake_aws(monkeypatch)
+    store_plan(aws["s3"], PLANNED)
+    aws["s3"].objects["documents/doc1/text.txt"] = HANDLER_DOCUMENT.encode()
+    answer = handler_script()
+    answer["closing"]["kind"] = kind
+    aws["bedrock-runtime"].texts = [json.dumps(answer), SCRIPT_PASSED]
+
+    state = steps.script(video_state(), None)
+
+    assert json.loads(aws["s3"].objects[state["script_key"]])["closing"]["kind"] == kind
+    data = json.loads(aws["s3"].objects["videos/doc1-1/meta/script.json"])["data"]
+    assert data["closing_kind"] == kind
 
 
 # What is read aloud, and what never is.
@@ -656,7 +732,7 @@ def test_the_model_runs_at_the_configured_temperature(fake_bedrock, script):
     assert request["modelId"] == config.SCRIPT_MODEL_ID
 
 
-# One loop: generate, code checks, evaluator, and at most 2 rewrites from one feedback message.
+# One loop: generate, code checks, then the evaluator once, each rewrite from one feedback message.
 
 
 def remark(cycle, beat, change):
@@ -719,7 +795,7 @@ def test_loop_every_finding_goes_in_one_feedback_message(fake_bedrock, script):
     assert "A quote the document never says" in feedback
     assert f"Cycle 5 reads {MIN_CYCLE_WORDS - 1} words" in feedback
     assert '"DWP"' in feedback
-    assert "call to action" in feedback
+    assert "closing line" in feedback
     assert parts_asked(feedback) == {
         "cycle 3 concept",
         "cycle 5 situation",
@@ -748,14 +824,16 @@ def test_loop_an_evaluator_remark_rewrites_only_its_beat(fake_bedrock, script):
         fake_bedrock, script, rewrite, reviews=[review(remark(2, "situation", change))]
     )
 
-    assert (len(client.requests), len(client.review_requests)) == (2, 2)
+    assert (len(client.requests), len(client.review_requests)) == (2, 1)
     feedback = feedback_of(client, 1)
     assert change in feedback
     assert parts_asked(feedback) == {"cycle 2 situation"}
     cycles = result.script["cycles"]
     assert cycles[0]["situation"]["narration"] == script["cycles"][0]["situation"]["narration"]
     assert cycles[1]["situation"]["narration"].startswith("Además, alguien sube un cambio roto.")
-    assert (result.passed, result.rounds, result.remarks) == (True, 2, [])
+    # The rewrite is kept unevaluated; the fragment keeps what the evaluator said.
+    assert (result.passed, result.rounds) == (False, 2)
+    assert result.remarks == [remark(2, "situation", change)]
 
 
 def test_loop_a_remark_on_the_closing_rewrites_only_the_closing(fake_bedrock, script):
@@ -764,17 +842,6 @@ def test_loop_a_remark_on_the_closing_rewrites_only_the_closing(fake_bedrock, sc
     client, _ = looped(fake_bedrock, script, script, reviews=[review(remark(0, "closing", change))])
 
     assert parts_asked(feedback_of(client, 1)) == {"the closing"}
-
-
-def test_loop_makes_at_most_3_generation_and_3_evaluator_calls(fake_bedrock, script):
-    remarks = [review(remark(1, "concept", f"Cambio {n}.")) for n in range(1, 4)]
-
-    client, result = looped(fake_bedrock, script, script, script, reviews=remarks)
-
-    assert (len(client.requests), len(client.review_requests)) == (3, 3)
-    # Remarks alone never fail the script: the last one stands, with its remarks still open.
-    assert (result.passed, result.rounds) == (False, 3)
-    assert result.remarks == [remark(1, "concept", "Cambio 3.")]
 
 
 def test_loop_a_blocking_check_still_failing_after_2_rewrites_raises_a_retried_rejection(
@@ -830,67 +897,122 @@ def test_loop_a_rewrite_with_another_cycle_count_is_taken_whole(fake_bedrock, sc
     assert len(result.script["cycles"]) == 8
 
 
-# Term findings and remarks are recorded, never rejections: turning clarity rules into rejections
-# dropped the real bench from 9 of 10 to 3 of 10 on 2026-11-19.
+# AC-evaluator-one-round: the evaluator reads one script, and its remarks ask one rewrite that it
+# never reads. Term findings and remarks are recorded, never rejections: turning clarity rules
+# into rejections dropped the real bench from 9 of 10 to 3 of 10 on 2026-11-19.
+
+FAILED = review(remark(3, "concept", "El concepto no explica la situación."))
 
 
-def test_loop_term_findings_left_after_2_rewrites_keep_the_script(fake_bedrock, script):
+def test_one_round_a_script_the_evaluator_passes_is_kept_with_no_rewrite(fake_bedrock, script):
+    # A term left unexplained is not reason enough: a rewrite would never replace a passed script.
     unexplained = copy.deepcopy(script)
     unexplained["cycles"][2]["concept"]["narration"] += UNEXPLAINED
 
-    client, result = looped(fake_bedrock, unexplained, unexplained, unexplained)
+    client, result = looped(fake_bedrock, unexplained)
 
-    assert (len(client.requests), len(client.review_requests)) == (3, 3)
+    assert (len(client.requests), len(client.review_requests)) == (1, 1)
+    assert (result.passed, result.rounds, result.kept_round, result.revised) == (True, 1, 1, False)
     assert [finding["rule"] for finding in result.findings] == ["term_unexplained"]
     assert '"DWP"' in result.findings[0]["message"]
-    assert result.passed and result.rounds == 3
-    # Every round passed the evaluator, so the latest is kept.
-    assert result.kept_round == 3
 
 
-def test_loop_a_rewrite_the_evaluator_fails_never_replaces_a_script_it_passed(fake_bedrock, script):
+def test_one_round_remarks_ask_one_rewrite_that_is_kept_and_never_evaluated(fake_bedrock, script):
     unexplained = copy.deepcopy(script)
     unexplained["cycles"][2]["concept"]["narration"] += UNEXPLAINED
-    failed = review(remark(1, "concept", "El concepto no explica la situación."))
-
-    # Round 1 passes the evaluator with a term still unexplained; both rewrites fail it.
-    client, result = looped(
-        fake_bedrock, unexplained, script, script, reviews=[review(), failed, failed]
+    rewrite = copy.deepcopy(script)
+    rewrite["cycles"][2]["concept"]["narration"] = (
+        "Otra explicación. " + (script["cycles"][2]["concept"]["narration"])
     )
 
-    assert (len(client.requests), len(client.review_requests)) == (3, 3)
-    assert result.script["cycles"][2] == unexplained["cycles"][2]
-    assert (result.passed, result.remarks, result.rounds, result.kept_round) == (True, [], 3, 1)
-    assert [finding["rule"] for finding in result.findings] == ["term_unexplained"]
+    client, result = looped(fake_bedrock, unexplained, rewrite, reviews=[FAILED])
+
+    assert (len(client.requests), len(client.review_requests)) == (2, 1)
+    # One feedback message: the remarks and the code findings still open.
+    feedback = feedback_of(client, 1)
+    assert "El concepto no explica la situación." in feedback and '"DWP"' in feedback
+    assert result.script["cycles"][2] == rewrite["cycles"][2]
+    assert (result.rounds, result.kept_round, result.revised) == (2, 2, True)
+    # passed is the evaluator's verdict on the script it read; remarks are what it said.
+    assert (result.passed, result.remarks) == (False, json.loads(FAILED)["remarks"])
+    assert result.findings == []
 
 
-def test_loop_a_rewrite_that_breaks_a_blocking_rule_keeps_the_last_script_that_passed(
+def test_one_round_a_rewrite_that_breaks_a_blocking_check_keeps_the_evaluated_script(
     fake_bedrock, script
 ):
     long = stretched(copy.deepcopy(script), 3, MAX_CYCLE_WORDS + 1)
-    open_remark = remark(3, "concept", "El concepto no explica la situación.")
 
-    client, result = looped(fake_bedrock, script, long, long, reviews=[review(open_remark)])
+    client, result = looped(fake_bedrock, script, long, reviews=[FAILED])
 
-    assert (len(client.requests), len(client.review_requests)) == (3, 1)
+    assert (len(client.requests), len(client.review_requests)) == (2, 1)
     assert result.script["cycles"][2] == script["cycles"][2]
-    assert (result.passed, result.remarks) == (False, [open_remark])
-    # Three scripts were written; the first is the one kept.
-    assert (result.rounds, result.kept_round) == (3, 1)
+    assert (result.rounds, result.kept_round, result.revised) == (2, 1, False)
+    assert (result.passed, result.remarks) == (False, json.loads(FAILED)["remarks"])
 
 
-def test_loop_an_invalid_rewrite_answer_keeps_the_script_and_records_it(fake_bedrock, script):
-    unexplained = copy.deepcopy(script)
-    unexplained["cycles"][2]["concept"]["narration"] += UNEXPLAINED
-    client = fake_bedrock(json.dumps(unexplained), "not json")
+def test_one_round_a_fail_with_no_remarks_asks_nothing_more(fake_bedrock, script):
+    silent = json.dumps({"pass": False, "remarks": []})
+
+    client, result = looped(fake_bedrock, script, reviews=[silent])
+
+    assert (len(client.requests), len(client.review_requests)) == (1, 1)
+    assert (result.passed, result.remarks, result.rounds, result.revised) == (False, [], 1, False)
+
+
+def test_one_round_an_invalid_evaluator_answer_keeps_the_script_and_records_it(
+    fake_bedrock, script
+):
+    client, result = looped(fake_bedrock, script, reviews=["not json"])
+
+    assert (len(client.requests), len(client.review_requests)) == (1, 1)
+    assert words_of(result.script) == words_of(script)
+    assert (result.passed, result.remarks, result.rounds) == (False, [], 1)
+    assert [finding["rule"] for finding in result.findings] == ["evaluator_invalid"]
+
+
+def test_one_round_an_invalid_rewrite_answer_keeps_the_evaluated_script_and_records_it(
+    fake_bedrock, script
+):
+    client = fake_bedrock(json.dumps(script), "not json", reviews=[FAILED])
 
     result = write_script(
         client, CostLedger(limit_usd=Decimal("50")), "v", DOCUMENT, video(5), position=2, total=3
     )
 
-    assert len(client.requests) == 2
-    assert words_of(result.script) == words_of(unexplained)
-    assert {f["rule"] for f in result.findings} == {"term_unexplained", "rewrite_invalid"}
+    assert (len(client.requests), len(client.review_requests)) == (2, 1)
+    assert words_of(result.script) == words_of(script)
+    assert (result.rounds, result.kept_round, result.revised) == (1, 1, False)
+    assert [finding["rule"] for finding in result.findings] == ["rewrite_invalid"]
+
+
+def test_one_round_a_rewrite_with_a_new_term_finding_is_kept_without_a_second_evaluation(
+    fake_bedrock, script
+):
+    unexplained = copy.deepcopy(script)
+    unexplained["cycles"][2]["concept"]["narration"] += UNEXPLAINED
+
+    client, result = looped(fake_bedrock, script, unexplained, reviews=[FAILED])
+
+    assert (len(client.requests), len(client.review_requests)) == (2, 1)
+    assert result.script["cycles"][2] == unexplained["cycles"][2]
+    assert result.revised
+    assert [finding["rule"] for finding in result.findings] == ["term_unexplained"]
+
+
+def test_one_round_a_script_makes_at_most_4_script_calls_and_1_evaluator_call(fake_bedrock, script):
+    # Two rewrites for a blocking check, then the evaluator on the first script that passes the
+    # checks, then one rewrite for its remarks.
+    long = stretched(copy.deepcopy(script), 3, MAX_CYCLE_WORDS + 1)
+
+    client, result = looped(fake_bedrock, long, long, script, script, reviews=[FAILED, FAILED])
+
+    assert (len(client.requests), len(client.review_requests)) == (4, 1)
+    # The evaluator only ever reads a script that passes the blocking checks.
+    assert script["cycles"][2]["concept"]["narration"] in json.dumps(
+        client.review_requests[0], ensure_ascii=False
+    )
+    assert (result.rounds, result.kept_round, result.revised) == (4, 4, True)
 
 
 def test_loop_every_call_records_its_cost(fake_bedrock, script):

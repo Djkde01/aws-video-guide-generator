@@ -1,7 +1,8 @@
 """Decide topics, video count and durations from the document, within the limits.
 
-Each round plans, runs the code checks, and sends a plan that passes them to the evaluator. A
-failed check or the evaluator's remarks rerun the plan with that feedback, at most MAX_RERUNS times.
+It plans and runs the code checks; a failed check reruns the plan with its reason, at most
+MAX_RERUNS times. The plan that passes them goes to the evaluator once, and its remarks rerun the
+plan once more, unevaluated. At most MAX_RERUNS + 2 plan calls and one evaluator call.
 """
 
 import json
@@ -17,7 +18,12 @@ from video_guide.catalog import (
 )
 from video_guide.cost import CostLedger
 from video_guide.limits import Limits
-from video_guide.model_call import call_structured, data_block, document_block
+from video_guide.model_call import (
+    ModelResponseInvalid,
+    call_structured,
+    data_block,
+    document_block,
+)
 from video_guide.prompts import fill, load_prompt
 from video_guide.schemas import PLAN_REVIEW_SCHEMA, SERIES_SCHEMA
 from video_guide.stage import StageError
@@ -40,11 +46,14 @@ class PlannedVideo:
 @dataclass(frozen=True)
 class SeriesPlan:
     videos: list[PlannedVideo]
-    # The evaluator's remarks still open after the last rerun, and how many plans were written.
+    # What the evaluator said of the one plan it read, and how many plans were written.
     remarks: list[dict] = field(default_factory=list)
     rounds: int = 1
-    # False when the evaluator failed the last plan, with or without saying why.
+    # False when the evaluator failed the plan it read, with or without saying why, or could not
+    # be read.
     passed: bool = True
+    # True when the plan kept is the rerun its remarks asked, which the evaluator never reads.
+    revised: bool = False
 
 
 def _checked(response: dict, limits: Limits) -> list[PlannedVideo] | str:
@@ -125,23 +134,42 @@ def plan_series(
         "schema_name": "series_plan",
         "max_tokens": MAX_OUTPUT_TOKENS,
     }
+
+    # Every rerun holds every plan before it, each followed by its feedback.
     history: tuple[tuple[str, str], ...] = ()
-    for rounds in range(1, MAX_RERUNS + 2):
-        response = call_structured(client, ledger, document_id, **request, history=history)
-        checked = _checked(response, limits)
-        if isinstance(checked, str):
-            problem, feedback = checked, checked
-        else:
-            verdict = review_plan(client, ledger, document_id, document_text, checked, limits)
-            if verdict["pass"]:
-                return SeriesPlan(checked, [], rounds)
-            if not verdict["remarks"]:
-                # A fail with no remarks gives the rerun nothing to act on, so the plan stands.
-                return SeriesPlan(checked, [], rounds, passed=False)
-            problem, feedback = None, _remark_lines(verdict["remarks"])
+
+    def rerun(response: dict, feedback: str) -> dict:
+        nonlocal history
         reply = fill(load_prompt("plan-feedback"), feedback=data_block("feedback", feedback))
         history = (*history, (json.dumps(response), reply))
-    if problem:
-        raise StageError("plan", problem)
-    # Remarks alone never fail the stage: the last plan stands, and its remarks stay open.
-    return SeriesPlan(checked, verdict["remarks"], rounds, passed=False)
+        return call_structured(client, ledger, document_id, **request, history=history)
+
+    response = call_structured(client, ledger, document_id, **request)
+    checked = _checked(response, limits)
+    rounds = 1
+    # A failed check reruns the plan with its reason, at most MAX_RERUNS times.
+    while isinstance(checked, str) and rounds <= MAX_RERUNS:
+        response = rerun(response, checked)
+        checked = _checked(response, limits)
+        rounds += 1
+    if isinstance(checked, str):
+        raise StageError("plan", checked)
+    # The evaluator reads the plan that passes the checks once. A pass, a fail with no remarks or
+    # an answer outside its schema keeps it; remarks rerun it once, and that rerun is never
+    # evaluated: it is kept when it passes the checks, else the evaluated plan is.
+    try:
+        verdict = review_plan(client, ledger, document_id, document_text, checked, limits)
+    except ModelResponseInvalid:
+        return SeriesPlan(checked, [], rounds, passed=False)
+    if verdict["pass"]:
+        return SeriesPlan(checked, [], rounds)
+    remarks = verdict["remarks"]
+    if not remarks:
+        return SeriesPlan(checked, [], rounds, passed=False)
+    try:
+        revised = _checked(rerun(response, _remark_lines(remarks)), limits)
+    except ModelResponseInvalid:
+        return SeriesPlan(checked, remarks, rounds, passed=False)
+    if isinstance(revised, str):
+        return SeriesPlan(checked, remarks, rounds + 1, passed=False)
+    return SeriesPlan(revised, remarks, rounds + 1, passed=False, revised=True)

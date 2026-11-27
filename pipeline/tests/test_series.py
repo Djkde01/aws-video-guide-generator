@@ -133,14 +133,14 @@ def test_the_request_states_the_limits_and_uses_the_series_schema(fake_bedrock):
 def test_every_call_the_evaluator_included_records_its_cost_under_the_document(fake_bedrock):
     costs = ledger()
     client = fake_bedrock(
-        videos(4), review({"video": 1, "change": "Narrow it"}), videos(4), PASSED,
+        videos(4), review({"video": 1, "change": "Narrow it"}), videos(4),
         input_tokens=1_000, output_tokens=2_000,
     )  # fmt: skip
 
     plan_series(client, costs, "doc", "Text", config.DEFAULT_LIMITS)
 
-    assert len(client.requests) == 4
-    assert costs.video_total("doc") == 4 * Decimal("0.0035")
+    assert len(client.requests) == 3
+    assert costs.video_total("doc") == 3 * Decimal("0.0035")
 
 
 def test_a_call_over_the_spend_limit_never_reaches_the_model(fake_bedrock):
@@ -193,13 +193,12 @@ def test_a_plan_that_passes_its_checks_goes_to_the_evaluator_once(fake_bedrock):
 
 def test_a_remark_reruns_the_plan_with_that_feedback(fake_bedrock):
     remark = {"video": 2, "change": "El video 2 repite el tema del video 1."}
-    client = fake_bedrock(videos(4, 5), review(remark), videos(4), PASSED)
+    client = fake_bedrock(videos(4, 5), review(remark), videos(4))
 
     result = plan_series(client, ledger(), "doc", "Text", config.DEFAULT_LIMITS)
 
-    assert len(client.requests) == 4
     assert [schema_of(request) for request in client.requests] == [
-        SERIES_SCHEMA, PLAN_REVIEW_SCHEMA, SERIES_SCHEMA, PLAN_REVIEW_SCHEMA,
+        SERIES_SCHEMA, PLAN_REVIEW_SCHEMA, SERIES_SCHEMA,
     ]  # fmt: skip
     rerun = client.requests[2]
     # The rerun holds the first plan as the model's answer, then the remark as feedback.
@@ -207,22 +206,9 @@ def test_a_remark_reruns_the_plan_with_that_feedback(fake_bedrock):
     assert "El video 2 repite el tema del video 1." in last_message(rerun)
     assert "<feedback>" in last_message(rerun)
     assert len(result.videos) == 1
-    assert result.remarks == []
-    assert result.rounds == 2
-
-
-def test_remarks_after_the_last_rerun_keep_the_last_plan_and_the_open_remarks(fake_bedrock):
-    first, last = {"video": 1, "change": "Primero"}, {"video": 1, "change": "Sigue amplio"}
-    client = fake_bedrock(
-        videos(4), review(first), videos(5), review(first), videos(6), review(last)
-    )
-
-    result = plan_series(client, ledger(), "doc", "Text", config.DEFAULT_LIMITS)
-
-    assert len(client.requests) == 6
-    assert [video.minutes for video in result.videos] == [6]
-    assert result.remarks == [last]
-    assert result.rounds == 3
+    # The rerun is kept unevaluated; the remarks are what the evaluator said of the first plan.
+    assert (result.remarks, result.rounds) == ([remark], 2)
+    assert (result.passed, result.revised) == (False, True)
 
 
 def test_a_failed_code_check_reruns_with_its_reason_and_skips_the_evaluator(fake_bedrock):
@@ -237,16 +223,6 @@ def test_a_failed_code_check_reruns_with_its_reason_and_skips_the_evaluator(fake
     assert result.rounds == 2
 
 
-def test_a_code_check_failing_after_an_evaluator_rerun_still_raises(fake_bedrock):
-    empty = json.dumps({"videos": []})
-    client = fake_bedrock(videos(4), review({"video": 1, "change": "x"}), empty, empty)
-
-    with pytest.raises(StageError, match="no videos"):
-        plan_series(client, ledger(), "doc", "Text", config.DEFAULT_LIMITS)
-
-    assert len(client.requests) == 4
-
-
 def test_a_fail_without_remarks_keeps_the_plan_and_records_the_fail(fake_bedrock):
     client = fake_bedrock(videos(4), json.dumps({"pass": False, "remarks": []}))
 
@@ -258,6 +234,95 @@ def test_a_fail_without_remarks_keeps_the_plan_and_records_the_fail(fake_bedrock
     assert result.passed is False
     assert result.remarks == []
     assert result.rounds == 1
+
+
+# AC-evaluator-one-round: the evaluator reads one plan, and its remarks rerun it once, unevaluated.
+
+REMARK = {"video": 1, "change": "Acota el tema."}
+
+
+def test_one_round_a_plan_the_evaluator_passes_is_kept_with_no_rerun(fake_bedrock):
+    client = fake_bedrock(videos(4), PASSED)
+
+    result = plan_series(client, ledger(), "doc", "Text", config.DEFAULT_LIMITS)
+
+    assert len(client.requests) == 2
+    assert (result.passed, result.rounds, result.revised, result.remarks) == (True, 1, False, [])
+
+
+def test_one_round_remarks_rerun_the_plan_once_and_the_rerun_is_never_evaluated(fake_bedrock):
+    client = fake_bedrock(videos(4), review(REMARK), videos(6), review(REMARK))
+
+    result = plan_series(client, ledger(), "doc", "Text", config.DEFAULT_LIMITS)
+
+    assert [schema_of(request) for request in client.requests] == [
+        SERIES_SCHEMA, PLAN_REVIEW_SCHEMA, SERIES_SCHEMA,
+    ]  # fmt: skip
+    assert [video.minutes for video in result.videos] == [6]
+    assert (result.passed, result.rounds, result.revised, result.remarks) == (
+        False,
+        2,
+        True,
+        [REMARK],
+    )
+
+
+def test_one_round_a_rerun_failing_its_code_checks_keeps_the_evaluated_plan(fake_bedrock):
+    client = fake_bedrock(videos(4), review(REMARK), json.dumps({"videos": []}))
+
+    result = plan_series(client, ledger(), "doc", "Text", config.DEFAULT_LIMITS)
+
+    assert len(client.requests) == 3
+    assert [video.minutes for video in result.videos] == [4]
+    assert (result.passed, result.rounds, result.revised, result.remarks) == (
+        False,
+        2,
+        False,
+        [REMARK],
+    )
+
+
+def test_one_round_an_invalid_rerun_answer_keeps_the_evaluated_plan(fake_bedrock):
+    client = fake_bedrock(videos(4), review(REMARK), "not json")
+
+    result = plan_series(client, ledger(), "doc", "Text", config.DEFAULT_LIMITS)
+
+    assert len(client.requests) == 3
+    assert [video.minutes for video in result.videos] == [4]
+    assert (result.passed, result.rounds, result.revised) == (False, 1, False)
+
+
+def test_one_round_a_fail_with_no_remarks_asks_nothing_more(fake_bedrock):
+    client = fake_bedrock(videos(4), json.dumps({"pass": False, "remarks": []}))
+
+    result = plan_series(client, ledger(), "doc", "Text", config.DEFAULT_LIMITS)
+
+    assert len(client.requests) == 2
+    assert (result.passed, result.rounds, result.revised, result.remarks) == (False, 1, False, [])
+
+
+def test_one_round_an_invalid_evaluator_answer_keeps_the_plan(fake_bedrock):
+    client = fake_bedrock(videos(4), "not json")
+
+    result = plan_series(client, ledger(), "doc", "Text", config.DEFAULT_LIMITS)
+
+    assert len(client.requests) == 2
+    assert [video.minutes for video in result.videos] == [4]
+    assert (result.passed, result.rounds, result.remarks) == (False, 1, [])
+
+
+def test_one_round_a_plan_makes_at_most_4_plan_calls_and_1_evaluator_call(fake_bedrock):
+    # Two reruns for its code checks, the evaluator on the plan that passes them, one rerun.
+    empty = json.dumps({"videos": []})
+    client = fake_bedrock(empty, empty, videos(4), review(REMARK), videos(5), PASSED)
+
+    result = plan_series(client, ledger(), "doc", "Text", config.DEFAULT_LIMITS)
+
+    assert [schema_of(request) for request in client.requests] == [
+        SERIES_SCHEMA, SERIES_SCHEMA, SERIES_SCHEMA, PLAN_REVIEW_SCHEMA, SERIES_SCHEMA,
+    ]  # fmt: skip
+    assert [video.minutes for video in result.videos] == [5]
+    assert (result.rounds, result.revised) == (4, True)
 
 
 def test_the_evaluator_schema_closes_its_objects():

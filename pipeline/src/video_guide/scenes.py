@@ -144,6 +144,22 @@ def drawn_scene(scene: dict | None, setting: str) -> dict:
     return drawn
 
 
+def _shown(scene: dict) -> set[tuple[str, str]]:
+    return {(prop["id"], prop["state"]) for prop in scene["props"]}
+
+
+def mark_repeats(scenes: list[dict]) -> None:
+    """Mark each drawn scene that shows the props and states of the one before with repeats.
+
+    In any order, and whatever their labels. A repeat is kept as written and never rejects a
+    script: the render plan gives it another shot. The real run of 2026-11-26 showed 4 of 10
+    scenes with the same two props in the same states.
+    """
+    for before, scene in zip(scenes, scenes[1:], strict=False):
+        if _shown(scene) == _shown(before):
+            scene["repeats"] = True
+
+
 def scene_props(scene: dict | None, setting: str, protagonist: str) -> dict:
     """What video/ draws for a scene: always its setting and protagonist, and at most one companion.
 

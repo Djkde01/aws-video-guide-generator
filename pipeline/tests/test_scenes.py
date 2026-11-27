@@ -4,8 +4,18 @@ them, and the render props draw them in that setting."""
 import copy
 import json
 from decimal import Decimal
+from pathlib import Path
 
 import pytest
+from test_handlers import DOCUMENT as HANDLER_DOCUMENT
+from test_handlers import (
+    PLANNED,
+    SCRIPT_PASSED,
+    fake_aws,
+    store_plan,
+    video_state,
+)
+from test_handlers import recorded_script as handler_script
 
 from video_guide.catalog import (
     CATALOG,
@@ -17,6 +27,7 @@ from video_guide.catalog import (
     props_in,
 )
 from video_guide.cost import CostLedger
+from video_guide.handlers import steps
 from video_guide.render import lay_out, plan_segments
 from video_guide.render_props import render_props
 from video_guide.scenes import (
@@ -152,10 +163,17 @@ def test_setting_a_prop_outside_the_videos_setting_is_dropped():
     assert drawn_scene(asked, "lab")["props"] == LAB_PROPS
 
 
+def first_state(setting, id):
+    return next(p["states"][0] for p in props_in(setting) if p["id"] == id)
+
+
 def test_setting_an_unknown_state_becomes_the_props_first_state():
     drawn = drawn_scene(scene([prop("coil", "burning", "Bobina"), prop("gauge", "")]), "lab")
 
-    assert drawn["props"] == [prop("coil", "off", "Bobina"), prop("gauge", "low")]
+    assert drawn["props"] == [
+        prop("coil", first_state("lab", "coil"), "Bobina"),
+        prop("gauge", first_state("lab", "gauge")),
+    ]
 
 
 @pytest.mark.parametrize(
@@ -306,7 +324,8 @@ def test_setting_a_recorded_script_keeps_its_scenes(fake_bedrock, recorded_scrip
     _, script = written(fake_bedrock, recorded_script)
 
     stored = [cycle["situation"]["scene"] for cycle in script["cycles"]]
-    assert stored == [cycle["situation"]["scene"] for cycle in recorded_script["cycles"]]
+    unmarked = [{k: v for k, v in scene.items() if k != "repeats"} for scene in stored]
+    assert unmarked == [cycle["situation"]["scene"] for cycle in recorded_script["cycles"]]
 
 
 def test_setting_the_script_step_checks_each_scene_against_the_plans_setting(
@@ -315,7 +334,9 @@ def test_setting_the_script_step_checks_each_scene_against_the_plans_setting(
     # What the lab's schema still lets through: a state of another prop, no props, too many props,
     # and a label too long.
     answer = in_lab(recorded_script)
-    answer["cycles"][0]["situation"]["scene"]["props"] = [prop("coil", "cold", "Bobina")]
+    coil = next(p for p in props_in("lab") if p["id"] == "coil")
+    other = next(s for p in props_in("lab") for s in p["states"] if s not in coil["states"])
+    answer["cycles"][0]["situation"]["scene"]["props"] = [prop("coil", other, "Bobina")]
     answer["cycles"][1]["situation"]["scene"]["props"] = []
     every = [prop(p["id"], p["states"][1]) for p in props_in("lab")]
     answer["cycles"][2]["situation"]["scene"]["props"] = every
@@ -324,7 +345,7 @@ def test_setting_the_script_step_checks_each_scene_against_the_plans_setting(
     client, script = written(fake_bedrock, answer, setting="lab", protagonist="male")
 
     scenes = [cycle["situation"]["scene"] for cycle in script["cycles"]]
-    assert scenes[0]["props"] == [prop("coil", "off", "Bobina")]
+    assert scenes[0]["props"] == [prop("coil", coil["states"][0], "Bobina")]
     assert scenes[1]["props"] == default_props("lab")
     assert scenes[2]["props"] == every[:MAX_PROPS]
     assert scenes[3]["props"] == [prop("flask", "full", " ".join(["x"] * 12))]
@@ -369,7 +390,14 @@ def test_setting_every_scene_shot_of_a_video_carries_its_setting_and_protagonist
         drawn, asked = shot["scene"], cycle["situation"]["scene"]
         assert set(shot) == {"kind", "from", "frames", "scene"}
         assert (drawn["setting"], drawn["protagonist"]) == ("lab", "male")
-        assert set(drawn) - {"pose"} == {"setting", "protagonist", "companion", "mood", "props"}
+        # The shot is the render plan's (render.py), checked in its own tests.
+        assert set(drawn) - {"pose", "shot"} == {
+            "setting",
+            "protagonist",
+            "companion",
+            "mood",
+            "props",
+        }
         assert drawn["props"] == asked["props"] == LAB_PROPS
         assert drawn.get("pose") == asked.get("pose")
     # The teammate is the human who is not the protagonist.
@@ -389,6 +417,7 @@ def test_setting_a_script_stored_before_settings_still_plans_in_the_fallback_set
 
     assert shown
     for drawn in shown:
+        drawn.pop("shot", None)
         assert drawn == {
             "setting": CATALOG["fallback"],
             "protagonist": PROTAGONISTS[0],
@@ -407,3 +436,96 @@ def test_setting_a_stored_office_script_draws_its_panel(recorded_script):
 
     assert first["setting"] == "office"
     assert first["panel"] == PANELS["code"]
+
+
+# The schema offers the states the catalog file lists, read when the test runs
+
+
+CATALOG_FILE = Path(__file__).resolve().parents[2] / "video" / "src" / "settings.json"
+
+
+def test_state_the_schema_offers_each_setting_exactly_the_props_and_states_of_the_catalog_file():
+    catalog = json.loads(CATALOG_FILE.read_text(encoding="utf-8"))
+
+    for setting in catalog["settings"]:
+        named = scene_schema(setting["id"])["properties"]["props"]["items"]["properties"]
+        listed = [state for p in setting["props"] for state in p["states"]]
+        assert named["id"]["enum"] == [p["id"] for p in setting["props"]]
+        assert sorted(named["state"]["enum"]) == sorted(set(listed)), setting["id"]
+
+
+# A scene that shows the same props in the same states as the one before is kept and marked, so
+# the render gives it another shot. States are read from the catalog, which video/ may extend.
+
+
+def lab_prop(number, state=0, label=""):
+    """The lab's prop at this position in the catalog, in its state at this position."""
+    found = props_in("lab")[number]
+    return prop(found["id"], found["states"][state], label)
+
+
+def with_scenes(script, *props):
+    """The script with each cycle's scene showing these props, in order."""
+    marked = copy.deepcopy(script)
+    for cycle, shown in zip(marked["cycles"], props, strict=True):
+        cycle["situation"]["scene"]["props"] = shown
+    return marked
+
+
+REPEATING = [
+    [lab_prop(0, 0, "Bobina"), lab_prop(1, 0, "Helio")],
+    # The same props in the same states, listed in another order with other labels.
+    [lab_prop(1, 0, "Recipiente"), lab_prop(0, 0, "")],
+    [lab_prop(0, 1, "Bobina"), lab_prop(1, 0, "Helio")],
+    [lab_prop(0, 1), lab_prop(1, 0), lab_prop(2, 0)],
+    [lab_prop(2, 0, "Fuente")],
+    [lab_prop(2, 0, "Otra fuente")],
+    [lab_prop(0, 0), lab_prop(1, 0)],
+    [lab_prop(0, 0), lab_prop(1, 1)],
+    [lab_prop(0, 0), lab_prop(1, 0)],
+]
+
+
+def test_repeat_a_scene_like_the_one_before_is_kept_and_marked_and_no_other_is(
+    fake_bedrock, recorded_script
+):
+    answer = with_scenes(recorded_script, *REPEATING)
+
+    client, script = written(fake_bedrock, answer, setting="lab")
+
+    scenes = [cycle["situation"]["scene"] for cycle in script["cycles"]]
+    assert [number for number, s in enumerate(scenes, start=1) if s.get("repeats")] == [2, 6]
+    assert all("repeats" not in s for s in scenes if not s.get("repeats"))
+    assert all(s["repeats"] is True for s in scenes if "repeats" in s)
+    # Kept as written: a repeat never rejects a script, never asks a rewrite, and is no finding.
+    assert [s["props"] for s in scenes] == REPEATING
+    assert len(client.requests) == 1
+
+
+def test_repeat_a_scene_left_with_the_settings_defaults_repeats_a_scene_showing_them(
+    fake_bedrock, recorded_script
+):
+    answer = with_scenes(recorded_script, [], *([lab_prop(0, 1)] for _ in range(8)))
+    answer["cycles"][1]["situation"]["scene"]["props"] = default_props("lab")
+
+    _, script = written(fake_bedrock, answer, setting="lab")
+
+    marks = [bool(cycle["situation"]["scene"].get("repeats")) for cycle in script["cycles"]]
+    assert marks == [False, True, False, True, True, True, True, True, True]
+
+
+def test_repeat_the_recorded_script_marks_its_one_repeat_and_its_fragment_counts_it(monkeypatch):
+    aws = fake_aws(monkeypatch)
+    store_plan(aws["s3"], PLANNED)
+    aws["s3"].objects["documents/doc1/text.txt"] = HANDLER_DOCUMENT.encode()
+    aws["bedrock-runtime"].texts = [json.dumps(handler_script()), SCRIPT_PASSED]
+
+    state = steps.script(video_state(), None)
+
+    stored = json.loads(aws["s3"].objects[state["script_key"]])
+    # Cycle 5 shows the closed box and the sign in the same states as cycle 4, with other labels.
+    scenes = [cycle["situation"]["scene"] for cycle in stored["cycles"]]
+    assert [number for number, s in enumerate(scenes, start=1) if s.get("repeats")] == [5]
+    data = json.loads(aws["s3"].objects["videos/doc1-1/meta/script.json"])["data"]
+    assert data["scene_repeats"] == 1
+    assert data["findings"] == []

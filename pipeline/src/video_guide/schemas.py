@@ -180,6 +180,9 @@ def scene_schema(setting: str) -> dict:
     }
 
 
+CLOSING_KINDS = ["action", "achievement"]
+
+
 def script_schema(setting: str) -> dict:
     """The script of a video set in this setting."""
     return {
@@ -234,14 +237,18 @@ def script_schema(setting: str) -> dict:
                 },
             },
             # concepts lists the cycles' concept names the summary names, which its card shows.
+            # kind says what the last line, cta, is: an action the document offers the viewer, or
+            # an achievement line naming what the viewer now knows. It comes first, so the model
+            # decides before it writes the line.
             "closing": {
                 "type": "object",
                 "properties": {
                     "summary": {"type": "string"},
                     "concepts": {"type": "array", "items": {"type": "string"}},
+                    "kind": {"type": "string", "enum": CLOSING_KINDS},
                     "cta": {"type": "string"},
                 },
-                "required": ["summary", "concepts", "cta"],
+                "required": ["summary", "concepts", "kind", "cta"],
                 "additionalProperties": False,
             },
         },

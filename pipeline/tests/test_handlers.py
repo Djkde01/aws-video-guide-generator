@@ -235,7 +235,7 @@ def test_plan_writes_the_fragment_the_api_reads_with_the_open_remarks(aws):
     remark = {"video": 1, "change": "Acota el tema."}
     one = json.dumps({"videos": [{"title": "Uno", "summary": "S", "minutes": 5}]})
     open_remarks = json.dumps({"pass": False, "remarks": [remark]})
-    aws["bedrock-runtime"].texts = [one, open_remarks] * 3
+    aws["bedrock-runtime"].texts = [one, open_remarks, one]
     aws["s3"].objects["documents/doc1/text.txt"] = DOCUMENT.encode()
 
     steps.plan(PLAN_STATE, None)
@@ -243,7 +243,8 @@ def test_plan_writes_the_fragment_the_api_reads_with_the_open_remarks(aws):
     fragment = json.loads(aws["s3"].objects["documents/doc1/meta/plan.json"])
     assert fragment["data"] == {
         "videos": [{"video_id": "doc1-1", "title": "Uno", "position": 1, "total": 1}],
-        "evaluator": {"passed": False, "rounds": 3, "remarks": [remark]},
+        # The rerun the remark asked is kept unevaluated, with what the evaluator said.
+        "evaluator": {"passed": False, "rounds": 2, "revised": True, "remarks": [remark]},
     }
 
 
@@ -255,7 +256,12 @@ def test_plan_records_a_fail_the_evaluator_gave_no_reason_for(aws):
     steps.plan(PLAN_STATE, None)
 
     fragment = json.loads(aws["s3"].objects["documents/doc1/meta/plan.json"])
-    assert fragment["data"]["evaluator"] == {"passed": False, "rounds": 1, "remarks": []}
+    assert fragment["data"]["evaluator"] == {
+        "passed": False,
+        "rounds": 1,
+        "revised": False,
+        "remarks": [],
+    }
     assert aws["bedrock-runtime"].calls == 2
 
 
@@ -327,12 +333,13 @@ def test_script_draws_every_scene_in_the_setting_and_with_the_protagonist_of_the
 
 def test_script_reads_its_video_by_id_and_stores_the_script_its_loop_settled_on(aws):
     aws["s3"].objects["documents/doc1/text.txt"] = DOCUMENT.encode()
-    # The first answer says TXT and MD unexplained; the rewrite explains them.
+    # The first answer says TXT and MD unexplained and the evaluator fails it; the one rewrite
+    # its remark asks explains them, and is kept unevaluated.
+    remark = {"cycle": 3, "beat": "concept", "change": "Explica los formatos."}
     aws["bedrock-runtime"].texts = [
         json.dumps(script_with(UNEXPLAINED)),
-        SCRIPT_PASSED,
+        json.dumps({"pass": False, "remarks": [remark]}),
         json.dumps(script_without_findings()),
-        SCRIPT_PASSED,
     ]
 
     state = steps.script(video_state(), None)
@@ -347,16 +354,25 @@ def test_script_reads_its_video_by_id_and_stores_the_script_its_loop_settled_on(
     assert "TXT, es decir, texto plano, o MD, es decir, Markdown." in json.dumps(
         stored, ensure_ascii=False
     )
-    assert aws["bedrock-runtime"].calls == 4
+    assert aws["bedrock-runtime"].calls == 3
     assert len(cost_keys(aws["s3"], "costs/doc1-1/")) == 1
     fragment = json.loads(aws["s3"].objects["videos/doc1-1/meta/script.json"])
     assert fragment["stage"] == "script"
     assert fragment["data"] == {
         "transcript": transcript(stored),
         "steps": step_config(),
-        "evaluator": {"passed": True, "rounds": 2, "kept_round": 2, "remarks": []},
+        "evaluator": {
+            "passed": False,
+            "rounds": 2,
+            "kept_round": 2,
+            "revised": True,
+            "remarks": [remark],
+        },
         "findings": [],
         "quotes_dropped": [],
+        "closing_kind": "action",
+        # The recorded script's cycle 5 shows what cycle 4 shows.
+        "scene_repeats": 1,
     }
 
 
@@ -365,14 +381,20 @@ def test_script_records_the_findings_and_remarks_it_leaves_open(aws):
     remark = {"cycle": 2, "beat": "situation", "change": "Resuelve la consecuencia anterior."}
     failed = json.dumps({"pass": False, "remarks": [remark]})
     written = json.dumps(script_with(UNEXPLAINED))
-    aws["bedrock-runtime"].texts = [written, failed] * 3
+    aws["bedrock-runtime"].texts = [written, failed, written]
 
     steps.script(video_state(), None)
 
     data = json.loads(aws["s3"].objects["videos/doc1-1/meta/script.json"])["data"]
-    assert data["evaluator"] == {"passed": False, "rounds": 3, "kept_round": 3, "remarks": [remark]}
+    assert data["evaluator"] == {
+        "passed": False,
+        "rounds": 2,
+        "kept_round": 2,
+        "revised": True,
+        "remarks": [remark],
+    }
     assert {finding["rule"] for finding in data["findings"]} == {"term_unexplained"}
-    assert aws["bedrock-runtime"].calls == 6
+    assert aws["bedrock-runtime"].calls == 3
 
 
 def test_script_replay_writes_its_script_and_fragment_under_the_replay_id(aws):

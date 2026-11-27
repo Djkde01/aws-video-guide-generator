@@ -2,14 +2,17 @@
 
 A script is an opener, then cycles of a situation told to the viewer, the concept that names and
 explains it, and the consequence of leaving it so, each later situation answering the consequence
-before it, then a closing of a summary and a call to action. The chain is the evaluator's to
-judge; code checks what is mechanical.
+before it, then a closing of a summary and one last line: a call to action when the document
+offers one, else an achievement line. The chain is the evaluator's to judge; code checks what is
+mechanical.
 
-One loop: generate, run the code checks, send a script that passes the blocking ones to the
-evaluator, and rewrite with every finding in one feedback message, at most MAX_REWRITES times.
-Only a blocking check still failing rejects the script; term findings and the evaluator's remarks
-stay open in the result. The script stays a plain validated dict, because it travels as JSON
-between pipeline steps.
+One loop: generate and run the code checks; a blocking finding asks a rewrite, at most
+MAX_REWRITES times. The first script that passes the blocking checks goes to the evaluator, once,
+and its remarks ask at most one more rewrite, which is never evaluated. Every rewrite carries
+every finding in one feedback message. At most MAX_REWRITES + 2 script calls and one evaluator
+call. Only a blocking check still failing rejects the script; term findings and the evaluator's
+remarks stay open in the result. The script stays a plain validated dict, because it travels as
+JSON between pipeline steps.
 """
 
 import copy
@@ -56,6 +59,7 @@ from video_guide.scenes import (
     MAX_TASKS,
     PANEL_SETTING,
     drawn_scene,
+    mark_repeats,
 )
 from video_guide.schemas import SCRIPT_REVIEW_SCHEMA, script_schema
 from video_guide.series import PlannedVideo
@@ -71,7 +75,7 @@ BEATS = ("situation", "concept", "consequence")
 MIN_CYCLE_WORDS = round(10 * WORDS_PER_MINUTE / 60)
 SHORT_CYCLE_WORDS = round(20 * WORDS_PER_MINUTE / 60)
 MAX_CYCLE_WORDS = round(40 * WORDS_PER_MINUTE / 60)
-# The summary reads about 40 words (owner), and the opener and the call to action one zone each.
+# The summary reads about 40 words (owner), and the opener and the closing line one zone each.
 SUMMARY_WORDS = 40
 FRAME_WORDS = SUMMARY_WORDS + 2 * MAX_ZONE_WORDS
 # A script far from its target misses the video's duration by minutes.
@@ -154,8 +158,10 @@ class Finding:
 @dataclass(frozen=True)
 class WrittenScript:
     script: dict
-    # How many scripts were written, whether the evaluator passed the one kept, and what the
-    # evaluator and the code checks still found in it. kept_round is the round it was written in.
+    # How many scripts were written, whether the evaluator passed the one script it read, what it
+    # said of it, and what the code checks still find in the one kept. kept_round is the round
+    # the kept one was written in; revised is true when it is the rewrite asked by the remarks,
+    # which the evaluator never reads.
     rounds: int
     passed: bool
     remarks: list[dict] = field(default_factory=list)
@@ -163,6 +169,7 @@ class WrittenScript:
     # The cycles whose quote, still not in the document after the last rewrite, was emptied.
     quotes_dropped: list[int] = field(default_factory=list)
     kept_round: int = 1
+    revised: bool = False
 
 
 def cycles_for(minutes: int) -> tuple[int, int]:
@@ -235,6 +242,22 @@ def write_script(
         script = copy.deepcopy(answer)
         return answer, script, _findings(script, target, document_text, video.setting)
 
+    def rewritten(answer: dict, findings: list[Finding]) -> tuple[dict, dict, list[Finding]]:
+        """The rewrite asked with every finding in one message, assessed; raises when invalid."""
+        reply, parts = _rewrite_request(findings)
+        rewrite = call_structured(
+            client, ledger, video_id, **request, history=((json.dumps(answer), reply),)
+        )
+        # Asked for the whole script again, the real model wrote it short, so a rewrite asked
+        # for some parts keeps every other part of the answer while that passes the checks. A
+        # rewrite of another cycle count has no parts to match, so only it whole can be taken.
+        same = len(rewrite["cycles"]) == len(answer["cycles"])
+        options = [assessed(_spliced(answer, rewrite, parts))] if parts and same else []
+        options.append(assessed(rewrite))
+        passing = [option for option in options if not _blocked(option[2])]
+        # Neither passes: the longer one, since the real model's rewrites mostly ran short.
+        return passing[0] if passing else max(options, key=lambda option: _words(option[1]))
+
     answer, script, findings = assessed(call_structured(client, ledger, video_id, **request))
     for finding in findings:
         if finding.blocking:
@@ -244,55 +267,70 @@ def write_script(
                 finding.rule,
                 extra={"rule": finding.rule, "video_id": video_id},
             )
-    # The script to keep among those whose blocking checks passed, with what the evaluator said of
-    # it: the latest the evaluator passed, else the latest (see _preferred).
-    kept: WrittenScript | None = None
-    dropped: list[int] = []
-    for rounds in range(1, MAX_REWRITES + 2):
+    # A blocking check rewrites the script up to MAX_REWRITES times, the last one also emptying
+    # the quotes still not in the document; the evaluator never reads a script that fails one.
+    rounds, dropped = 1, []
+    while _blocked(findings) and rounds <= MAX_REWRITES:
+        answer, script, findings = rewritten(answer, findings)
+        rounds += 1
         if rounds > MAX_REWRITES:
-            option, dropped = _quotes_dropped((answer, script, findings), assessed)
-            answer, script, findings = option
-        if not any(finding.blocking for finding in findings):
-            try:
-                verdict = review_script(client, ledger, video_id, document_text, script)
-            except ModelResponseInvalid:
-                unreviewed = {"pass": False, "remarks": []}
-                kept = _preferred(kept, _kept(script, rounds, unreviewed, findings, dropped))
-                kept.findings.append(_unusable("evaluator_invalid"))
-                break
-            findings += [
-                _remark_finding(remark, len(script["cycles"])) for remark in verdict["remarks"]
-            ]
-            kept = _preferred(kept, _kept(script, rounds, verdict, findings, dropped))
-        if not findings or rounds > MAX_REWRITES:
-            break
-        reply, parts = _rewrite_request(findings)
-        try:
-            rewrite = call_structured(
-                client, ledger, video_id, **request, history=((json.dumps(answer), reply),)
+            (answer, script, findings), dropped = _quotes_dropped(
+                (answer, script, findings), assessed
             )
-        except ModelResponseInvalid:
-            if kept is None:
-                raise
-            kept.findings.append(_unusable("rewrite_invalid"))
-            break
-        # Asked for the whole script again, the real model wrote it short, so a rewrite asked
-        # for some parts keeps every other part of the answer while that passes the checks. A
-        # rewrite of another cycle count has no parts to match, so only it whole can be taken.
-        same = len(rewrite["cycles"]) == len(answer["cycles"])
-        options = [assessed(_spliced(answer, rewrite, parts))] if parts and same else []
-        options.append(assessed(rewrite))
-        passing = [option for option in options if not any(f.blocking for f in option[2])]
-        # Neither passes: the longer one, since the real model's rewrites mostly ran short.
-        chosen = passing[0] if passing else max(options, key=lambda option: _words(option[1]))
-        answer, script, findings = chosen
-    if kept is None:
+    if _blocked(findings):
         blocking = [finding for finding in findings if finding.blocking]
         raise ScriptRejected([f.rule for f in blocking], [f.message for f in blocking])
+    kept = _evaluated_once(
+        lambda: review_script(client, ledger, video_id, document_text, script),
+        rewritten,
+        (answer, script, findings),
+        rounds,
+        dropped,
+    )
     # Assemble reads the script alone, so it keeps the plan's setting and protagonist, which the
     # model never writes: its schema names neither.
     script = {**kept.script, "setting": video.setting, "protagonist": video.protagonist}
-    return dataclasses.replace(kept, script=script, rounds=rounds)
+    return dataclasses.replace(kept, script=script)
+
+
+def _blocked(findings: list[Finding]) -> bool:
+    return any(finding.blocking for finding in findings)
+
+
+def _evaluated_once(
+    review: Any, rewritten: Any, option: tuple, rounds: int, dropped: list[int]
+) -> WrittenScript:
+    """The script to keep after one evaluation of an answer that passes the blocking checks.
+
+    A pass, a fail with no remarks or an evaluator answer outside its schema keeps it. Remarks ask
+    one rewrite, with the code findings still open, which is never evaluated: it is kept when it
+    passes the blocking checks, else the evaluated script is. A script the evaluator passed is so
+    never replaced. In the bench of 2026-11-26 the evaluator passed 0 of 10 scripts in 3 rounds,
+    each round finding new small remarks; the owner cut it to one round on 2026-11-27.
+    """
+    answer, script, findings = option
+    try:
+        verdict = review()
+    except ModelResponseInvalid:
+        kept = _kept(script, rounds, {"pass": False, "remarks": []}, findings, dropped)
+        kept.findings.append(_unusable("evaluator_invalid"))
+        return kept
+    kept = _kept(script, rounds, verdict, findings, dropped)
+    if verdict["pass"] or not verdict["remarks"]:
+        return kept
+    cycles = len(script["cycles"])
+    remarks = [_remark_finding(remark, cycles) for remark in verdict["remarks"]]
+    try:
+        _, revised, still = rewritten(answer, findings + remarks)
+    except ModelResponseInvalid:
+        kept.findings.append(_unusable("rewrite_invalid"))
+        return kept
+    if _blocked(still):
+        return dataclasses.replace(kept, rounds=rounds + 1)
+    # A quote emptied before stays emptied only where the rewrite kept that cycle's quote empty.
+    empty = [n for n in dropped if n <= len(revised["cycles"])]
+    empty = [n for n in empty if not revised["cycles"][n - 1]["concept"]["quote"].strip()]
+    return dataclasses.replace(_kept(revised, rounds + 1, verdict, still, empty), revised=True)
 
 
 def _asks(key: str, **values: object) -> str:
@@ -327,11 +365,7 @@ def _kept(
     script: dict, rounds: int, verdict: dict, findings: list[Finding], dropped: list[int]
 ) -> WrittenScript:
     """The script to keep, its verdict, its open code findings, and its cycles' dropped quotes."""
-    open_findings = [
-        {"rule": finding.rule, "message": finding.message}
-        for finding in findings
-        if finding.rule != "evaluator"
-    ]
+    open_findings = [{"rule": finding.rule, "message": finding.message} for finding in findings]
     return WrittenScript(
         script,
         rounds,
@@ -341,15 +375,6 @@ def _kept(
         list(dropped),
         kept_round=rounds,
     )
-
-
-def _preferred(kept: WrittenScript | None, new: WrittenScript) -> WrittenScript:
-    """The later script, unless the evaluator passed the earlier one and not the later.
-
-    A rewrite asked only for a term still unexplained, or for remarks, must never leave the stage
-    worse than it was: an evaluator-passed script is never replaced by one it failed.
-    """
-    return kept if kept is not None and kept.passed and not new.passed else new
 
 
 def _quotes_dropped(option: tuple, assessed: Any) -> tuple[tuple, list[int]]:
@@ -392,7 +417,7 @@ def review_script(
             }
             for number, cycle in enumerate(script["cycles"], start=1)
         ],
-        "closing": {key: script["closing"][key] for key in ("summary", "cta")},
+        "closing": {key: script["closing"][key] for key in ("summary", "kind", "cta")},
     }
     return call_structured(
         client,
@@ -504,13 +529,17 @@ def _spliced(first: dict, rewrite: dict, parts: list[tuple[int, str]]) -> dict:
 
 
 def _clean(script: dict, setting: str) -> None:
-    """Drop what is not read aloud, and keep each situation's scene as it may be drawn there."""
+    """Drop what is not read aloud, and keep each situation's scene as it may be drawn there.
+
+    A scene that shows what the one before showed is marked, never rejected (scenes.mark_repeats).
+    """
     script["opener"] = spoken(script["opener"])
     for cycle in script["cycles"]:
         for beat in BEATS:
             cycle[beat]["narration"] = spoken(FIELD_LEAK.sub("", cycle[beat]["narration"]))
         situation = cycle["situation"]
         situation["scene"] = drawn_scene(situation["scene"], setting)
+    mark_repeats([cycle["situation"]["scene"] for cycle in script["cycles"]])
     for part in ("summary", "cta"):
         script["closing"][part] = spoken(script["closing"][part])
 
@@ -715,7 +744,7 @@ def _broken_rules(script: dict, target_words: int) -> Iterator[Finding]:
     if cta.strip() and (len(sentences(cta)) != 1 or len(zones(cta)) > 1):
         yield Finding(
             "cta_not_one_sentence",
-            f"The call to action reads {len(sentences(cta))} sentences of {len(cta.split())} "
+            f"The closing line reads {len(sentences(cta))} sentences of {len(cta.split())} "
             f"words, not one sentence of at most {MAX_ZONE_WORDS}",
             at_close,
         )

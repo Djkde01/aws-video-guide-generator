@@ -111,12 +111,12 @@ def test_the_bench_reports_how_many_scripts_the_evaluator_passed_and_their_round
     failed = json.dumps(
         {"pass": False, "remarks": [{"cycle": 1, "beat": "situation", "change": "x"}]}
     )
-    # Run 1 passes on its first review, run 2 on its second, run 3 never does in its 3 rounds.
+    # Run 1 passes its one review. Runs 2 and 3 fail it, and keep the rewrite its remark asked.
     # Run 4 is short in every answer, so it is rejected and never reviewed.
     client = fake_bedrock(
-        *[json.dumps(good)] * 6,
+        *[json.dumps(good)] * 5,
         *[json.dumps(short)] * 3,
-        reviews=[SCRIPT_PASSED, failed, SCRIPT_PASSED, failed, failed, failed],
+        reviews=[SCRIPT_PASSED, failed, failed],
     )
     cases = [
         BenchCase(name="guide", document_text=DOCUMENT, video=video(5)),
@@ -127,19 +127,21 @@ def test_the_bench_reports_how_many_scripts_the_evaluator_passed_and_their_round
 
     guide, other = report["documents"]
     assert guide["accepted"] == 2
-    assert guide["evaluator_passed"] == 2
+    assert guide["evaluator_passed"] == 1
     assert guide["rounds_per_script"] == 1.5
     assert other["accepted"] == 1
     assert other["evaluator_passed"] == 0
-    assert other["rounds_per_script"] == 3
+    assert other["rounds_per_script"] == 2
     # Overall, over the 3 accepted scripts: the rejected one was never reviewed.
-    assert report["evaluator_passed"] == 2
-    assert report["rounds_per_script"] == 2
+    assert report["evaluator_passed"] == 1
+    assert report["rounds_per_script"] == pytest.approx(5 / 3)
+    # Each script is reviewed at most once.
+    assert len(client.review_requests) == 3
     table = report_markdown(report)
-    assert "Evaluator passed 2 of 3 accepted scripts, 2.0 rounds per script." in table
+    assert "Evaluator passed 1 of 3 accepted scripts, 1.7 rounds per script." in table
     assert "| Evaluator passed | Rounds per script |" in table
-    assert "| 2/2 | 1.5 |" in table
-    assert "| 0/1 | 3.0 |" in table
+    assert "| 1/2 | 1.5 |" in table
+    assert "| 0/1 | 2.0 |" in table
 
 
 def test_a_bench_that_accepts_nothing_states_no_rounds(fake_bedrock, recorded):

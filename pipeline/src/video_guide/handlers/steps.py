@@ -165,7 +165,12 @@ def plan(event: dict, _context: object) -> dict:
     # What the API reads per video; the summaries, minutes, settings and protagonists stay in
     # plan.json.
     listed = [{key: v[key] for key in ("video_id", "title", "position", "total")} for v in videos]
-    evaluator = {"passed": series.passed, "rounds": series.rounds, "remarks": series.remarks}
+    evaluator = {
+        "passed": series.passed,
+        "rounds": series.rounds,
+        "revised": series.revised,
+        "remarks": series.remarks,
+    }
     write_meta(s3, document_id, "plan", {"videos": listed, "evaluator": evaluator})
     return {
         "document_key": event["document_key"],
@@ -211,8 +216,10 @@ def script(event: dict, _context: object) -> dict:
         "passed": written.passed,
         "rounds": written.rounds,
         "kept_round": written.kept_round,
+        "revised": written.revised,
         "remarks": written.remarks,
     }
+    scenes = [cycle["situation"]["scene"] for cycle in written.script["cycles"]]
     write_meta(
         s3,
         video_id,
@@ -224,6 +231,8 @@ def script(event: dict, _context: object) -> dict:
             "findings": written.findings,
             # By cycle number only: the quote's text is the model's, maybe never in the document.
             "quotes_dropped": written.quotes_dropped,
+            "closing_kind": written.script["closing"]["kind"],
+            "scene_repeats": sum(bool(scene.get("repeats")) for scene in scenes),
         },
     )
     return {**{key: event[key] for key in VIDEO_STATE if key in event}, "script_key": script_key}

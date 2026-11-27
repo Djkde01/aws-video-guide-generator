@@ -135,7 +135,7 @@ def test_a_quote_still_not_found_after_the_last_rewrite_is_dropped_and_the_scrip
     assert INVENTED not in transcript(result.script)
 
 
-def test_the_last_rewrite_without_its_quote_is_kept_over_an_earlier_passing_script(
+def test_a_rewrite_for_remarks_that_invents_a_quote_keeps_the_evaluated_script(
     fake_bedrock, recorded
 ):
     first = json.loads(recorded("script_cycles"))
@@ -143,9 +143,9 @@ def test_the_last_rewrite_without_its_quote_is_kept_over_an_earlier_passing_scri
     rewrite["cycles"][3]["concept"]["point"] = "The rewrite's point."
     invented(rewrite["cycles"])
     remark = {"cycle": 4, "beat": "concept", "change": "Say why it matters."}
-    # The first script passes its checks but not the evaluator; both rewrites invent a quote.
+    # The first script passes its checks but not the evaluator; its one rewrite invents a quote.
     client = fake_bedrock(
-        *(json.dumps(answer) for answer in (first, rewrite, rewrite)),
+        *(json.dumps(answer) for answer in (first, rewrite)),
         reviews=[json.dumps({"pass": False, "remarks": [remark]})],
     )
     planned = PlannedVideo(title="El ciclo", summary="De la prueba al commit.", minutes=5)
@@ -154,9 +154,14 @@ def test_the_last_rewrite_without_its_quote_is_kept_over_an_earlier_passing_scri
         client, CostLedger(Decimal(50)), "v", SCRIPT_DOCUMENT, planned, position=1, total=1
     )
 
-    assert (result.rounds, result.passed, result.quotes_dropped) == (3, True, [4])
-    assert result.script["cycles"][3]["concept"]["point"] == "The rewrite's point."
-    assert quotes(result.script["cycles"])[3] == ""
+    # Only the rewrites for a blocking check drop a quote; this one is simply not kept.
+    assert (result.rounds, result.kept_round, result.passed, result.quotes_dropped) == (
+        2,
+        1,
+        False,
+        [],
+    )
+    assert result.script["cycles"][3]["concept"] == first["cycles"][3]["concept"]
 
 
 def test_a_concept_whose_quote_was_dropped_shows_no_quote_card(fake_bedrock, recorded):

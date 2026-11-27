@@ -159,6 +159,7 @@
   "closing": {
     "summary": "Empezaste con una prueba a mano y terminaste con un equipo que se cuida solo: el desarrollo guiado por pruebas, la integración continua, el criterio de aceptación, la evidencia, la revisión de código y la guía de estilo.",
     "concepts": ["Desarrollo guiado por pruebas", "Integración continua", "Criterio de aceptación", "Evidencia", "Revisión de código", "Guía de estilo"],
+    "kind": "action",
     "cta": "Elige hoy una función sin prueba y escribe la prueba que falla antes de tocarla."
   }
 }
