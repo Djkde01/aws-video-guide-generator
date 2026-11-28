@@ -6,7 +6,7 @@ import settingsFixture from "../fixtures/settings.props.json";
 import type { Character, Mood, Panel, RenderProps, Scene, SceneProp, SceneShot } from "../src/props";
 import { CharacterView, SceneView } from "../src/scenes";
 import { layoutOf, type Slot } from "../src/backdrops";
-import { travelOf } from "../src/stage";
+import { driftOf, travelOf } from "../src/stage";
 import { CATALOG, placementOf } from "../src/catalog";
 import { drawingOf } from "../src/drawings";
 import { LOOKS, outfitOf, Person, POSES, reachOf, type Pose } from "../src/figures";
@@ -158,6 +158,10 @@ const placed = (setting: string, props: SceneProp[], overrides: Partial<Scene> =
 const drawn = (value: Scene, frame = 90) => renderToStaticMarkup(<SceneView scene={value} frame={frame} fps={FPS} />);
 const propsOf = (markup: string) => [...markup.matchAll(/data-prop="([^"]+)" data-state="([^"]+)"/g)].map((match) => `${match[1]}:${match[2]}`);
 
+// Where each prop of a scene is drawn, by its id.
+const placesOfMarkup = (markup: string) =>
+  Object.fromEntries([...markup.matchAll(/data-prop="([^"]+)" data-state="[^"]+" transform="translate\(([-\d.]+) ([-\d.]+)\)"/g)].map((m) => [m[1], `${m[2]} ${m[3]}`]));
+
 // A prop's box where a place holds it: drawings keep within 280 wide and their top.
 type Box = { x: number; y: number; width: number; height: number };
 const meets = (a: Box, b: Box) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
@@ -228,10 +232,11 @@ describe("settings", () => {
     expect(new Set(backdrops).size).toBe(CATALOG.settings.length);
   });
 
-  it("lays out at most the catalog's limit of props, in the order the scene names them", () => {
+  it("lays out at most the catalog's limit of props, the first ones the scene names", () => {
     const lab = CATALOG.settings.find((setting) => setting.id === "lab")!;
     const all = lab.props.map((prop) => ({ id: prop.id, state: prop.states[1], label: "" }));
-    expect(propsOf(drawn(placed("lab", all)))).toEqual(all.slice(0, CATALOG.limits.props_per_scene).map((prop) => `${prop.id}:${prop.state}`));
+    // Drawn back to front, so in the order of their layers rather than of the list.
+    expect(propsOf(drawn(placed("lab", all))).sort()).toEqual(all.slice(0, CATALOG.limits.props_per_scene).map((prop) => `${prop.id}:${prop.state}`).sort());
   });
 
   // Where each prop of a scene is drawn, by its id.
@@ -686,6 +691,84 @@ describe("motion", () => {
   it("keeps, brings in or takes out each prop between consecutive scenes, never two in one place, in every setting", () => {
     for (const setting of CATALOG.settings) checkContinuity(sequenceOf(setting), setting.id);
     checkContinuity(scenes, "real run");
+  });
+
+  // A label of the longest length a script may write.
+  const longest = (id: string) => `${id} `.padEnd(CATALOG.limits.label_chars, "x");
+  const EDGE = 60;
+
+  it("keeps every place, its prop with its glow and a longest label, inside the frame at both ends of the camera's drift", () => {
+    for (const setting of CATALOG.settings) {
+      const { slots } = layoutOf(setting.id);
+      for (const slot of slots) {
+        const drift = driftOf(slot.layer);
+        for (const prop of setting.props.filter((p) => slot.holds.includes(placementOf(p)))) {
+          const { top } = drawingOf(prop.id)!;
+          // The glow behind the prop in focus is an ellipse 0.42 of its height across each way.
+          const half = Math.max(140, 0.42 * top) * slot.scale;
+          const here = `${setting.id} ${prop.id}@${slot.x}`;
+          expect(slot.x - half - drift, here).toBeGreaterThanOrEqual(EDGE);
+          expect(slot.x + half + drift, here).toBeLessThanOrEqual(1920 - EDGE);
+          expect(slot.y - top * slot.scale, here).toBeGreaterThanOrEqual(0);
+        }
+      }
+      // Labels, rendered, in every scene of a sequence, with the longest text.
+      const list = sequenceOf(setting).map((value) => ({ ...value, props: value.props!.map((p) => ({ ...p, label: longest(p.id) })) }));
+      for (let k = 0; k < list.length; k += 1) {
+        const markup = middle(k, list);
+        for (const [, layer, group] of markup.matchAll(/<g data-labels="(\w+)"[^>]*>((?:<g data-label[^>]*>.*?<\/g>)*)<\/g>/g)) {
+          const drift = driftOf(layer as Slot["layer"]);
+          for (const [, x, y, width] of group.matchAll(/<rect x="([-\d.]+)" y="([-\d.]+)" width="([\d.]+)"/g)) {
+            const here = `${setting.id} scene ${k + 1} label`;
+            expect(Number(x) - drift, here).toBeGreaterThanOrEqual(EDGE);
+            expect(Number(x) + Number(width) + drift, here).toBeLessThanOrEqual(1920 - EDGE);
+            expect(Number(y), here).toBeGreaterThanOrEqual(0);
+          }
+        }
+      }
+    }
+  });
+
+  it("puts two props of one kind as far apart as the setting allows, so their labels never stack when there is room", () => {
+    const labelsOf = (markup: string) =>
+      [...markup.matchAll(/data-label="([^"]*)" opacity="[\d.]+"><rect x="([-\d.]+)" y="([-\d.]+)" width="([\d.]+)" height="([\d.]+)"/g)].map(([, id, x, y, width, height]) => ({
+        id,
+        box: { x: Number(x), y: Number(y), width: Number(width), height: Number(height) },
+      }));
+    for (const setting of CATALOG.settings) {
+      const { slots } = layoutOf(setting.id);
+      for (const kind of CATALOG.placements) {
+        const props = setting.props.filter((prop) => placementOf(prop) === kind);
+        const xs = slots.filter((slot) => slot.holds.includes(kind)).map((slot) => slot.x);
+        if (props.length < 3 || xs.length < 3) continue;
+        const widest = Math.max(...xs) - Math.min(...xs);
+        const [a, b, c] = props.map((prop) => ({ id: prop.id, state: prop.states[0], label: longest(prop.id) }));
+        // Both coming in at once: the two ends of the row. Then one staying and another coming in as the
+        // other leaves: the free place farthest from the one staying, never the place just left.
+        const list = [placed(setting.id, [a, b]), placed(setting.id, [a, c])];
+        const xOf = (markup: string, id: string) => Number(placesOfMarkup(markup)[id].split(" ")[0]);
+        const first = middle(0, list);
+        const [ax, bx] = [xOf(first, a.id), xOf(first, b.id)];
+        const free = xs.filter((x) => x !== ax && x !== bx);
+        const expected = [widest, Math.max(...free.map((x) => Math.abs(x - ax)))];
+        for (let k = 0; k < list.length; k += 1) {
+          const markup = middle(k, list);
+          const here = `${setting.id} ${kind} scene ${k + 1}`;
+          const other = k === 0 ? b.id : c.id;
+          expect(Math.abs(xOf(markup, other) - xOf(markup, a.id)), here).toBe(expected[k]);
+          // Room for two longest labels side by side: they do not meet, and neither was lifted off its prop.
+          if (expected[k] >= CATALOG.limits.label_chars * 19 + 44) {
+            const [one, two] = labelsOf(markup);
+            expect(meets(one.box, two.box), here).toBe(false);
+            for (const label of [one, two]) {
+              const [x, y] = placesOfMarkup(markup)[label.id].split(" ").map(Number);
+              const slot = slots.find((s) => s.x === x && s.y === y)!;
+              expect(label.box.y + label.box.height, `${here} ${label.id} lifted`).toBeCloseTo(slot.y - drawingOf(label.id)!.top * slot.scale - 18);
+            }
+          }
+        }
+      }
+    }
   });
 
   it("lifts a label clear of the others, so none hides another", () => {

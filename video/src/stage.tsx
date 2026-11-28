@@ -1,6 +1,6 @@
 import { Easing, interpolate } from "remotion";
 import { layoutOf, type Box, type Layer, type Slot } from "./backdrops";
-import { poseOf, propsOf, settingOf, type CatalogSetting, type PlacedProp } from "./catalog";
+import { CATALOG, placementOf, poseOf, propsOf, settingOf, type CatalogSetting, type PlacedProp } from "./catalog";
 import { drawingOf } from "./drawings";
 import { outfitOf, Person, reachOf, Robot, type Outfit, type Pose } from "./figures";
 import type { Mood, Scene } from "./props";
@@ -14,6 +14,11 @@ import { entered, FADE_FRAMES, FONT, SCENE_COLORS as C } from "./theme";
 // takes another pose than in the scene before, and a prop whose state changed shows the change.
 const PAN = 70;
 const PARALLAX: Record<Layer, number> = { back: 0.3, mid: 0.65, front: 1 };
+// Every prop, its glow and its label keep this far inside the frame at either end of the drift.
+const FRAME_MARGIN = 60;
+
+/** How far a layer drifts each way from its place over a shot. */
+export const driftOf = (layer: Layer) => 0.5 * PAN * PARALLAX[layer];
 // Without the shot's length (a still or a test), the camera and the props use this one.
 const LENGTH = 180;
 // The shot fades in over the one before for its first frames (Video.tsx): props start moving after that.
@@ -80,11 +85,12 @@ const grown = (box: Box) => ({ x: box.x - MARGIN, y: box.y - MARGIN, width: box.
 /** A prop's box where its slot holds it: drawings keep within 280 wide and their top. */
 const propBoxOf = (slot: Slot, top: number): Box => ({ x: slot.x - 140 * slot.scale, y: slot.y - top * slot.scale, width: 280 * slot.scale, height: top * slot.scale });
 
-/** A label's box above its prop, kept inside the frame even when its prop stands near an edge. */
+/** A label's box above its prop, kept inside the frame's margin at either end of its layer's drift. */
 const labelBoxOf = (text: string, slot: Slot, top: number): Box => {
   const width = text.length * LABEL.perChar + LABEL.pad;
   const bottom = slot.y - top * slot.scale - 18;
-  return { x: Math.min(Math.max(slot.x - width / 2, 40), 1860 - width), y: bottom - LABEL.height, width, height: LABEL.height };
+  const edge = FRAME_MARGIN + driftOf(slot.layer);
+  return { x: Math.min(Math.max(slot.x - width / 2, edge), 1920 - edge - width), y: bottom - LABEL.height, width, height: LABEL.height };
 };
 
 /** Each prop's label box, in order, lifted a row at a time above any earlier one it would meet. */
@@ -127,8 +133,10 @@ export const travelOf = (slot: Slot, placement: string, top: number): Box => {
 
 /**
  * Each prop's place after the scene before: a prop that stays keeps its place; one that comes in takes
- * the first free place of its kind that no prop just left, else one a prop just left (and waits for it
- * to go), else any free place. A prop that left goes out from where it was.
+ * a free place of its kind that no prop just left, else one a prop just left (and waits for it to go),
+ * else any free place. Among those it takes the one farthest from the places already taken, so labels
+ * stand apart; the first of the layout's order when none is taken yet. A prop that left goes out from
+ * where it was.
  */
 const placesOf = (placed: PlacedProp[], slots: Slot[], before: PlacedProp[], held: Slot[]) => {
   const kept = new Map(before.map((prop, n) => [prop.id, held[n]]));
@@ -140,9 +148,13 @@ const placesOf = (placed: PlacedProp[], slots: Slot[], before: PlacedProp[], hel
   const waits = new Set<string>();
   placed.forEach((prop, n) => {
     if (chosen[n]) return;
+    const occupied = [...taken].filter((slot) => slot !== undefined);
+    const room = (slot: Slot) => Math.min(Infinity, ...occupied.map((other) => Math.abs(other.x - slot.x)));
+    // The farthest from what is taken, the first in the layout's order on a tie.
+    const farthest = (options: Slot[]) => options.reduce<Slot | undefined>((best, slot) => (!best || room(slot) > room(best) ? slot : best), undefined);
     const free = slots.filter((slot) => !taken.has(slot));
     const kind = free.filter((slot) => slot.holds.includes(prop.placement));
-    const slot = kind.find((s) => !vacated.has(s)) ?? kind[0] ?? free.find((s) => !vacated.has(s)) ?? free[0];
+    const slot = farthest(kind.filter((s) => !vacated.has(s))) ?? farthest(kind) ?? farthest(free.filter((s) => !vacated.has(s))) ?? free[0];
     if (vacated.has(slot)) waits.add(prop.id);
     chosen[n] = slot;
     taken.add(slot);
@@ -363,10 +375,50 @@ export const StageView = ({ scene, before = [], setting, frame, fps, frames }: S
           {inLayer("front")}
         </g>
         {(["back", "mid", "front"] as const).map((layer) => (
-          <g key={layer} transform={shifted(layer)}>
+          <g key={layer} data-labels={layer} transform={shifted(layer)}>
             {labelsIn(layer)}
           </g>
         ))}
+      </svg>
+    </div>
+  );
+};
+
+/**
+ * A setting with every place filled, each by a prop of the kind it holds, glowing and with a label as
+ * long as the catalog allows, at the far end of the drift: what a person checks a backdrop against.
+ * Never part of a video, whose scenes hold at most the catalog's limit of props.
+ */
+export const SettingView = ({ setting, drift = 1 }: { setting: CatalogSetting; drift?: -1 | 0 | 1 }) => {
+  const layout = layoutOf(setting.id);
+  const longest = "Etiqueta de veinticuatro".slice(0, CATALOG.limits.label_chars);
+  const placed: PlacedProp[] = layout.slots.map((slot, n) => {
+    const kind = setting.props.filter((prop) => slot.holds.includes(placementOf(prop)));
+    const prop = kind[layout.slots.slice(0, n).filter((other) => other.holds.join() === slot.holds.join()).length % Math.max(1, kind.length)] ?? setting.props[0];
+    return { id: prop.id, state: prop.states[1] ?? prop.states[0], label: longest, placement: placementOf(prop) };
+  });
+  const tops = placed.map((prop) => drawingOf(prop.id)?.top ?? 0);
+  const labels = labelsOf(placed, layout.slots, tops);
+  const shifted = (layer: Layer) => `translate(${drift * driftOf(layer)} 0)`;
+  const inLayer = (layer: Layer) =>
+    placed.map((prop, n) => (layout.slots[n].layer === layer ? <PropView key={n} prop={prop} slot={layout.slots[n]} enter={1} changeAt={0} focus frame={0} /> : null));
+  return (
+    <div data-setting={setting.id} style={{ position: "relative", width: 1920, height: 1080, overflow: "hidden", fontFamily: FONT, color: C.ink }}>
+      <svg viewBox="0 0 1920 1080" width="1920" height="1080" style={{ position: "absolute", left: 0, top: 0 }}>
+        {(["back", "mid", "front"] as const).map((layer) => (
+          <g key={layer} transform={shifted(layer)}>
+            {layer === "back" && <layout.Back frame={0} />}
+            {layer === "mid" && <layout.Mid frame={0} />}
+            {inLayer(layer)}
+          </g>
+        ))}
+        {(["back", "mid", "front"] as const).map((layer) => (
+          <g key={layer} transform={shifted(layer)}>
+            {placed.map((prop, n) => (layout.slots[n].layer === layer ? <PropLabel key={n} prop={prop} box={labels[n]} at={-1} focus frame={0} fps={30} /> : null))}
+          </g>
+        ))}
+        {/* The frame's margin, for the eye. */}
+        <rect x={FRAME_MARGIN} y={FRAME_MARGIN} width={1920 - 2 * FRAME_MARGIN} height={1080 - 2 * FRAME_MARGIN} fill="none" stroke={C.accent} strokeWidth={2} strokeDasharray="12 10" />
       </svg>
     </div>
   );

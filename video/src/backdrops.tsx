@@ -37,13 +37,13 @@ const Window = ({ x, y }: { x: number; y: number }) => (
 
 const office: Layout = {
   figure: { x: 540, y: 1000 },
-  surfaces: [{ x: 1000, y: 720, width: 620, height: 244 }],
+  surfaces: [{ x: 960, y: 720, width: 580, height: 244 }],
   slots: [
-    { x: 1110, y: 720, scale: 0.66, layer: "mid", holds: ["surface"] },
-    { x: 1310, y: 720, scale: 0.66, layer: "mid", holds: ["surface"] },
-    { x: 1510, y: 720, scale: 0.66, layer: "mid", holds: ["surface"] },
-    { x: 1760, y: 1050, scale: 0.8, layer: "front", holds: ["floor"] },
-    { x: 1780, y: 700, scale: 0.5, layer: "back", holds: ["floor"] },
+    { x: 1060, y: 720, scale: 0.66, layer: "mid", holds: ["surface"] },
+    { x: 1250, y: 720, scale: 0.66, layer: "mid", holds: ["surface"] },
+    { x: 1440, y: 720, scale: 0.66, layer: "mid", holds: ["surface"] },
+    { x: 1700, y: 1050, scale: 0.8, layer: "front", holds: ["floor"] },
+    { x: 1760, y: 700, scale: 0.5, layer: "back", holds: ["floor"] },
   ],
   Back: () => (
     <>
@@ -55,23 +55,24 @@ const office: Layout = {
   ),
   Mid: () => (
     <g data-surface="desk">
-      <rect x="1020" y="744" width="580" height="140" fill={C.deskEdge} />
-      <rect x="1030" y="884" width="26" height="80" fill={C.laptop} />
-      <rect x="1564" y="884" width="26" height="80" fill={C.laptop} />
-      <rect x="1000" y="720" width="620" height="26" rx="8" fill={C.desk} />
+      <rect x="980" y="744" width="540" height="140" fill={C.deskEdge} />
+      <rect x="990" y="884" width="26" height="80" fill={C.laptop} />
+      <rect x="1484" y="884" width="26" height="80" fill={C.laptop} />
+      <rect x="960" y="720" width="580" height="26" rx="8" fill={C.desk} />
     </g>
   ),
 };
 
 const lab: Layout = {
   figure: { x: 520, y: 1000 },
-  surfaces: [{ x: 900, y: 720, width: 740, height: 240 }],
+  surfaces: [{ x: 970, y: 720, width: 680, height: 240 }],
   slots: [
-    { x: 990, y: 720, scale: 0.6, layer: "mid", holds: ["surface"] },
-    { x: 1170, y: 720, scale: 0.6, layer: "mid", holds: ["surface"] },
-    { x: 1350, y: 720, scale: 0.6, layer: "mid", holds: ["surface"] },
-    { x: 1530, y: 720, scale: 0.6, layer: "mid", holds: ["surface"] },
-    { x: 1780, y: 960, scale: 0.8, layer: "mid", holds: ["floor"] },
+    { x: 1057, y: 720, scale: 0.58, layer: "mid", holds: ["surface"] },
+    { x: 1227, y: 720, scale: 0.58, layer: "mid", holds: ["surface"] },
+    { x: 1397, y: 720, scale: 0.58, layer: "mid", holds: ["surface"] },
+    { x: 1567, y: 720, scale: 0.58, layer: "mid", holds: ["surface"] },
+    // The tank stands on the floor behind the bench's end, near the wall.
+    { x: 1750, y: 700, scale: 0.5, layer: "back", holds: ["floor"] },
   ],
   Back: () => (
     <>
@@ -87,23 +88,23 @@ const lab: Layout = {
   ),
   Mid: () => (
     <g data-surface="bench">
-      <rect x="920" y="744" width="700" height="216" fill={C.steelDark} />
+      <rect x="990" y="744" width="640" height="216" fill={C.steelDark} />
       {[0, 1, 2, 3].map((n) => (
-        <rect key={n} x={936 + n * 172} y="770" width="156" height="80" rx="6" fill={C.steel} />
+        <rect key={n} x={1004 + n * 156} y="770" width="144" height="80" rx="6" fill={C.steel} />
       ))}
-      <rect x="900" y="720" width="740" height="26" rx="6" fill={C.steel} />
+      <rect x="970" y="720" width="680" height="26" rx="6" fill={C.steel} />
     </g>
   ),
 };
 
 const clinic: Layout = {
   figure: { x: 520, y: 1000 },
-  surfaces: [{ x: 990, y: 760, width: 860, height: 200 }],
+  surfaces: [{ x: 990, y: 760, width: 690, height: 200 }],
   slots: [
-    { x: 1100, y: 760, scale: 0.62, layer: "mid", holds: ["surface"] },
-    { x: 1300, y: 760, scale: 0.62, layer: "mid", holds: ["surface"] },
-    { x: 1500, y: 760, scale: 0.62, layer: "mid", holds: ["surface"] },
-    { x: 1700, y: 760, scale: 0.62, layer: "mid", holds: ["surface"] },
+    { x: 1077, y: 760, scale: 0.58, layer: "mid", holds: ["surface"] },
+    { x: 1247, y: 760, scale: 0.58, layer: "mid", holds: ["surface"] },
+    { x: 1417, y: 760, scale: 0.58, layer: "mid", holds: ["surface"] },
+    { x: 1587, y: 760, scale: 0.58, layer: "mid", holds: ["surface"] },
     { x: 1400, y: 360, scale: 0.5, layer: "back", holds: ["wall"] },
   ],
   Back: () => (
@@ -123,23 +124,23 @@ const clinic: Layout = {
   Mid: () => (
     <g data-support="counter">
       {/* The examination counter, its cabinet doors below. */}
-      <rect x="1010" y="780" width="820" height="180" fill="#f4f7f7" stroke="#a9c2c6" strokeWidth="5" />
+      <rect x="1010" y="780" width="650" height="180" fill="#f4f7f7" stroke="#a9c2c6" strokeWidth="5" />
       {[0, 1, 2, 3].map((n) => (
-        <rect key={n} x={1026 + n * 202} y="800" width="186" height="140" rx="8" fill="none" stroke="#a9c2c6" strokeWidth="4" />
+        <rect key={n} x={1024 + n * 158} y="800" width="148" height="140" rx="8" fill="none" stroke="#a9c2c6" strokeWidth="4" />
       ))}
-      <rect x="990" y="760" width="860" height="24" rx="8" fill={C.steel} />
+      <rect x="990" y="760" width="690" height="24" rx="8" fill={C.steel} />
     </g>
   ),
 };
 
 const classroom: Layout = {
   figure: { x: 480, y: 1000 },
-  surfaces: [{ x: 990, y: 800, width: 860, height: 136 }],
+  surfaces: [{ x: 990, y: 800, width: 690, height: 136 }],
   slots: [
-    { x: 1100, y: 800, scale: 0.6, layer: "mid", holds: ["surface"] },
-    { x: 1300, y: 800, scale: 0.6, layer: "mid", holds: ["surface"] },
-    { x: 1500, y: 800, scale: 0.6, layer: "mid", holds: ["surface"] },
-    { x: 1700, y: 800, scale: 0.6, layer: "mid", holds: ["surface"] },
+    { x: 1077, y: 800, scale: 0.58, layer: "mid", holds: ["surface"] },
+    { x: 1247, y: 800, scale: 0.58, layer: "mid", holds: ["surface"] },
+    { x: 1417, y: 800, scale: 0.58, layer: "mid", holds: ["surface"] },
+    { x: 1587, y: 800, scale: 0.58, layer: "mid", holds: ["surface"] },
   ],
   Back: () => (
     <>
@@ -155,8 +156,8 @@ const classroom: Layout = {
   ),
   Mid: () => (
     <g data-support="table">
-      <rect x="1010" y="816" width="820" height="120" fill={C.deskEdge} />
-      <rect x="990" y="800" width="860" height="20" rx="6" fill="#c98f56" />
+      <rect x="1010" y="816" width="650" height="120" fill={C.deskEdge} />
+      <rect x="990" y="800" width="690" height="20" rx="6" fill="#c98f56" />
     </g>
   ),
 };
@@ -195,12 +196,12 @@ const site: Layout = {
 
 const generic: Layout = {
   figure: { x: 520, y: 1000 },
-  surfaces: [{ x: 920, y: 798, width: 460, height: 188 }],
+  surfaces: [{ x: 900, y: 798, width: 695, height: 188 }],
   slots: [
-    { x: 1040, y: 798, scale: 0.65, layer: "mid", holds: ["surface"] },
-    { x: 1260, y: 798, scale: 0.65, layer: "mid", holds: ["surface"] },
-    { x: 1720, y: 1060, scale: 0.75, layer: "front", holds: ["floor"] },
-    { x: 1660, y: 740, scale: 0.5, layer: "back", holds: ["floor"] },
+    { x: 1000, y: 798, scale: 0.65, layer: "mid", holds: ["surface"] },
+    { x: 1500, y: 798, scale: 0.65, layer: "mid", holds: ["surface"] },
+    { x: 1720, y: 1060, scale: 0.66, layer: "front", holds: ["floor"] },
+    { x: 1760, y: 740, scale: 0.5, layer: "back", holds: ["floor"] },
     { x: 1440, y: 400, scale: 0.5, layer: "back", holds: ["wall"] },
   ],
   Back: () => (
@@ -214,9 +215,11 @@ const generic: Layout = {
   ),
   Mid: () => (
     <g data-support="table">
-      <rect x="1136" y="810" width="28" height="160" fill={C.laptop} />
-      <ellipse cx="1150" cy="972" rx="90" ry="14" fill={C.laptop} />
-      <ellipse cx="1150" cy="810" rx="230" ry="12" fill="#a07a55" />
+      {[1000, 1500].map((x) => (
+        <rect key={x} x={x - 14} y="810" width="28" height="160" fill={C.laptop} />
+      ))}
+      <ellipse cx="1250" cy="972" rx="340" ry="14" fill={C.laptop} opacity="0.4" />
+      <ellipse cx="1247" cy="810" rx="347" ry="12" fill="#a07a55" />
     </g>
   ),
 };

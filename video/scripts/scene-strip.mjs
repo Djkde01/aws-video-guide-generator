@@ -2,7 +2,8 @@
 // whether neighbours differ while the setting stays the same: scene-<n>.png at each scene's middle
 // frame, montage.png with them in order, strip.mp4 playing them one after another, and transition.png:
 // frames across the start of the second scene, where the coil stays, the power supply leaves and the
-// tank comes in. The first scene of the fixture is only there to be the one before the second.
+// tank comes in; setting-<id>.png has each setting with every place filled, and settings-montage.png all
+// six. The first scene of the fixture is only there to be the one before the second.
 // Usage: pnpm --filter video exec node scripts/scene-strip.mjs [output folder]
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -44,6 +45,18 @@ const frames = [];
 for (const frame of across) frames.push(await still(shown[0].from + frame, join(work, `frame-${frame}.png`)));
 sheet(frames, join(output, "transition.png"));
 rmSync(work, { recursive: true, force: true });
+
+// Every setting with all its places filled, glowing and longest-labelled, at the far end of the drift.
+const settingsUrl = await bundle({ entryPoint: join(root, "scripts/settings-entry.tsx"), publicDir: join(root, "public") });
+const settings = [];
+for (const { id } of JSON.parse(readFileSync(join(root, "src/settings.json"), "utf8")).settings) {
+  const sheetOf = await selectComposition({ serveUrl: settingsUrl, id: `setting-${id}` });
+  const file = join(output, `setting-${id}.png`);
+  await renderStill({ composition: sheetOf, serveUrl: settingsUrl, frame: 0, output: file });
+  console.log(file);
+  settings.push(file);
+}
+sheet(settings, join(output, "settings-montage.png"));
 
 const first = shown[0].from;
 const last = shown.at(-1).from + shown.at(-1).frames - 1;
