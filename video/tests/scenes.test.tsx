@@ -780,6 +780,78 @@ describe("motion", () => {
   const longest = (id: string) => `${id} `.padEnd(CATALOG.limits.label_chars, "x");
   const EDGE = 60;
 
+  // Where a layer has drifted to at this frame.
+  const shiftOf = (markup: string, layer: string) => Number(markup.match(new RegExp(`data-layer="${layer}" transform="translate\\(([-\\d.]+) 0\\)"`))?.[1] ?? 0);
+  // Every label showing at this frame, where it shows on screen: its layer's drift and its prop's way in or out.
+  const shownLabelsOf = (markup: string) =>
+    [...markup.matchAll(/<g data-labels="(\w+)" transform="translate\(([-\d.]+) 0\)">((?:<g data-label[^>]*>.*?<\/g>)*)<\/g>/g)].flatMap(([, , drift, group]) =>
+      [...group.matchAll(/data-label="([^"]+)" opacity="([-\d.e]+)"(?: transform="translate\(([-\d.]+) ([-\d.]+)\)")?><rect x="([-\d.]+)" y="([-\d.]+)" width="([\d.]+)" height="([\d.]+)"/g)]
+        .filter(([, , opacity]) => Number(opacity) > 0)
+        .map(([, id, , dx, dy, x, y, width, height]) => ({
+          id,
+          box: { x: Number(x) + Number(dx ?? 0) + Number(drift), y: Number(y) + Number(dy ?? 0), width: Number(width), height: Number(height) },
+        })),
+    );
+
+  it("never lets a label cross a figure, another label or the frame's margin, at any frame, in every setting", () => {
+    for (const setting of CATALOG.settings) {
+      const count = setting.props.length;
+      for (const companion of ["", "male"] as const) {
+        for (const n of [1, 2, 3]) {
+          for (const [i, focus] of setting.props.entries()) {
+            const others = [1, 2, 3, 4].map((d) => setting.props[(i + d) % count]);
+            const shown = (props: typeof others, state: string) =>
+              props.map((prop) => ({ id: prop.id, state: prop.id === focus.id ? state : prop.states[0], label: longest(prop.id) }));
+            const first = [focus, ...others.slice(0, n - 1)];
+            const swapped = [focus, ...others.slice(1, n)];
+            const list = [shown(first, focus.states[0]), shown(first, focus.states[1]), shown(swapped, focus.states[2] ?? focus.states[0])].map((props) =>
+              placed(setting.id, props, { companion }),
+            );
+            for (let k = 0; k < list.length; k += 1) {
+              const length = strip[k]?.frames ?? 120;
+              for (const frame of [...Array.from({ length: Math.ceil(length / 6) }, (_, m) => m * 6), Math.round(length / 2)]) {
+                const here = `${setting.id} ${companion || "alone"} ${n} props, ${focus.id} in focus, scene ${k + 1} frame ${frame}`;
+                const markup = at(k, frame, list);
+                const mid = shiftOf(markup, "mid");
+                const moved = (box: Box) => ({ ...box, x: box.x + mid });
+                const figures = [moved(boxesOf(markup, list[k]).figure)];
+                const other = companionBoxOf(markup);
+                if (other) figures.push(moved(other));
+                const labels = shownLabelsOf(markup);
+                if (frame === Math.round(length / 2)) expect(labels.length, here).toBe(list[k].props!.length);
+                for (const [j, label] of labels.entries()) {
+                  const { box } = label;
+                  expect(box.x, `${here} ${label.id} left margin`).toBeGreaterThanOrEqual(EDGE);
+                  expect(box.x + box.width, `${here} ${label.id} right margin`).toBeLessThanOrEqual(1920 - EDGE);
+                  expect(box.y, `${here} ${label.id} top margin`).toBeGreaterThanOrEqual(EDGE);
+                  expect(box.y + box.height, `${here} ${label.id} bottom margin`).toBeLessThanOrEqual(1080 - EDGE);
+                  for (const figure of figures) expect(meets(box, figure), `${here} ${label.id} crosses a figure`).toBe(false);
+                  for (const next of labels.slice(j + 1)) expect(meets(box, next.box), `${here} ${label.id} meets ${next.id}`).toBe(false);
+                }
+                // A leader line crosses no other label and no figure.
+                for (const [, id, x1, y1, x2, y2] of markup.matchAll(/<line data-leader="([^"]+)" x1="([-\d.]+)" y1="([-\d.]+)" x2="([-\d.]+)" y2="([-\d.]+)"/g)) {
+                  const owner = labels.find((label) => label.id === id);
+                  if (!owner) continue;
+                  const [, rx, ry] = markup.match(new RegExp(`data-label="${id}"[^>]*><rect x="([-\\d.]+)" y="([-\\d.]+)"`))!;
+                  const [dx, dy] = [owner.box.x - Number(rx), owner.box.y - Number(ry)];
+                  // Points along the line, where it shows on screen.
+                  const points = Array.from({ length: 41 }, (_, m) => m / 40).map((t) => ({
+                    x: Number(x1) + (Number(x2) - Number(x1)) * t + dx,
+                    y: Number(y1) + (Number(y2) - Number(y1)) * t + dy,
+                  }));
+                  const inside = (box: Box) => points.some((p) => p.x > box.x && p.x < box.x + box.width && p.y > box.y && p.y < box.y + box.height);
+                  for (const label of labels.filter((l) => l.id !== id)) expect(inside(label.box), `${here} ${id}'s line crosses ${label.id}`).toBe(false);
+                  for (const figure of figures) expect(inside(figure), `${here} ${id}'s line crosses a figure`).toBe(false);
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+    // Some 11000 frames are drawn.
+  }, 120_000);
+
   it("keeps every place, its prop with its glow and a longest label, inside the frame at both ends of the camera's drift", () => {
     for (const setting of CATALOG.settings) {
       const { slots } = layoutOf(setting.id);
@@ -839,15 +911,10 @@ describe("motion", () => {
           const here = `${setting.id} ${kind} scene ${k + 1}`;
           const other = k === 0 ? b.id : c.id;
           expect(Math.abs(xOf(markup, other) - xOf(markup, a.id)), here).toBe(expected[k]);
-          // Room for two longest labels side by side: they do not meet, and neither was lifted off its prop.
+          // Room for two longest labels side by side: they stand next to each other, never one over the other.
           if (expected[k] >= CATALOG.limits.label_chars * 19 + 44) {
-            const [one, two] = labelsOf(markup);
-            expect(meets(one.box, two.box), here).toBe(false);
-            for (const label of [one, two]) {
-              const [x, y] = placesOfMarkup(markup)[label.id].split(" ").map(Number);
-              const slot = slots.find((s) => s.x === x && s.y === y)!;
-              expect(label.box.y + label.box.height, `${here} ${label.id} lifted`).toBeCloseTo(slot.y - drawingOf(label.id)!.top * slot.scale - 18);
-            }
+            const [one, two] = labelsOf(markup).sort((p, q) => p.box.x - q.box.x);
+            expect(one.box.x + one.box.width, `${here} stacked`).toBeLessThanOrEqual(two.box.x);
           }
         }
       }

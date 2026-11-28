@@ -58,7 +58,8 @@ const CYCLE: Pose[] = ["point", "present", "hold", "think"];
 // A companion stands like the protagonist, at this size, in a narrow pose (holding or thinking) so its
 // arms stay close: where it stood in the scene before while that place stays clear, else on the other
 // side of the prop in focus from the protagonist, nearest it, facing it. The protagonist picks first.
-const COMPANION = { scale: 0.88, poses: ["hold", "think"] as Pose[] };
+// The companion's size and narrow poses, and how many places, well apart, it may try when labels need room.
+const COMPANION = { scale: 0.88, poses: ["hold", "think"] as Pose[], choices: 6, apart: 150 };
 const LABEL = { size: 34, perChar: 19, pad: 44, height: 56 };
 
 const clamp = { extrapolateLeft: "clamp", extrapolateRight: "clamp" } as const;
@@ -73,9 +74,9 @@ const smooth = (t: number) => t * t * (3 - 2 * t);
 export type Stage = {
   slots: Slot[];
   stays: Set<string>;
-  exits: { prop: PlacedProp; slot: Slot }[];
+  exits: { prop: PlacedProp; slot: Slot; label: Label | null }[];
   waits: Set<string>;
-  labels: (Box | null)[];
+  labels: (Label | null)[];
   focus: string;
   from: number;
   station: number;
@@ -101,12 +102,168 @@ const labelBoxOf = (text: string, slot: Slot, top: number): Box => {
 
 /** Each prop's label box, in order, lifted a row at a time above any earlier one it would meet. */
 const labelsOf = (placed: PlacedProp[], slots: Slot[], tops: number[]) =>
-  placed.reduce<(Box | null)[]>((done, prop, n) => {
+  placed.reduce<(Label | null)[]>((done, prop, n) => {
     if (!prop.label) return [...done, null];
     let box = labelBoxOf(prop.label, slots[n], tops[n]);
     while (done.some((other) => other && meets(box, other))) box = { ...box, y: box.y - LABEL.height - 8 };
-    return [...done, box];
+    return [...done, { ...box, leader: false }];
   }, []);
+
+/** A label's box, and whether it needs a line to its prop, being no longer right above it. */
+export type Label = Box & { leader: boolean };
+type Obstacle = { box: Box; layer: Layer };
+// How far labels keep from figures, props and one another, besides how far their layers drift apart.
+const LABEL_GAP = 10;
+const LABEL_STEP = 40;
+// How far a label's near end may be from its prop along the frame.
+const REACH = 400;
+// How many spots on one row an earlier label tries before a row higher, when a later one finds none.
+const PER_ROW = 3;
+// A label shows only over the last share of its prop's way in or out, so it sweeps a short way with it,
+// and a spring may carry the prop a little past its place.
+const LABEL_SHOWS = 0.7;
+const OVERSHOOT = 0.08;
+/** The box a label sweeps while it shows, moving with its prop. */
+const sweptBy = (box: Box, placement: string, slot: Slot): Box => {
+  const [dx, dy] = offsetOf(placement, 0, slot);
+  const near = 1 - LABEL_SHOWS;
+  return union({ ...box, x: box.x + dx * near, y: box.y + dy * near }, { ...box, x: box.x - dx * OVERSHOOT, y: box.y - dy * OVERSHOOT });
+};
+/** The line from a label to its prop: from the label's edge facing the prop, above it or below. */
+const leaderOf = (box: Box, slot: Slot, top: number) => {
+  const below = box.y > slot.y;
+  const x1 = Math.min(Math.max(slot.x, box.x + 24), box.x + box.width - 24);
+  return { x1, y1: below ? box.y : box.y + box.height, x2: slot.x, y2: below ? slot.y + 6 : slot.y - top * slot.scale - 6 };
+};
+type Line = ReturnType<typeof leaderOf>;
+/** Whether a line runs through a box (clipping it to the box, Liang-Barsky). */
+const cuts = ({ x1, y1, x2, y2 }: Line, box: Box) => {
+  const [dx, dy] = [x2 - x1, y2 - y1];
+  let [from, to] = [0, 1];
+  for (const [p, q] of [[-dx, x1 - box.x], [dx, box.x + box.width - x1], [-dy, y1 - box.y], [dy, box.y + box.height - y1]]) {
+    if (p === 0) {
+      if (q <= 0) return false;
+      continue;
+    }
+    const r = q / p;
+    if (p < 0) from = Math.max(from, r);
+    else to = Math.min(to, r);
+    if (from >= to) return false;
+  }
+  return true;
+};
+const movedLine = (line: Line, dx: number, dy: number): Line => ({ x1: line.x1 + dx, y1: line.y1 + dy, x2: line.x2 + dx, y2: line.y2 + dy });
+/** A line where its label shows along its prop's way: at both ends of that short way. */
+const sweptLines = (line: Line, placement: string, slot: Slot): Line[] => {
+  const [dx, dy] = offsetOf(placement, 0, slot);
+  return [movedLine(line, dx * (1 - LABEL_SHOWS), dy * (1 - LABEL_SHOWS)), movedLine(line, -dx * OVERSHOOT, -dy * OVERSHOOT)];
+};
+
+/** How much of a label shows as its prop is in by this share. */
+const showingAt = (enter: number) => Math.min(1, Math.max(0, (enter - LABEL_SHOWS) / (1 - LABEL_SHOWS)));
+const apart = (a: Layer, b: Layer) => Math.abs(driftOf(a) - driftOf(b));
+const padded = (box: Box, by: number): Box => ({ x: box.x - by, y: box.y - by, width: box.width + 2 * by, height: box.height + 2 * by });
+
+/** How far a prop is from where it rests, coming in by this share: along the floor, or down onto a surface. */
+const offsetOf = (placement: string, enter: number, slot: Slot): [number, number] => {
+  const away = (distance: number) => Math.round((1 - enter) * distance) || 0;
+  if (placement === "wall") return [0, 0];
+  if (placement === "surface") return [0, -away(DROP)];
+  return [sideOf(slot) * away(SLIDE), 0];
+};
+
+/**
+ * Where each prop's label goes, a layout step after the figures: above the prop, then shifted left and
+ * right along the row, then beside or below it for a wall prop, then a row higher at a time. The first spot where
+ * the label, along the whole way its prop comes in or leaves, keeps clear of the figures, the other
+ * props and their labels, and the frame's margin. Undefined when some label finds no such spot.
+ */
+type Obstacles = (Obstacle & { id?: string; leaving?: boolean })[];
+const labelsFor = (placed: PlacedProp[], slots: Slot[], tops: number[], obstacles: Obstacles, stays = new Set<string>(), kept = new Map<string, Label>()): (Label | null)[] | undefined => {
+  const done: (Label | null)[] = placed.map(() => null);
+  const taken: Obstacle[] = [];
+  const drawn: { lines: Line[]; layer: Layer }[] = [];
+  /** The clear spots for prop n's label with the labels placed so far, the nearest first. */
+  const spotsOf = function* (n: number) {
+    const prop = placed[n];
+    const slot = slots[n];
+    const width = prop.label!.length * LABEL.perChar + LABEL.pad;
+    const edge = FRAME_MARGIN + driftOf(slot.layer);
+    // Inside the margin all along the short way the label sweeps with its prop.
+    const [dx] = offsetOf(prop.placement, 0, slot);
+    const near = dx * (1 - LABEL_SHOWS);
+    const back = -dx * OVERSHOOT;
+    const low = edge - Math.min(0, near, back);
+    const high = 1920 - edge - width - Math.max(0, near, back);
+    const head = slot.y - tops[n] * slot.scale;
+    const above = head - 18 - LABEL.height;
+    const row = LABEL.height + 8;
+    // Higher rows up to the top of the frame: over the figures' heads when nothing lower is clear.
+    const higher = Array.from({ length: Math.max(0, Math.floor((above - FRAME_MARGIN) / row)) }, (_, k) => above - (k + 1) * row);
+    // A wall prop's label may also hang beside it, or under it.
+    const wall = prop.placement === "wall" ? [head + (slot.y - head - LABEL.height) / 2, slot.y + 18] : [];
+    // And right under the top margin, as high as a label sweeping up with its prop may go.
+    const rows = [above, ...wall, ...higher, FRAME_MARGIN + (1 - LABEL_SHOWS) * DROP, FRAME_MARGIN];
+    const offsets = [0, ...Array.from({ length: Math.ceil(width / LABEL_STEP) }, (_, k) => [-(k + 1) * LABEL_STEP, (k + 1) * LABEL_STEP]).flat()];
+    // A label coming in shows once the props leaving are gone (StageView), so it need not keep clear of them.
+    // The label keeps clear of its own prop too; its line reaches that prop and nothing else.
+    const around = [...obstacles.filter((other) => other.id !== prop.id && (stays.has(prop.id) || !other.leaving)), ...taken];
+    const others = [...around, { box: propBoxOf(slot, tops[n]), layer: slot.layer }];
+    // Along each row: steps out from right above the prop, and right beside each thing in the way,
+    // nearest the prop first.
+    const centred = slot.x - width / 2;
+    const beside = [...others, ...drawn.flatMap((other) => other.lines.map((line) => ({ box: { x: Math.min(line.x1, line.x2), y: 0, width: Math.abs(line.x2 - line.x1), height: 0 }, layer: other.layer })))].flatMap((other) => {
+      const pad = LABEL_GAP + apart(slot.layer, other.layer) + 1;
+      return [other.box.x + other.box.width + pad, other.box.x - pad - width];
+    });
+    // Never so far along that its line runs a long way: the label still reaches over its prop, or nearly.
+    const reaches = (x: number) => x <= slot.x + REACH && x + width >= slot.x - REACH;
+    const xs = [...new Set([...offsets.map((offset) => centred + offset), ...beside].map((x) => Math.round(Math.min(Math.max(x, low), high))))]
+      .filter(reaches)
+      .sort((a, b) => Math.abs(a - centred) - Math.abs(b - centred));
+    // Where it was in the scene before first, so a label that stays does not jump; then the rows.
+    const was = kept.get(prop.id);
+    const spots = [...(was && was.width === width ? [[was.x, was.y]] : []), ...rows.flatMap((y) => xs.map((x) => [x, y]))];
+    for (const [x, y] of spots) {
+      const box = { x, y, width, height: LABEL.height };
+      const path = sweptBy(box, prop.placement, slot);
+      if (path.y < FRAME_MARGIN || path.y + path.height > 1080 - FRAME_MARGIN) continue;
+      if (path.x < edge || path.x + path.width > 1920 - edge) continue;
+      if (others.some((other) => meets(padded(path, LABEL_GAP + apart(slot.layer, other.layer)), other.box))) continue;
+      // Nor through another label's line.
+      if (drawn.some((other) => other.lines.some((line) => cuts(line, padded(path, 4 + apart(slot.layer, other.layer)))))) continue;
+      // Right above its prop when on the first row over the prop's middle: no line needed. A line crosses
+      // nothing on its way to the prop but the prop itself.
+      const leader = y !== above || x > slot.x - LABEL_STEP || x + width < slot.x + LABEL_STEP;
+      const lines = leader ? sweptLines(leaderOf(box, slot, tops[n]), prop.placement, slot) : [];
+      if (lines.some((line) => around.some((other) => cuts(line, padded(other.box, 4 + apart(slot.layer, other.layer)))))) continue;
+      yield { label: { ...box, leader }, path, lines };
+    }
+  };
+  const labelled = placed.flatMap((prop, n) => (prop.label ? [n] : []));
+  // Each label in turn takes its nearest clear spot; when a later one finds none, an earlier one tries
+  // its next few spots (the first to take a spot may take the one another needed).
+  const place = (k: number): boolean => {
+    if (k === labelled.length) return true;
+    const n = labelled[k];
+    // Its nearest few clear spots on each row, a row at a time.
+    const rows = new Map<number, number>();
+    for (const spot of spotsOf(n)) {
+      const tried = rows.get(spot.label.y) ?? 0;
+      if (tried === PER_ROW) continue;
+      rows.set(spot.label.y, tried + 1);
+      done[n] = spot.label;
+      taken.push({ box: spot.path, layer: slots[n].layer });
+      drawn.push({ lines: spot.lines, layer: slots[n].layer });
+      if (place(k + 1)) return true;
+      taken.pop();
+      drawn.pop();
+      done[n] = null;
+    }
+    return false;
+  };
+  return place(0) ? done : undefined;
+};
 
 /** The side of the frame a prop at x slides in from and out to along the floor. */
 const sideOf = (slot: Slot) => (slot.x < 960 ? -1 : 1);
@@ -176,6 +333,13 @@ const figureBoxOf = (x: number, y: number, pose: Pose, facing: 1 | -1): Box => {
   return { x: x + left, y: y + reach.top, width: right - left, height: -reach.top };
 };
 
+/** A companion's box standing at x on the floor line y, at its size. */
+const companionBoxAt = (x: number, y: number, pose: Pose, facing: 1 | -1): Box => {
+  const box = figureBoxOf(0, 0, pose, facing);
+  const s = COMPANION.scale;
+  return { x: x + box.x * s, y: y - 10 + box.y * s, width: box.width * s, height: box.height * s };
+};
+
 const GRID_PLACES = Array.from({ length: (BOUNDS[1] - BOUNDS[0]) / GRID + 1 }, (_, n) => BOUNDS[0] + n * GRID);
 
 // Every frame of a shot stages the same scenes again: the last few stagings, by their scenes.
@@ -201,7 +365,10 @@ const staging = (scenes: Scene[]): Stage[] =>
     const home = layout.figure.x;
     // What the scene before showed, and where, when it was drawn in the same setting.
     const before = previous && settingOf(previous.setting).id === setting.id ? propsOf(setting, previous.props) : [];
-    const { chosen, exits, waits } = placesOf(placed, layout.slots, before, before.length ? prior.slots : []);
+    const placing = placesOf(placed, layout.slots, before, before.length ? prior.slots : []);
+    const { chosen, waits } = placing;
+    // A prop leaving takes its label along, where it was in the scene before.
+    const exits = placing.exits.map((exit) => ({ ...exit, label: prior?.labels[before.indexOf(exit.prop)] ?? null }));
     const shown = new Map(before.map((p) => [p.id, p.state]));
     const fresh = placed.findIndex((prop) => shown.get(prop.id) !== prop.state);
     // A scene showing what the one before showed turns to the prop after the one that scene was about.
@@ -213,6 +380,9 @@ const staging = (scenes: Scene[]): Stage[] =>
     const poses = [...new Set([wanted, ...CYCLE.slice(after), ...CYCLE.slice(0, after)])].filter((pose) => pose !== prior?.pose);
     const tops = placed.map((prop) => drawingOf(prop.id)?.top ?? 0);
     const inside = (box: Box) => box.x >= EDGE && box.x + box.width <= 1920 - EDGE;
+    const stays = new Set(placed.filter((prop) => shown.has(prop.id)).map((prop) => prop.id));
+    // Where the labels of the props that stay were in the scene before.
+    const held = new Map(before.flatMap((prop, n) => (stays.has(prop.id) && prior?.labels[n] ? [[prop.id, prior.labels[n]!]] : [])));
     // Where the companion stood in the scene before, when that scene was in this setting with one.
     const stood = previous && settingOf(previous.setting).id === setting.id ? (prior?.companion ?? null) : null;
 
@@ -229,52 +399,67 @@ const staging = (scenes: Scene[]): Stage[] =>
       // The props where they rest and all along their way in or out, the ones leaving too.
       const paths = [...placed.map((prop, n) => travelOf(slots[n], prop.placement, tops[n])), ...exits.map(({ prop, slot }) => travelOf(slot, prop.placement, drawingOf(prop.id)?.top ?? 0))];
       const hard = [...layout.surfaces, ...paths].map(grown);
-      // Labels draw over the figures, so they need no margin: only that no hand reaches under one.
-      const labels = labelsOf(placed, slots, tops);
-      const words = labels.filter((box) => box !== null);
+      // What labels keep clear of besides the figures: every prop on its way, and the labels leaving.
+      const things = [
+        ...placed.map((prop, n) => ({ id: prop.id, box: travelOf(slots[n], prop.placement, tops[n]), layer: slots[n].layer })),
+        ...exits.map(({ prop, slot }) => ({ id: prop.id, box: travelOf(slot, prop.placement, drawingOf(prop.id)?.top ?? 0), layer: slot.layer, leaving: true })),
+        ...exits.flatMap(({ prop, slot, label }) => (label ? [{ box: sweptBy(label, prop.placement, slot), layer: slot.layer, leaving: true }] : [])),
+      ];
       const fits = (box: Box, avoid: Box[]) => inside(box) && avoid.every((other) => !meets(box, other));
-      const companionAt = (x: number, pose: Pose, facing: 1 | -1): Box => {
-        const box = figureBoxOf(0, 0, pose, facing);
-        const s = COMPANION.scale;
-        return { x: x + box.x * s, y: layout.figure.y - 10 + box.y * s, width: box.width * s, height: box.height * s };
-      };
+      const companionAt = (x: number, pose: Pose, facing: 1 | -1) => companionBoxAt(x, layout.figure.y, pose, facing);
       // The companion faces the prop in focus (or where the protagonist heads with none).
       const turned = (cx: number): 1 | -1 => (target < cx ? -1 : 1);
-      // Where the companion fits the furniture and the props (and the labels, first), pose by pose.
+      // Where the companion fits the furniture and the props, pose by pose.
       const room = (extra: Box[]) => new Map(GRID_PLACES.map((cx) => [cx, COMPANION.poses.filter((p) => fits(companionAt(cx, p, turned(cx)), [...hard, ...extra]))]));
-      const rooms = scene.companion && company ? [room(words), room([])] : [];
+      const rooms = scene.companion && company ? [room([])] : [];
       const byTarget = [...GRID_PLACES].sort((a, b) => Math.abs(a - target) - Math.abs(b - target));
-      /** Room for the companion beside the protagonist standing at x: null with no companion, undefined with no room. */
-      const companionFor = (x: number, pose: Pose) => {
-        if (!rooms.length) return null;
+      /** Every place the companion fits beside the protagonist at x, the one it prefers first, then others well apart. */
+      const companionsFor = (x: number, pose: Pose) => {
+        const all: NonNullable<Stage["companion"]>[] = [];
+        const add = (cx: number, p: Pose) => {
+          if (all.length < COMPANION.choices && all.every((other) => Math.abs(other.x - cx) >= COMPANION.apart)) all.push({ x: cx, pose: p, facing: turned(cx) });
+        };
         const mine = grown(figureBoxOf(x, layout.figure.y, pose, facingAt(x)));
         // Another narrow pose than the protagonist's first.
         const narrow = [...COMPANION.poses].sort((a) => (a === pose ? 1 : -1));
         const clear = (cx: number, p: Pose) => !meets(companionAt(cx, p, turned(cx)), mine);
         if (stood) {
-          for (const p of narrow) if (fits(companionAt(stood.x, p, turned(stood.x)), [...hard, mine])) return { x: stood.x, pose: p, facing: turned(stood.x) };
+          const p = narrow.find((p) => fits(companionAt(stood.x, p, turned(stood.x)), [...hard, mine]));
+          if (p) add(stood.x, p);
         }
         // The other side of the prop from the protagonist first, nearest the prop.
         const side = Math.sign(x - target);
         const spots = [...byTarget.filter((cx) => Math.sign(cx - target) !== side), ...byTarget.filter((cx) => Math.sign(cx - target) === side)];
         for (const fitting of rooms) {
           for (const cx of spots) {
-            for (const p of narrow) if (fitting.get(cx)!.includes(p) && clear(cx, p)) return { x: cx, pose: p, facing: turned(cx) };
+            const p = narrow.find((p) => fitting.get(cx)!.includes(p) && clear(cx, p));
+            if (p) add(cx, p);
           }
         }
-        return undefined;
+        return all;
       };
-      const tiers: [Box[], number[]][] = [[[...hard, ...words], moved], [hard, moved], [hard, places]];
-      for (const [avoid, xs] of tiers) {
+      // The figures first, then the labels around them; a figure moves on before a label crosses it.
+      let crossed: ReturnType<typeof result> | undefined;
+      const result = (x: number, pose: Pose, companion: Stage["companion"], labels: (Label | null)[], clear: boolean) =>
+        ({ slots, labels, station: x, pose, facing: facingAt(x), companion, clear });
+      // The companion where it prefers first; only when no place of the protagonist's leaves the labels
+      // clear, the companion's other places too.
+      const choices = (x: number, pose: Pose, every: boolean) => (!rooms.length ? [null] : every ? companionsFor(x, pose).slice(1) : companionsFor(x, pose).slice(0, 1));
+      for (const [xs, every] of [[moved, false], [places, false], [places, true]] as const) {
         for (const pose of poses) {
           for (const x of xs) {
-            if (!fits(figureBoxOf(x, layout.figure.y, pose, facingAt(x)), avoid)) continue;
-            const companion = companionFor(x, pose);
-            if (companion !== undefined) return { slots, labels, station: x, pose, facing: facingAt(x), companion };
+            const mine = figureBoxOf(x, layout.figure.y, pose, facingAt(x));
+            if (!fits(mine, hard)) continue;
+            for (const companion of choices(x, pose, every)) {
+              const figures = [mine, ...(companion ? [companionAt(companion.x, companion.pose, companion.facing)] : [])].map((box) => ({ box, layer: "mid" as Layer }));
+              const labels = labelsFor(placed, slots, tops, [...things, ...figures], stays, held);
+              if (labels) return result(x, pose, companion, labels, true);
+              crossed ??= result(x, pose, companion, labelsFor(placed, slots, tops, things, stays, held) ?? labelsOf(placed, slots, tops), false);
+            }
           }
         }
       }
-      return undefined;
+      return crossed;
     };
     // With no room for the companion, a floor prop coming in takes another free floor place, one at a time.
     const taken = new Set([...chosen, ...exits.map((exit) => exit.slot)]);
@@ -283,12 +468,20 @@ const staging = (scenes: Scene[]): Stage[] =>
         ? layout.slots.filter((slot) => slot.holds.includes("floor") && !taken.has(slot)).map((slot) => chosen.map((s, k) => (k === n ? slot : s)))
         : [],
     );
-    const found = [chosen, ...others].reduce<ReturnType<typeof staged>>((done, slots) => done ?? staged(slots), undefined);
+    // The first arrangement where every label keeps clear, else the first where the figures do.
+    let found: ReturnType<typeof staged>;
+    for (const slots of [chosen, ...others]) {
+      const tried = staged(slots);
+      if (tried?.clear) {
+        found = tried;
+        break;
+      }
+      found ??= tried;
+    }
     // Never one figure over another: with no room anywhere, the scene goes on without its companion.
     const { slots, labels, station, pose, facing, companion } = found ??
       staged(chosen, false) ?? { slots: chosen, labels: labelsOf(placed, chosen, tops), station: home, pose: poses[0], facing: 1 as const, companion: null };
     const was = new Map(placed.flatMap((prop) => (shown.has(prop.id) && shown.get(prop.id) !== prop.state ? [[prop.id, shown.get(prop.id)!]] : [])));
-    const stays = new Set(placed.filter((prop) => shown.has(prop.id)).map((prop) => prop.id));
     return [...stages, { slots, stays, exits, waits, labels, focus: placed[focus]?.id ?? "", from: prior?.station ?? home, station, facing, pose, companion, was }];
   }, []);
 
@@ -305,15 +498,24 @@ const arrivalOf = (placement: string, enter: number, slot: Slot, top: number) =>
   return `translate(${sideOf(slot) * away(SLIDE) || 0} 0)`;
 };
 
-/** A prop's label, drawn over the figures so no one standing by the prop ever hides it. */
-const PropLabel = ({ prop, box, at, focus, frame, fps }: { prop: PlacedProp; box: Box | null; at: number; focus: boolean; frame: number; fps: number }) => {
-  if (!box) return null;
+type PropLabelProps = { prop: PlacedProp; label: Label | null; slot: Slot; top: number; offset: [number, number]; opacity: number; focus: boolean };
+
+/**
+ * A prop's label where the layout put it, moving with its prop as it comes in or leaves, with a short
+ * line down (or up) to the prop when it is no longer right above it.
+ */
+const PropLabel = ({ prop, label, slot, top, offset: [dx, dy], opacity, focus }: PropLabelProps) => {
+  if (!label) return null;
+  const { leader, ...box } = label;
+  const line = leaderOf(box, slot, top);
+  const stroke = focus ? C.accent : C.deskEdge;
   return (
-    <g data-label={prop.id} opacity={at < 0 ? 1 : Math.min(1, entered(frame, at + 8, fps, 12))}>
-      <rect {...box} rx="16" fill={C.panel} stroke={focus ? C.accent : C.deskEdge} strokeWidth={focus ? 6 : 4} />
+    <g data-label={prop.id} opacity={Number(opacity.toFixed(3))} {...(dx || dy ? { transform: `translate(${dx} ${dy})` } : {})}>
+      <rect {...box} rx="16" fill={C.panel} stroke={stroke} strokeWidth={focus ? 6 : 4} />
       <text x={box.x + box.width / 2} y={box.y + box.height - 17} textAnchor="middle" fontFamily={FONT} fontWeight="700" fontSize={LABEL.size} fill={C.ink}>
         {prop.label}
       </text>
+      {leader && <line data-leader={prop.id} {...line} stroke={stroke} strokeWidth="4" strokeLinecap="round" />}
     </g>
   );
 };
@@ -373,7 +575,6 @@ export const StageView = ({ scene, before = [], setting, frame, fps, frames }: S
   // A companion who was there in the scene before steps over to its new place with the protagonist.
   const companionFrom = stages.at(-2)?.companion && before.at(-1) && settingOf(before.at(-1)!.setting).id === setting.id ? stages.at(-2)!.companion!.x : stage.companion?.x ?? 0;
   const length = frames ?? LENGTH;
-  const t = smooth(Math.min(1, Math.max(0, frame / length)));
   const outfit = outfitOf(setting.id);
   const kept = stage.stays;
   const coming = placed.filter((prop) => !kept.has(prop.id));
@@ -409,13 +610,54 @@ export const StageView = ({ scene, before = [], setting, frame, fps, frames }: S
       return <PropView key={prop.id} prop={prop} slot={slots[index]} enter={enter} changeAt={changeAt} was={stage.was.get(prop.id)} focus={prop.id === stage.focus} frame={frame} />;
     }),
   ];
-  const labelsIn = (layer: Layer) =>
-    placed.map((prop, index) =>
-      slots[index].layer === layer ? <PropLabel key={prop.id} prop={prop} box={stage.labels[index]} at={startOf(prop)} focus={prop.id === stage.focus} frame={frame} fps={fps} /> : null,
-    );
   // Each scene drifts the other way from the one before, centred at its middle.
   const direction = before.length % 2 === 0 ? 1 : -1;
-  const shifted = (layer: Layer) => `translate(${(direction * (0.5 - t) * PAN * PARALLAX[layer]).toFixed(2)} 0)`;
+  const shiftAt = (layer: Layer, f: number) => direction * (0.5 - smooth(Math.min(1, Math.max(0, f / length)))) * PAN * PARALLAX[layer];
+  const shifted = (layer: Layer) => `translate(${shiftAt(layer, frame).toFixed(2)} 0)`;
+  // Where the figures are on screen at a frame: a label gives way while one walks across it.
+  const figuresAt = (f: number): Box[] => {
+    const walks = f < arrive && from !== stage.station;
+    const shift = shiftAt("mid", f);
+    const facing = f < arrive ? (stage.station < from ? -1 : 1) : stage.facing;
+    const mine = figureBoxOf(interpolate(f, [0, arrive], [from, stage.station], { ...clamp, easing: Easing.inOut(Easing.cubic) }) + shift, layout.figure.y, walks ? "walk" : stage.pose, facing);
+    if (!stage.companion) return [mine];
+    const cx = interpolate(f, [0, Math.round(length * MOVE)], [companionFrom, stage.companion.x], { ...clamp, easing: Easing.inOut(Easing.cubic) });
+    return [mine, companionBoxAt(cx + shift, layout.figure.y, stage.companion.pose, stage.companion.facing)];
+  };
+  // How much of a label shows: its own fade, and none while a figure crosses it, fading back over a few frames.
+  const shownAt = (label: Label, slot: Slot, top: number, offsetAt: (f: number) => [number, number], fade: number) => {
+    const line = label.leader ? leaderOf(label, slot, top) : null;
+    const crosses = (f: number) => {
+      const [dx, dy] = offsetAt(f);
+      const shift = dx + shiftAt(slot.layer, f);
+      const box = padded({ ...label, x: label.x + shift, y: label.y + dy }, 4);
+      return figuresAt(f).some((figure) => meets(box, figure) || (line !== null && cuts(movedLine(line, shift, dy), padded(figure, 4))));
+    };
+    let near = CHANGE_FRAMES / 2;
+    for (let d = 0; d < near; d += 1) if (crosses(frame - d) || crosses(frame + d)) near = d;
+    return fade * Math.min(1, near / (CHANGE_FRAMES / 2));
+  };
+  const leavingAt = (f: number) => interpolate(f, [FIRST_AT, exitEnd], [1, 0], { ...clamp, easing: Easing.inOut(Easing.quad) });
+  const labelsIn = (layer: Layer) => [
+    ...stage.exits.map(({ prop, slot, label }) => {
+      if (slot.layer !== layer || frame >= exitEnd || !label) return null;
+      const offsetAt = (f: number) => offsetOf(prop.placement, leavingAt(f), slot);
+      const top = drawingOf(prop.id)?.top ?? 0;
+      return <PropLabel key={`out-${prop.id}`} prop={prop} label={label} slot={slot} top={top} offset={offsetAt(frame)} opacity={shownAt(label, slot, top, offsetAt, showingAt(leavingAt(frame)))} focus={false} />;
+    }),
+    ...placed.map((prop, index) => {
+      const label = stage.labels[index];
+      if (slots[index].layer !== layer || !label) return null;
+      const at = startOf(prop);
+      const enterAt = (f: number) => (at < 0 ? 1 : entered(f, at, fps, 12));
+      const offsetAt = (f: number) => offsetOf(prop.placement, enterAt(f), slots[index]);
+      // A label coming in shows as its prop lands, once the props leaving, and their labels, are gone.
+      const gate = at >= 0 && stage.exits.length ? interpolate(frame, [exitEnd, exitEnd + 6], [0, 1], clamp) : 1;
+      const fade = at < 0 ? 1 : Math.min(gate, showingAt(enterAt(frame)));
+      const top = drawingOf(prop.id)?.top ?? 0;
+      return <PropLabel key={prop.id} prop={prop} label={label} slot={slots[index]} top={top} offset={offsetAt(frame)} opacity={shownAt(label, slots[index], top, offsetAt, fade)} focus={prop.id === stage.focus} />;
+    }),
+  ];
   return (
     <div data-setting={setting.id} style={{ position: "relative", width: 1920, height: 1080, overflow: "hidden", fontFamily: FONT, color: C.ink }}>
       <svg viewBox="0 0 1920 1080" width="1920" height="1080" style={{ position: "absolute", left: 0, top: 0 }}>
@@ -464,7 +706,8 @@ export const SettingView = ({ setting, drift = 1 }: { setting: CatalogSetting; d
     return { id: prop.id, state: prop.states[1] ?? prop.states[0], label: longest, placement: placementOf(prop) };
   });
   const tops = placed.map((prop) => drawingOf(prop.id)?.top ?? 0);
-  const labels = labelsOf(placed, layout.slots, tops);
+  const things = placed.map((prop, n) => ({ id: prop.id, box: travelOf(layout.slots[n], prop.placement, tops[n]), layer: layout.slots[n].layer }));
+  const labels = labelsFor(placed, layout.slots, tops, things) ?? labelsOf(placed, layout.slots, tops);
   const shifted = (layer: Layer) => `translate(${drift * driftOf(layer)} 0)`;
   const inLayer = (layer: Layer) =>
     placed.map((prop, n) => (layout.slots[n].layer === layer ? <PropView key={n} prop={prop} slot={layout.slots[n]} enter={1} changeAt={0} focus frame={0} /> : null));
@@ -480,7 +723,9 @@ export const SettingView = ({ setting, drift = 1 }: { setting: CatalogSetting; d
         ))}
         {(["back", "mid", "front"] as const).map((layer) => (
           <g key={layer} transform={shifted(layer)}>
-            {placed.map((prop, n) => (layout.slots[n].layer === layer ? <PropLabel key={n} prop={prop} box={labels[n]} at={-1} focus frame={0} fps={30} /> : null))}
+            {placed.map((prop, n) =>
+              layout.slots[n].layer === layer ? <PropLabel key={n} prop={prop} label={labels[n]} slot={layout.slots[n]} top={tops[n]} offset={[0, 0]} opacity={1} focus /> : null,
+            )}
           </g>
         ))}
         {/* The frame's margin, for the eye. */}

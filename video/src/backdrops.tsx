@@ -116,7 +116,7 @@ const clinic: Layout = {
     { x: 85, y: 760, width: 490, height: 200 },
     { x: 1470, y: 760, width: 260, height: 200 },
   ],
-  slots: [place("surface", 215, 760), place("surface", 443, 760), place("surface", 1600, 760), place("wall", 1000, 340)],
+  slots: [place("surface", 215, 760), place("surface", 443, 760), place("surface", 1600, 760), place("wall", 1000, 320)],
   Back: () => (
     <>
       <Room wall="#e4f0f2" floor="#d3e2e4" />
@@ -128,7 +128,7 @@ const clinic: Layout = {
       <rect x="1700" y="40" width="300" height="10" rx="5" fill={C.steelDark} />
       <path d="M1720 50 Q1750 300 1730 620 L1960 620 L1960 50 Z" fill="#a9cfd4" opacity="0.6" />
       {/* The hook the wall's prop hangs from. */}
-      <circle cx="1000" cy="132" r="8" fill={C.steelDark} />
+      <circle cx="1000" cy="112" r="8" fill={C.steelDark} />
       {/* The examination bed against the wall: headboard, mattress, pillow, legs. */}
       <g data-scenery="bed">
         <rect x="690" y="520" width="30" height="230" rx="10" fill={C.steelDark} />
@@ -213,17 +213,17 @@ const site: Layout = {
   ),
 };
 
-// Any other room: a floor place at the left, the figure's room under the clock, the table, a floor place at the right.
+// Any other room: a floor place at the left, the figure's room, the table under the clock, a floor place at the right.
 const generic: Layout = {
   figure: { x: 880, y: 1000 },
   surfaces: [{ x: 1059, y: 798, width: 488, height: 188 }],
-  slots: [place("surface", 1189, 798), place("surface", 1417, 798), place("floor", 235, FLOOR), place("floor", 1685, FLOOR), place("wall", 760, 340)],
+  slots: [place("surface", 1189, 798), place("surface", 1417, 798), place("floor", 235, FLOOR), place("floor", 1685, FLOOR), place("wall", 1300, 340)],
   Back: () => (
     <>
       <Room wall="#efe4d4" floor="#d2b48e" />
       <Window x={80} y={60} />
-      <rect x="1240" y="90" width="200" height="150" rx="8" fill={C.panel} stroke={C.deskEdge} strokeWidth="8" />
-      <path d="M1260 220 L1320 150 L1370 200 L1400 170 L1420 220 Z" fill={C.soft} opacity="0.6" />
+      <rect x="520" y="90" width="200" height="150" rx="8" fill={C.panel} stroke={C.deskEdge} strokeWidth="8" />
+      <path d="M540 220 L600 150 L650 200 L680 170 L700 220 Z" fill={C.soft} opacity="0.6" />
       <ellipse cx="900" cy="900" rx="560" ry="90" fill={C.soft} opacity="0.3" />
     </>
   ),
