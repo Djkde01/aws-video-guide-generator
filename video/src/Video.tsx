@@ -105,7 +105,8 @@ const Progress = ({ total }: { total: number }) => (
   />
 );
 
-const scenesBefore = (shots: Shot[], index: number) =>
+/** The scenes before the shot at index, in timeline order, skipping cards and maps between them. */
+export const scenesBefore = (shots: Shot[], index: number) =>
   shots.slice(0, index).flatMap((shot) => (shot.kind === "scene" ? [shot.scene] : []));
 
 export const Video = ({ shots, audio, durationInFrames }: RenderProps) => (

@@ -6,6 +6,7 @@ import settingsFixture from "../fixtures/settings.props.json";
 import type { Character, Mood, Panel, RenderProps, Scene, SceneProp, SceneShot } from "../src/props";
 import { CharacterView, SceneView } from "../src/scenes";
 import { layoutOf, type Slot } from "../src/backdrops";
+import { travelOf } from "../src/stage";
 import { CATALOG, placementOf } from "../src/catalog";
 import { drawingOf } from "../src/drawings";
 import { LOOKS, outfitOf, Person, POSES, reachOf, type Pose } from "../src/figures";
@@ -157,6 +158,12 @@ const placed = (setting: string, props: SceneProp[], overrides: Partial<Scene> =
 const drawn = (value: Scene, frame = 90) => renderToStaticMarkup(<SceneView scene={value} frame={frame} fps={FPS} />);
 const propsOf = (markup: string) => [...markup.matchAll(/data-prop="([^"]+)" data-state="([^"]+)"/g)].map((match) => `${match[1]}:${match[2]}`);
 
+// A prop's box where a place holds it: drawings keep within 280 wide and their top.
+type Box = { x: number; y: number; width: number; height: number };
+const meets = (a: Box, b: Box) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+const grow = (box: Box, by: number) => ({ x: box.x - by, y: box.y - by, width: box.width + 2 * by, height: box.height + 2 * by });
+const boxOf = (slot: { x: number; y: number; scale: number }, top: number): Box => ({ x: slot.x - 140 * slot.scale, y: slot.y - top * slot.scale, width: 280 * slot.scale, height: top * slot.scale });
+
 describe("settings", () => {
   // The pipeline offers the model these lists from the same file, so each id must draw as itself.
   it("draws every protagonist the catalog offers, and only the people it has looks for", () => {
@@ -232,13 +239,41 @@ describe("settings", () => {
     Object.fromEntries([...markup.matchAll(/data-prop="([^"]+)" data-state="[^"]+" transform="translate\(([-\d.]+) ([-\d.]+)\)"/g)].map((m) => [m[1], `${m[2]} ${m[3]}`]));
   const placeOf = (slot: Slot) => `${slot.x} ${slot.y}`;
 
-  it("gives every slot of every setting the placements it can hold, from the catalog's list", () => {
+  it("gives every setting enough places of each kind for a full scene plus one prop coming in", () => {
     for (const setting of CATALOG.settings) {
       const { slots } = layoutOf(setting.id);
-      expect(slots).toHaveLength(CATALOG.limits.props_per_scene);
+      expect(slots.length).toBeGreaterThanOrEqual(CATALOG.limits.props_per_scene);
       for (const slot of slots) {
         expect(slot.holds.length).toBeGreaterThan(0);
         for (const placement of slot.holds) expect(CATALOG.placements).toContain(placement);
+      }
+      for (const kind of CATALOG.placements) {
+        const props = setting.props.filter((prop) => placementOf(prop) === kind).length;
+        const places = slots.filter((slot) => slot.holds.includes(kind)).length;
+        expect(places, `${setting.id} ${kind}`).toBeGreaterThanOrEqual(Math.min(props, CATALOG.limits.props_per_scene + 1));
+      }
+    }
+  });
+
+  it("keeps every place clear of every other, and of the furniture, along the whole way a prop comes in or leaves", () => {
+    for (const setting of CATALOG.settings) {
+      const { slots, surfaces } = layoutOf(setting.id);
+      const fitting = (slot: Slot) => setting.props.filter((prop) => slot.holds.includes(placementOf(prop)));
+      for (const [i, a] of slots.entries()) {
+        for (const prop of fitting(a)) {
+          const box = boxOf(a, drawingOf(prop.id)!.top);
+          for (const surface of surfaces) expect(meets(box, surface), `${setting.id} ${prop.id} on furniture`).toBe(false);
+        }
+        for (const b of slots.slice(i + 1)) {
+          // Layers drift apart a little under the camera, so places in different layers keep a gap.
+          const gap = a.layer === b.layer ? 0 : 30;
+          for (const one of fitting(a)) {
+            for (const other of fitting(b)) {
+              const path = grow(travelOf(a, placementOf(one), drawingOf(one.id)!.top), gap);
+              expect(meets(path, travelOf(b, placementOf(other), drawingOf(other.id)!.top)), `${setting.id} ${one.id}@${a.x} ${other.id}@${b.x}`).toBe(false);
+            }
+          }
+        }
       }
     }
   });
@@ -262,12 +297,11 @@ describe("settings", () => {
     }
   });
 
-  it("gives a prop no slot fits the next free slot, after the props that fit, and never drops one", () => {
-    // The generic room has no wall: the clock takes what the lamp, on the table, leaves.
+  it("hangs the clock on the generic room's wall, and gives any three props three places, never dropping one", () => {
     const generic = layoutOf("generic").slots;
     const places = placesOf(drawn(placed("generic", ["clock", "lamp"].map((id) => ({ id, state: "on", label: "" })))));
     expect(places.lamp).toBe(placeOf(generic.find((slot) => slot.holds.includes("surface"))!));
-    expect(places.clock).toBe(placeOf(generic.find((slot) => placeOf(slot) !== places.lamp)!));
+    expect(places.clock).toBe(placeOf(generic.find((slot) => slot.holds.includes("wall"))!));
     for (const setting of CATALOG.settings) {
       const ids = setting.props.map((prop) => prop.id);
       for (const [a, b, c] of ids.flatMap((a, i) => ids.slice(i + 1).flatMap((b, j) => ids.slice(i + j + 2).map((c) => [a, b, c])))) {
@@ -501,7 +535,7 @@ describe("motion", () => {
         if (!new RegExp(`data-prop="${id}"[^>]*><g opacity="0"`).test(markup)) return arrival(markup, id);
       }
     };
-    expect(entering(lab, "dewar")).toMatch(/^translate\([1-9][\d.]* 0\)$/);
+    expect(entering(lab, "dewar")).toMatch(/^translate\(-?[1-9][\d.]* 0\)$/);
     expect(entering(lab, "coil")).toMatch(/^translate\(0 -[1-9][\d.]*\)$/);
     expect(entering(value, "xray")).toMatch(/^rotate\(-[1-9][\d.]* /);
     for (const [scene, id] of [[lab, "dewar"], [lab, "coil"], [value, "xray"]] as const) {
@@ -510,8 +544,6 @@ describe("motion", () => {
   });
 
   // The boxes a scene's middle frame draws: the protagonist's whole reach, the furniture, and each prop.
-  type Box = { x: number; y: number; width: number; height: number };
-  const meets = (a: Box, b: Box) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
   const boxesOf = (markup: string, value: Scene) => {
     const layout = layoutOf(CATALOG.settings.find((s) => s.id === value.setting)?.id ?? "generic");
     const x = Number(figureOf(markup, value.protagonist));
@@ -521,8 +553,7 @@ describe("motion", () => {
     const figure = { x: x + left, y: layout.figure.y + reach.top, width: right - left, height: -reach.top };
     const props = [...markup.matchAll(/data-prop="([^"]+)" data-state="[^"]+" transform="translate\(([-\d.]+) ([-\d.]+)\)"/g)].map(([, id, px, py]) => {
       const slot = layout.slots.find((s) => s.x === Number(px) && s.y === Number(py))!;
-      const { top } = drawingOf(id)!;
-      return { id, box: { x: slot.x - 140 * slot.scale, y: slot.y - top * slot.scale, width: 280 * slot.scale, height: top * slot.scale } };
+      return { id, box: boxOf(slot, drawingOf(id)!.top) };
     });
     return { figure, surfaces: layout.surfaces, props };
   };
@@ -535,6 +566,8 @@ describe("motion", () => {
         const markup = middle(k, list);
         const { figure, surfaces, props } = boxesOf(markup, list[k]);
         for (const surface of surfaces) expect(meets(figure, surface), `${name} scene ${k + 1} surface ${JSON.stringify(surface)}`).toBe(false);
+        expect(figure.x, `${name} scene ${k + 1} left edge`).toBeGreaterThanOrEqual(120);
+        expect(figure.x + figure.width, `${name} scene ${k + 1} right edge`).toBeLessThanOrEqual(1800);
         for (const prop of props) expect(meets(figure, prop.box), `${name} scene ${k + 1} ${prop.id}`).toBe(false);
         const label = markup.indexOf("<text");
         if (label >= 0) expect(label, `${name} scene ${k + 1} label`).toBeGreaterThan(markup.indexOf(`data-character="${list[k].protagonist}"`));
@@ -551,6 +584,121 @@ describe("motion", () => {
       }
     }
     check(scenes, "real run");
+  });
+
+  // Every prop drawn at a frame, staying, coming in or leaving, with its place, visibility and box.
+  type Drawn = { id: string; leaving: boolean; place: string; opacity: number; arrival: string; box: Box };
+  const drawnProps = (markup: string): Drawn[] =>
+    [...markup.matchAll(/data-(prop|leaving)="([^"]+)" data-state="[^"]+" transform="translate\(([-\d.]+) ([-\d.]+)\)"><g opacity="([-\d.e]+)" transform="([^"]+)"><g transform="scale\(([\d.]+)\)"/g)].map(
+      ([, kind, id, px, py, opacity, arrival, scale]) => {
+        const [x, y, s] = [Number(px), Number(py), Number(scale)];
+        let box = boxOf({ x, y, scale: s }, drawingOf(id)!.top);
+        const shift = arrival.match(/^translate\(([-\d.]+) ([-\d.]+)\)$/);
+        const turn = arrival.match(/^rotate\(([-\d.]+) ([-\d.]+) ([-\d.]+)\)$/);
+        if (shift) box = { ...box, x: box.x + Number(shift[1]), y: box.y + Number(shift[2]) };
+        if (turn) {
+          const [angle, cx, cy] = [(Number(turn[1]) * Math.PI) / 180, x + Number(turn[2]), y + Number(turn[3])];
+          const corners = [[box.x, box.y], [box.x + box.width, box.y], [box.x, box.y + box.height], [box.x + box.width, box.y + box.height]].map(([px2, py2]) => [
+            cx + (px2 - cx) * Math.cos(angle) - (py2 - cy) * Math.sin(angle),
+            cy + (px2 - cx) * Math.sin(angle) + (py2 - cy) * Math.cos(angle),
+          ]);
+          const xs = corners.map((c) => c[0]);
+          const ys = corners.map((c) => c[1]);
+          box = { x: Math.min(...xs), y: Math.min(...ys), width: Math.max(...xs) - Math.min(...xs), height: Math.max(...ys) - Math.min(...ys) };
+        }
+        return { id, leaving: kind === "leaving", place: `${x} ${y}`, opacity: Number(opacity), arrival, box };
+      },
+    );
+  const settled = (arrival: string) => /^(translate\(0 0\)|rotate\(0 )/.test(arrival);
+
+  // Scenes that keep two props, drop one and bring one, then swap two at once, through each prop's states.
+  const sequenceOf = (setting: (typeof CATALOG.settings)[number]) => {
+    const ids = setting.props.map((prop) => prop.id);
+    const windows = [[0, 1, 2], [1, 2, 3], [2, 3, 4], [3, 4, 0], [0, 1, 2], [2, 3, 4], [4, 0, 1]];
+    return windows.map((window, n) =>
+      placed(
+        setting.id,
+        window.map((i) => {
+          const prop = setting.props[i % ids.length];
+          return { id: prop.id, state: prop.states[n % prop.states.length], label: `Etiqueta ${prop.id}` };
+        }),
+        { pose: "point" },
+      ),
+    );
+  };
+
+  const checkContinuity = (list: Scene[], name: string) => {
+    for (let k = 0; k < list.length; k += 1) {
+      const length = strip[k]?.frames ?? 120;
+      const half = Math.round(length / 2);
+      const frames = Array.from({ length: Math.ceil(half / 3) + 1 }, (_, n) => Math.min(half, n * 3));
+      const sheets = frames.map((frame) => drawnProps(at(k, frame, list)));
+      const ids = (list[k].props ?? []).map((prop) => prop.id);
+      const earlier = k > 0 ? drawnProps(middle(k - 1, list)).filter((prop) => !prop.leaving) : [];
+      const was = new Map(earlier.map((prop) => [prop.id, prop.place]));
+      const now = sheets.at(-1)!.filter((prop) => !prop.leaving);
+      const here = `${name} scene ${k + 1}`;
+      expect(now.map((prop) => prop.id).sort(), here).toEqual([...ids].sort());
+      const staying = now.filter((prop) => was.has(prop.id));
+      for (const prop of staying) {
+        // A prop that stays keeps its place and is there, settled, from the first frame.
+        expect(prop.place, `${here} ${prop.id} stays`).toBe(was.get(prop.id));
+        const first = sheets[0].find((p) => p.id === prop.id && !p.leaving)!;
+        expect(first.opacity, `${here} ${prop.id} no entrance`).toBe(1);
+        expect(settled(first.arrival), `${here} ${prop.id} no entrance`).toBe(true);
+      }
+      const left = earlier.filter((prop) => !ids.includes(prop.id));
+      const layout = layoutOf(list[k].setting!);
+      for (const prop of now.filter((p) => !was.has(p.id))) {
+        // A prop that comes in starts hidden, never where a prop stays, and not where one just left while
+        // another place of its kind is free.
+        expect(sheets[0].find((p) => p.id === prop.id && !p.leaving)!.opacity, `${here} ${prop.id} enters`).toBe(0);
+        expect(staying.map((p) => p.place), `${here} ${prop.id}`).not.toContain(prop.place);
+        const vacated = left.find((p) => p.place === prop.place);
+        if (vacated) {
+          const kind = placementOf(CATALOG.settings.find((s) => s.id === list[k].setting)!.props.find((p) => p.id === prop.id)!);
+          const free = layout.slots.filter((slot) => slot.holds.includes(kind) && !now.some((p) => p.place === `${slot.x} ${slot.y}`) && !was.has(`${slot.x} ${slot.y}`) && !earlier.some((p) => p.place === `${slot.x} ${slot.y}`));
+          expect(free, `${here} ${prop.id} took ${vacated.id}'s place while one was free`).toEqual([]);
+          // Then the one leaving is gone before the new one shows.
+          for (const sheet of sheets) {
+            const showing = sheet.find((p) => p.id === prop.id && !p.leaving)!.opacity > 0;
+            if (showing) expect(sheet.some((p) => p.leaving && p.place === prop.place && p.opacity > 0), `${here} ${prop.id} over ${vacated.id}`).toBe(false);
+          }
+        }
+      }
+      for (const prop of left) {
+        // A prop that leaves is drawn leaving from its place at the start, and is gone by the middle.
+        const start = sheets[1].find((p) => p.leaving && p.id === prop.id);
+        expect(start?.place, `${here} ${prop.id} leaves`).toBe(prop.place);
+        expect(start!.opacity, `${here} ${prop.id} leaves`).toBeGreaterThan(0);
+        expect(sheets.at(-1)!.some((p) => p.leaving && p.id === prop.id && p.opacity > 0), `${here} ${prop.id} gone`).toBe(false);
+      }
+      if (k === 0) expect(sheets[0].filter((p) => !p.leaving).every((p) => p.opacity === 0), `${here} all enter`).toBe(true);
+      for (const [n, sheet] of sheets.entries()) {
+        const shown = sheet.filter((p) => p.opacity > 0);
+        for (const [i, a] of shown.entries()) {
+          for (const b of shown.slice(i + 1)) expect(meets(a.box, b.box), `${here} frame ${frames[n]}: ${a.id} meets ${b.id}`).toBe(false);
+        }
+      }
+    }
+  };
+
+  it("keeps, brings in or takes out each prop between consecutive scenes, never two in one place, in every setting", () => {
+    for (const setting of CATALOG.settings) checkContinuity(sequenceOf(setting), setting.id);
+    checkContinuity(scenes, "real run");
+  });
+
+  it("lifts a label clear of the others, so none hides another", () => {
+    for (const setting of CATALOG.settings) {
+      const list = sequenceOf(setting);
+      for (let k = 0; k < list.length; k += 1) {
+        const labels = [...middle(k, list).matchAll(/data-label="[^"]*" opacity="[\d.]+"><rect x="([-\d.]+)" y="([-\d.]+)" width="([\d.]+)" height="([\d.]+)"/g)].map(
+          ([, x, y, width, height]) => ({ x: Number(x), y: Number(y), width: Number(width), height: Number(height) }),
+        );
+        expect(labels.length, `${setting.id} scene ${k + 1}`).toBe(list[k].props!.length);
+        for (const [i, a] of labels.entries()) for (const b of labels.slice(i + 1)) expect(meets(a, b), `${setting.id} scene ${k + 1}`).toBe(false);
+      }
+    }
   });
 
   it("draws unknown or missing scenes before this one without failing, and leaves the office panel as it was", () => {
@@ -580,5 +728,16 @@ describe("framing", () => {
 
   it("offers no framings in the catalog", () => {
     expect(Object.keys(CATALOG)).not.toContain("shots");
+  });
+});
+
+describe("timeline", () => {
+  it("stages a scene after the video's scenes before it, past cards and maps, in order", async () => {
+    const { scenesBefore } = await import("../src/Video");
+    const shots = (motionFixture as RenderProps).shots as SceneShot[];
+    const card = { kind: "card", from: 0, frames: 30, card: {}, reveals: [] } as unknown as RenderProps["shots"][number];
+    const timeline = [shots[0], card, shots[1], card, card, shots[2]];
+    expect(scenesBefore(timeline, 5)).toEqual([shots[0].scene, shots[1].scene]);
+    expect(scenesBefore(timeline, 0)).toEqual([]);
   });
 });

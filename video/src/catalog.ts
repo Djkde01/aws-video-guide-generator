@@ -35,7 +35,7 @@ export type PlacedProp = { id: string; state: string; label: string; placement: 
 export const placementOf = (prop: CatalogProp) => CATALOG.placements.find((placement) => placement === prop.placement) ?? CATALOG.placements[0];
 
 /**
- * The props a scene names that its setting owns, up to the limit; an unknown state shows the first one.
+ * The props a scene names that its setting owns, each once, up to the limit; an unknown state shows the first one.
  * The id, state and placement are the catalog's own strings, found by comparing, never the scene's;
  * a label is only ever drawn as text.
  */
@@ -49,6 +49,8 @@ export const propsOf = (setting: CatalogSetting, named: { id: string; state: str
       const label = typeof wanted.label === "string" ? wanted.label.slice(0, CATALOG.limits.label_chars) : "";
       return [{ id: prop.id, state, label, placement: placementOf(prop) }];
     })
+    // A prop is one thing on screen: a scene naming it twice shows it once, as first named.
+    .filter((prop, n, all) => all.findIndex((other) => other.id === prop.id) === n)
     .slice(0, CATALOG.limits.props_per_scene);
 
 /** The pose a scene names, if the catalog has it; otherwise the one its mood implies, or the first. */
