@@ -13,5 +13,6 @@ Guides for the AWS Video Guide Generator, a tool that turns a document into narr
 | [DEVELOPMENT_COMMANDS.md](DEVELOPMENT_COMMANDS.md) | Complete command reference |
 | [SECURITY.md](SECURITY.md) | Secrets, IAM, data boundaries and AWS authorization |
 | [PERFORMANCE.md](PERFORMANCE.md) | Cost and latency budgets, quotas |
+| [TUNING.md](TUNING.md) | Every tuned value, where it comes from, and what the owner decides |
 | [AI_AGENT_ONBOARDING.md](AI_AGENT_ONBOARDING.md) | First-session checklist for agents |
 | [AI_AGENT_COLLAB.md](AI_AGENT_COLLAB.md) | Handoff, ownership and parallel work |
