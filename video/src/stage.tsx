@@ -1,24 +1,46 @@
+import { Easing, interpolate } from "remotion";
 import { layoutOf, type Layer, type Slot } from "./backdrops";
-import { poseOf, propsOf, type CatalogSetting, type PlacedProp } from "./catalog";
+import { poseOf, propsOf, settingOf, type CatalogSetting, type PlacedProp } from "./catalog";
 import { drawingOf } from "./drawings";
 import { outfitOf, Person, Robot, type Outfit, type Pose } from "./figures";
 import type { Mood, Scene } from "./props";
 import { entered, FONT, SCENE_COLORS as C } from "./theme";
 
-// A scene staged in its setting: the camera eases in and across over the shot, the back layer moving
-// least and the front most; the figure stands in the middle layer; the props arrive one after another,
-// in the order the scene lists them, through the first half of the shot, each in a slot that holds it.
+// A scene staged in its setting. The setting never changes size or place: the camera only drifts
+// sideways, the back layer least and the front most, and never zooms. What changes from one scene to
+// the next happens inside it: the props come in one after another from what holds them, the figure
+// walks to the prop the scene is about and takes another pose than in the scene before, and a prop
+// whose state changed since that scene shows the change on screen.
 const PAN = 70;
-const ZOOM = 0.04;
 const PARALLAX: Record<Layer, number> = { back: 0.3, mid: 0.65, front: 1 };
 // Without the shot's length (a still or a test), the camera and the props use this one.
 const LENGTH = 180;
-const FIRST_AT = 6;
-const ARRIVE_WITHIN = 0.45;
-// A walking figure crosses this far over the shot.
-const WALK = [-90, 50];
+const FIRST_AT = 4;
+// Shares of the shot: the props have started coming in by the first, the figure has arrived by the
+// second, and a changed prop turns into its new state from the third, all before the middle.
+const ARRIVE_WITHIN = 0.25;
+const MOVE = 0.25;
+const CHANGE_AT = 0.3;
+const CHANGE_FRAMES = 12;
+// How far a prop travels as it comes in: along the floor, down onto a surface, or swinging on its hook.
+const SLIDE = 260;
+const DROP = 160;
+const SWING = 24;
+// The figure stands this far beside the prop it is about, left of it first, within these bounds; it
+// keeps CLEAR from the middle of every prop so it never hides one, and moves at least MIN_MOVE from
+// where it stood in the scene before. When neither side of the prop allows that, it takes the nearest
+// place on a GRID that does. A walking pose with nowhere to go walks in from WALK_IN to its left.
+const NEAR = 250;
+const BOUNDS = [260, 1660];
+const CLEAR = 230;
+const MIN_MOVE = 200;
+const GRID = 20;
+const WALK_IN = 160;
+// A pose the scene before already took gives way to the next of these.
+const CYCLE: Pose[] = ["point", "present", "hold", "think"];
 const LABEL = { size: 34, perChar: 19, pad: 44, height: 56 };
 
+const clamp = { extrapolateLeft: "clamp", extrapolateRight: "clamp" } as const;
 const smooth = (t: number) => t * t * (3 - 2 * t);
 
 /**
@@ -33,13 +55,53 @@ export const slotsFor = (placed: PlacedProp[], slots: Slot[]): Slot[] => {
   return fitting.map((slot) => slot ?? take(free[0])!);
 };
 
-const Label = ({ text, x, y, opacity }: { text: string; x: number; y: number; opacity: number }) => {
+/**
+ * How a scene is staged after the ones before it in the video: the prop it is about, where the figure
+ * comes from and stands, its pose, and the state each changed prop had before. All of it follows
+ * from the scenes' content and order, never from a model's choice.
+ */
+export type Stage = { focus: string; from: number; station: number; facing: 1 | -1; pose: Pose; was: Map<string, string> };
+
+const GRID_PLACES = Array.from({ length: (BOUNDS[1] - BOUNDS[0]) / GRID + 1 }, (_, n) => BOUNDS[0] + n * GRID);
+
+export const stagesOf = (scenes: Scene[]): Stage[] =>
+  scenes.reduce<Stage[]>((stages, scene, index) => {
+    const setting = settingOf(scene.setting);
+    const layout = layoutOf(setting.id);
+    const placed = propsOf(setting, scene.props);
+    const slots = slotsFor(placed, layout.slots);
+    const previous = scenes[index - 1];
+    const prior = stages[index - 1];
+    const home = layout.figure.x;
+    // What the scene before showed, when it was drawn in the same setting.
+    const shown = new Map(previous && settingOf(previous.setting).id === setting.id ? propsOf(setting, previous.props).map((p) => [p.id, p.state]) : []);
+    const fresh = placed.findIndex((prop) => shown.get(prop.id) !== prop.state);
+    // A scene showing what the one before showed turns to the prop after the one that scene was about.
+    const repeats = scene.repeats === true || fresh < 0;
+    const turn = (placed.findIndex((prop) => prop.id === prior?.focus) + 1) % Math.max(1, placed.length);
+    const focus = placed.length ? (repeats ? turn : fresh) : -1;
+    const target = focus < 0 ? home + NEAR : slots[focus].x;
+    const near = target - NEAR;
+    const nearest = [...GRID_PLACES].sort((a, b) => Math.abs(a - near) - Math.abs(b - near));
+    const places = [near, target + NEAR, home, ...nearest].filter((x) => x >= BOUNDS[0] && x <= BOUNDS[1]);
+    const clear = (x: number) => slots.every((slot) => Math.abs(x - slot.x) >= CLEAR);
+    const moved = (x: number) => !prior || Math.abs(x - prior.station) >= MIN_MOVE;
+    const station = places.find((x) => clear(x) && moved(x)) ?? places.find(moved) ?? home;
+    // The figure turns to the prop it is about.
+    const facing = focus >= 0 && target < station ? -1 : 1;
+    const wanted = poseOf(scene.pose, scene.mood) as Pose;
+    const pose = prior && wanted === prior.pose ? CYCLE[(CYCLE.indexOf(wanted) + 1) % CYCLE.length] : wanted;
+    const was = new Map(placed.flatMap((prop) => (shown.has(prop.id) && shown.get(prop.id) !== prop.state ? [[prop.id, shown.get(prop.id)!]] : [])));
+    return [...stages, { focus: placed[focus]?.id ?? "", from: prior?.station ?? home, station, facing, pose, was }];
+  }, []);
+
+const Label = ({ text, x, y, opacity, focus }: { text: string; x: number; y: number; opacity: number; focus: boolean }) => {
   const width = text.length * LABEL.perChar + LABEL.pad;
   // Keep the tag inside the frame even when its prop stands near an edge.
   const left = Math.min(Math.max(x - width / 2, 40), 1860 - width) - x;
   return (
     <g opacity={opacity} transform={`translate(0 ${y})`}>
-      <rect x={left} y={-LABEL.height} width={width} height={LABEL.height} rx="16" fill={C.panel} stroke={C.deskEdge} strokeWidth="4" />
+      <rect x={left} y={-LABEL.height} width={width} height={LABEL.height} rx="16" fill={C.panel} stroke={focus ? C.accent : C.deskEdge} strokeWidth={focus ? 6 : 4} />
       <text x={left + width / 2} y={-17} textAnchor="middle" fontFamily={FONT} fontWeight="700" fontSize={LABEL.size} fill={C.ink}>
         {text}
       </text>
@@ -47,17 +109,52 @@ const Label = ({ text, x, y, opacity }: { text: string; x: number; y: number; op
   );
 };
 
-const PropView = ({ prop, slot, at, frame, fps }: { prop: PlacedProp; slot: Slot; at: number; frame: number; fps: number }) => {
+/** Where a prop comes in from, by what holds it, as it has entered by this share (a spring, so past 1 a little). */
+const arrivalOf = (placement: string, enter: number, top: number) => {
+  // Whole units, and never -0, so a settled prop reads translate(0 0) or rotate(0 ...).
+  const away = (distance: number) => Math.round((1 - enter) * distance) || 0;
+  if (placement === "wall") return `rotate(${-away(SWING) || 0} 0 ${-top})`;
+  if (placement === "surface") return `translate(0 ${-away(DROP) || 0})`;
+  return `translate(${away(SLIDE)} 0)`;
+};
+
+type PropViewProps = { prop: PlacedProp; slot: Slot; at: number; changeAt: number; was?: string; focus: boolean; frame: number; fps: number };
+
+/** A prop's label, drawn over the figures so no one standing by the prop ever hides it. */
+const PropLabel = ({ prop, slot, at, focus, frame, fps }: Omit<PropViewProps, "changeAt" | "was">) => {
+  const top = drawingOf(prop.id)?.top;
+  if (top === undefined || !prop.label) return null;
+  return (
+    <g transform={`translate(${slot.x} ${slot.y})`}>
+      <Label text={prop.label} x={slot.x} y={-top * slot.scale - 18} opacity={Math.min(1, entered(frame, at + 8, fps, 12))} focus={focus} />
+    </g>
+  );
+};
+
+const PropView = ({ prop, slot, at, changeAt, was, focus, frame, fps }: PropViewProps) => {
   const drawing = drawingOf(prop.id);
   if (!drawing) return null;
   const { Drawn, top } = drawing;
   const enter = entered(frame, at, fps, 12);
+  const opacity = Math.min(1, enter * 2);
+  // A prop that changed since the scene before shows its old state, then fades into the new one.
+  const change = was ? interpolate(frame, [changeAt, changeAt + CHANGE_FRAMES], [0, 1], clamp) : 1;
+  const burst = was ? interpolate(frame, [changeAt, changeAt + 2 * CHANGE_FRAMES], [0, 1], clamp) : 1;
   return (
     <g data-prop={prop.id} data-state={prop.state} transform={`translate(${slot.x} ${slot.y})`}>
-      <g transform={`scale(${slot.scale * enter})`}>
-        <Drawn state={prop.state} frame={frame} />
+      <g opacity={opacity} transform={arrivalOf(prop.placement, enter, top)}>
+        <g transform={`scale(${slot.scale})`}>
+          {/* The prop the scene is about glows softly behind it. */}
+          {focus && <ellipse cy={-top / 2} rx={top * 0.42} ry={top * 0.5} fill={C.soft} opacity={0.16 + 0.06 * Math.sin(frame / 9)} />}
+          {burst > 0 && burst < 1 && <circle cy={-top / 2} r={top * (0.3 + 0.5 * burst)} fill="none" stroke={C.soft} strokeWidth={14 * (1 - burst)} />}
+          {change < 1 && (
+            <g opacity={1 - change}>
+              <Drawn state={was!} frame={frame} />
+            </g>
+          )}
+          {change > 0 && (change < 1 ? <g opacity={change}><Drawn state={prop.state} frame={frame} /></g> : <Drawn state={prop.state} frame={frame} />)}
+        </g>
       </g>
-      {prop.label && <Label text={prop.label} x={slot.x} y={-top * slot.scale - 18} opacity={Math.min(1, entered(frame, at + 8, fps, 12))} />}
     </g>
   );
 };
@@ -79,45 +176,62 @@ const Companion = ({ who, mood, pose, outfit, frame }: { who: Scene["companion"]
   );
 };
 
-/** A scene in its setting: backdrop, figures and props, under a slow camera move. */
-export const StageView = ({ scene, setting, frame, fps, frames }: { scene: Scene; setting: CatalogSetting; frame: number; fps: number; frames?: number }) => {
+type StageProps = { scene: Scene; before?: Scene[]; setting: CatalogSetting; frame: number; fps: number; frames?: number };
+
+/** A scene in its setting, after the scenes before it: backdrop, figures and props, under a slow drift. */
+export const StageView = ({ scene, before = [], setting, frame, fps, frames }: StageProps) => {
   const layout = layoutOf(setting.id);
   const placed = propsOf(setting, scene.props);
+  const stage = stagesOf([...before, scene]).at(-1)!;
   const length = frames ?? LENGTH;
   const t = smooth(Math.min(1, Math.max(0, frame / length)));
-  const pose = poseOf(scene.pose, scene.mood) as Pose;
   const outfit = outfitOf(setting.id);
-  const gap = Math.max(14, Math.floor((length * ARRIVE_WITHIN) / Math.max(1, placed.length)));
-  const walk = pose === "walk" ? WALK[0] + (WALK[1] - WALK[0]) * t : 0;
+  const gap = Math.max(8, Math.floor((length * ARRIVE_WITHIN) / Math.max(1, placed.length)));
+  // A walking pose walks in over the whole shot; any other arrives early and then takes its pose.
+  const walking = stage.pose === "walk";
+  const from = walking && stage.from === stage.station ? stage.station - WALK_IN : stage.from;
+  const arrive = walking ? length : Math.round(length * MOVE);
+  const x = interpolate(frame, [0, arrive], [from, stage.station], { ...clamp, easing: Easing.inOut(Easing.cubic) });
+  const pose: Pose = frame < arrive && from !== stage.station ? "walk" : stage.pose;
   const who = scene.protagonist === "male" ? "male" : "female";
   const slots = slotsFor(placed, layout.slots);
-  const inLayer = (layer: Layer) =>
-    placed.map((prop, index) =>
-      slots[index].layer === layer ? <PropView key={index} prop={prop} slot={slots[index]} at={FIRST_AT + index * gap} frame={frame} fps={fps} /> : null,
-    );
-  const shifted = (layer: Layer) => `translate(${-t * PAN * PARALLAX[layer]} 0)`;
+  const inLayer = (layer: Layer, View: typeof PropView | typeof PropLabel = PropView) =>
+    placed.map((prop, index) => {
+      if (slots[index].layer !== layer) return null;
+      const at = FIRST_AT + index * gap;
+      const changeAt = Math.max(at + 10, Math.round(length * CHANGE_AT));
+      return <View key={index} prop={prop} slot={slots[index]} at={at} changeAt={changeAt} was={stage.was.get(prop.id)} focus={prop.id === stage.focus} frame={frame} fps={fps} />;
+    });
+  // Each scene drifts the other way from the one before, centred at its middle.
+  const direction = before.length % 2 === 0 ? 1 : -1;
+  const shifted = (layer: Layer) => `translate(${(direction * (0.5 - t) * PAN * PARALLAX[layer]).toFixed(2)} 0)`;
   return (
     <div data-setting={setting.id} style={{ position: "relative", width: 1920, height: 1080, overflow: "hidden", fontFamily: FONT, color: C.ink }}>
       <svg viewBox="0 0 1920 1080" width="1920" height="1080" style={{ position: "absolute", left: 0, top: 0 }}>
-        <g transform={`translate(960 540) scale(${1 + t * ZOOM}) translate(-960 -540)`}>
-          <g transform={shifted("back")}>
-            <layout.Back frame={frame} />
-            {inLayer("back")}
-          </g>
-          <g transform={shifted("mid")}>
-            <layout.Mid frame={frame} />
-            {inLayer("mid")}
-            {scene.companion && (
-              <g transform={`translate(${layout.figure.x - 290} ${layout.figure.y - 10})`}>
-                <Companion who={scene.companion} mood={scene.mood} pose={pose} outfit={outfit} frame={frame} />
-              </g>
-            )}
-            <g transform={`translate(${layout.figure.x + walk} ${layout.figure.y})`}>
-              <Person who={who} mood={scene.mood} pose={pose} outfit={outfit} frame={frame} />
-            </g>
-          </g>
-          <g transform={shifted("front")}>{inLayer("front")}</g>
+        <g data-layer="back" transform={shifted("back")}>
+          <layout.Back frame={frame} />
+          {inLayer("back")}
         </g>
+        <g data-layer="mid" transform={shifted("mid")}>
+          <layout.Mid frame={frame} />
+          {inLayer("mid")}
+          {scene.companion && (
+            <g transform={`translate(${layout.figure.x - 290} ${layout.figure.y - 10})`}>
+              <Companion who={scene.companion} mood={scene.mood} pose={stage.pose} outfit={outfit} frame={frame} />
+            </g>
+          )}
+          <g transform={`translate(${x.toFixed(1)} ${layout.figure.y})`}>
+            <Person who={who} mood={scene.mood} pose={pose} outfit={outfit} frame={frame} facing={frame < arrive ? (stage.station < from ? -1 : 1) : stage.facing} />
+          </g>
+        </g>
+        <g data-layer="front" transform={shifted("front")}>
+          {inLayer("front")}
+        </g>
+        {(["back", "mid", "front"] as const).map((layer) => (
+          <g key={layer} transform={shifted(layer)}>
+            {inLayer(layer, PropLabel)}
+          </g>
+        ))}
       </svg>
     </div>
   );

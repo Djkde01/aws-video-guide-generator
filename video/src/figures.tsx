@@ -58,11 +58,11 @@ export const Face = ({ who, mood, frame }: { who: Who; mood: Mood; frame: number
 };
 
 /** The question mark that floats beside a puzzled head. */
-export const Wonder = ({ frame }: { frame: number }) => (
+export const Wonder = ({ frame, flip = false }: { frame: number; flip?: boolean }) => (
   <g opacity={interpolate(frame, [20, 32], [0, 1], clamp)} transform={`translate(0 ${Math.sin(frame / 10) * 6})`}>
     <ellipse cx="690" cy="250" rx="62" ry="56" fill={C.panel} stroke={C.deskEdge} strokeWidth="4" />
     <circle cx="640" cy="320" r="12" fill={C.panel} stroke={C.deskEdge} strokeWidth="4" />
-    <text x="690" y="280" fontSize="80" textAnchor="middle" fill={C.accent} fontFamily={FONT} fontWeight="700">
+    <text x="690" y="280" transform={flip ? "translate(1380 0) scale(-1 1)" : undefined} fontSize="80" textAnchor="middle" fill={C.accent} fontFamily={FONT} fontWeight="700">
       ?
     </text>
   </g>
@@ -117,10 +117,12 @@ const ArmView = ({ side, arm, sleeve, skin }: { side: -1 | 1; arm: Arm; sleeve: 
 const HEAD = "translate(0 -545) scale(0.78) translate(-520 -420)";
 
 /**
- * A standing person, feet at 0 0 and about 640 tall, dressed for the setting, in a pose and a mood.
+ * A standing person, feet at 0 0 and about 640 tall, dressed for the setting, in a pose and a mood,
+ * facing right (1) or turned to the left (-1), its question mark still reading the right way.
  * Tests find it by data-character, data-mood and data-pose.
  */
-export const Person = ({ who, mood, pose, outfit, frame }: { who: Who; mood: Mood; pose: Pose; outfit: Outfit; frame: number }) => {
+type PersonProps = { who: Who; mood: Mood; pose: Pose; outfit: Outfit; frame: number; facing?: 1 | -1 };
+export const Person = ({ who, mood, pose, outfit, frame, facing = 1 }: PersonProps) => {
   const look = LOOKS[who];
   const top = outfit.top ?? look.shirt;
   const breath = wave(frame, 18, 3);
@@ -130,7 +132,7 @@ export const Person = ({ who, mood, pose, outfit, frame }: { who: Who; mood: Moo
   const [left, right] = ARMS[pose](frame);
   const sleeve = outfit.coat ?? top;
   return (
-    <g data-character={who} data-mood={mood} data-pose={pose} transform={`translate(0 ${bounce})`}>
+    <g data-character={who} data-mood={mood} data-pose={pose} transform={`translate(0 ${bounce})${facing < 0 ? " scale(-1 1)" : ""}`}>
       {[-1, 1].map((side) => (
         <g key={side} transform={`rotate(${side * stride} ${side * 34} -230)`}>
           <rect x={side * 34 - 26} y="-236" width="52" height="226" rx="20" fill={outfit.pants} />
@@ -170,7 +172,7 @@ export const Person = ({ who, mood, pose, outfit, frame }: { who: Who; mood: Moo
               <rect x="392" y="360" width="256" height="22" rx="11" fill={C.amber} />
             </>
           )}
-          {mood === "puzzled" && <Wonder frame={frame} />}
+          {mood === "puzzled" && <Wonder frame={frame} flip={facing < 0} />}
         </g>
       </g>
     </g>

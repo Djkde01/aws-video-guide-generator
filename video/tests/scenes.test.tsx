@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import motionFixture from "../fixtures/motion.props.json";
 import settingsFixture from "../fixtures/settings.props.json";
 import type { Character, Mood, Panel, RenderProps, Scene, SceneProp, SceneShot } from "../src/props";
 import { CharacterView, SceneView } from "../src/scenes";
@@ -398,16 +399,123 @@ describe("settings", () => {
     }
   });
 
-  it("brings the props in one after another across a long shot, and moves the camera over it", () => {
+  it("brings the props in one after another across a long shot, and drifts the camera over it", () => {
     const value = placed("lab", ["coil", "dewar", "flask"].map((id) => ({ id, state: "full", label: "" })));
-    const hidden = (markup: string, id: string) => new RegExp(`data-prop="${id}"[^>]*><g transform="scale\\(0\\)"`).test(markup);
+    const hidden = (markup: string, id: string) => new RegExp(`data-prop="${id}"[^>]*><g opacity="0"`).test(markup);
     const early = renderToStaticMarkup(<SceneView scene={value} frame={40} fps={FPS} frames={300} />);
     const late = renderToStaticMarkup(<SceneView scene={value} frame={200} fps={FPS} frames={300} />);
     expect(hidden(early, "coil")).toBe(false);
     expect(hidden(early, "flask")).toBe(true);
     expect(hidden(late, "flask")).toBe(false);
-    const camera = (markup: string) => markup.match(/translate\(960 540\) scale\(([\d.]+)\)/)?.[1];
-    expect(Number(camera(late))).toBeGreaterThan(Number(camera(early)));
+    expect(backdropOf(late)).not.toBe(backdropOf(early));
+  });
+});
+
+// The back layer is the svg's first child: its transform is all that moves the backdrop.
+const backdropOf = (markup: string) => markup.match(/<svg[^>]*><g data-layer="back" transform="([^"]+)"/)?.[1];
+
+describe("motion", () => {
+  const strip = (motionFixture as RenderProps).shots.filter((shot): shot is SceneShot => shot.kind === "scene");
+  const scenes = strip.map((shot) => shot.scene);
+  const at = (k: number, frame: number, list = scenes) =>
+    renderToStaticMarkup(<SceneView scene={list[k]} before={list.slice(0, k)} frame={frame} fps={FPS} frames={strip[k]?.frames ?? 120} />);
+  const middle = (k: number, list = scenes) => at(k, Math.round((strip[k]?.frames ?? 120) / 2), list);
+  // The picture without its words, so two scenes never differ by their labels alone.
+  const picture = (markup: string) => markup.replace(/<text[^>]*>[^<]*<\/text>/g, "").replace(/ data-[a-z]+="[^"]*"/g, "");
+  const figureOf = (markup: string, who = "female") => markup.match(new RegExp(`translate\\(([-\\d.]+) [-\\d.]+\\)"><g data-character="${who}"`))?.[1];
+  const poseOf = (markup: string) => markup.match(/data-pose="(\w+)"/)?.[1];
+
+  it("records seven consecutive scenes of the real lab run, four of them showing the same tank and coil", () => {
+    expect(scenes).toHaveLength(7);
+    expect(scenes.every((value) => value.setting === "lab")).toBe(true);
+    const same = scenes.slice(1, 5).map((value) => value.props!.map((prop) => `${prop.id}:${prop.state}`).join());
+    expect(new Set(same).size).toBe(1);
+  });
+
+  it("never draws two consecutive scenes of the real run alike at their middle frames: the figure moves and changes pose", () => {
+    for (let k = 1; k < scenes.length; k += 1) {
+      const before = middle(k - 1);
+      const now = middle(k);
+      expect(picture(now), `scene ${k + 1}`).not.toBe(picture(before));
+      expect(figureOf(now), `scene ${k + 1}`).not.toBe(figureOf(before));
+      expect(poseOf(now), `scene ${k + 1}`).not.toBe(poseOf(before));
+    }
+  });
+
+  it("keeps the backdrop at its one scale in every scene, drifting a little inside its margin", () => {
+    for (let k = 0; k < scenes.length; k += 1) {
+      for (const frame of [0, Math.round(strip[k].frames / 2), strip[k].frames - 1]) {
+        const transform = backdropOf(at(k, frame));
+        expect(transform, `scene ${k + 1} frame ${frame}`).toMatch(/^translate\([-\d.]+ 0\)$/);
+        expect(Math.abs(Number(transform!.match(/translate\(([-\d.]+)/)![1]))).toBeLessThan(160);
+      }
+    }
+  });
+
+  it("still draws a scene that repeats the one before differently, with no props, one or two", () => {
+    const LAB: SceneProp[] = [
+      { id: "dewar", state: "cold", label: "Helio líquido" },
+      { id: "coil", state: "on", label: "Cable frío" },
+    ];
+    for (const props of [[], LAB.slice(0, 1), LAB]) {
+      const first = placed("lab", props, { pose: "point" });
+      for (const second of [{ ...first, repeats: true }, first]) {
+        const list = [first, second, second];
+        for (const k of [1, 2]) {
+          const now = middle(k, list);
+          const before = middle(k - 1, list);
+          expect(picture(now), `${props.length} props, scene ${k + 1}`).not.toBe(picture(before));
+          expect(figureOf(now)).not.toBe(figureOf(before));
+          expect(poseOf(now)).not.toBe(poseOf(before));
+        }
+      }
+    }
+  });
+
+  it("shows a prop changing from the state it had in the scene before, its consequence included", () => {
+    const { Drawn } = drawingOf("coil")!;
+    const shape = (state: string, frame: number) => renderToStaticMarkup(<Drawn state={state} frame={frame} />);
+    const before = placed("lab", [{ id: "coil", state: "on", label: "" }]);
+    const after = placed("lab", [{ id: "coil", state: "hot", label: "" }]);
+    const list = [before, after];
+    const frames = Array.from({ length: 60 }, (_, n) => n);
+    // Before the change the old state shows, the new one after it, and both while one fades into the other.
+    expect(frames.some((frame) => at(1, frame, list).includes(shape("on", frame)))).toBe(true);
+    const half = Math.round(strip[1].frames / 2);
+    expect(middle(1, list)).toContain(shape("hot", half));
+    expect(middle(1, list)).not.toContain(shape("on", half));
+    // Without a scene before, only its own state is ever drawn.
+    expect(frames.some((frame) => at(0, frame, [after]).includes(shape("on", frame)))).toBe(false);
+  });
+
+  it("brings each prop in from where it belongs: along the floor, down onto a surface, swinging on the wall", () => {
+    const arrival = (markup: string, id: string) => markup.match(new RegExp(`data-prop="${id}"[^>]*><g opacity="[\\d.]+" transform="([^"]+)"`))?.[1];
+    const value = placed("clinic", [{ id: "xray", state: "on", label: "" }]);
+    const lab = placed("lab", [
+      { id: "dewar", state: "cold", label: "" },
+      { id: "coil", state: "on", label: "" },
+    ]);
+    const entering = (scene: Scene, id: string) => {
+      for (let frame = 0; frame < 60; frame += 1) {
+        const markup = renderToStaticMarkup(<SceneView scene={scene} frame={frame} fps={FPS} frames={120} />);
+        if (!new RegExp(`data-prop="${id}"[^>]*><g opacity="0"`).test(markup)) return arrival(markup, id);
+      }
+    };
+    expect(entering(lab, "dewar")).toMatch(/^translate\([1-9][\d.]* 0\)$/);
+    expect(entering(lab, "coil")).toMatch(/^translate\(0 -[1-9][\d.]*\)$/);
+    expect(entering(value, "xray")).toMatch(/^rotate\(-[1-9][\d.]* /);
+    for (const [scene, id] of [[lab, "dewar"], [lab, "coil"], [value, "xray"]] as const) {
+      expect(arrival(renderToStaticMarkup(<SceneView scene={scene} frame={60} fps={FPS} frames={120} />), id)).toMatch(/^(translate\(0 0\)|rotate\(0 )/);
+    }
+  });
+
+  it("draws unknown or missing scenes before this one without failing, and leaves the office panel as it was", () => {
+    const odd = [{} as Scene, placed("spaceship", [{ id: "laser", state: "x", label: "" }]), { ...placed("lab", []), props: undefined }];
+    const markup = renderToStaticMarkup(<SceneView scene={placed("lab", [{ id: "coil", state: "on", label: "" }])} before={odd} frame={60} fps={FPS} frames={120} />);
+    expect(markup).toContain('data-setting="lab"');
+    expect(propsOf(markup)).toEqual(["coil:on"]);
+    const desk = renderToStaticMarkup(<SceneView scene={scene()} frame={45} fps={FPS} />);
+    expect(renderToStaticMarkup(<SceneView scene={scene()} before={scenes} frame={45} fps={FPS} />)).toBe(desk);
   });
 });
 

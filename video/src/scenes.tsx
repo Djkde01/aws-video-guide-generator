@@ -254,11 +254,12 @@ const PanelView = ({ panel, frame, fps, frames }: Omit<PanelProps, "stagger"> & 
 
 /**
  * A full frame. A scene with a panel in the office (every scene recorded before settings existed)
- * is the desk room: the bust, an optional companion, and the panel. Any other is staged in its setting.
+ * is the desk room: the bust, an optional companion, and the panel. Any other is staged in its setting,
+ * after the video's scenes before it (before, in order), so it never draws the same picture as the last.
  */
-export const SceneView = ({ scene, frame, fps, frames }: { scene: Scene; frame: number; fps: number; frames?: number }) => {
+export const SceneView = ({ scene, before, frame, fps, frames }: { scene: Scene; before?: Scene[]; frame: number; fps: number; frames?: number }) => {
   const setting = settingOf(scene.setting);
-  if (setting.id !== "office" || !scene.panel) return <StageView scene={scene} setting={setting} frame={frame} fps={fps} frames={frames} />;
+  if (setting.id !== "office" || !scene.panel) return <StageView scene={scene} before={before} setting={setting} frame={frame} fps={fps} frames={frames} />;
   return (
     <div data-setting={setting.id} style={{ position: "relative", width: 1920, height: 1080, overflow: "hidden", fontFamily: FONT, color: C.ink }}>
       <svg viewBox="0 0 1920 1080" width="1920" height="1080" style={{ position: "absolute", left: 0, top: 0 }}>

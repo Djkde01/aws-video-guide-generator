@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { AbsoluteFill, Easing, Img, interpolate, Sequence, useCurrentFrame, useVideoConfig } from "remotion";
 import { CardView } from "./cards";
 import { MapView } from "./maps";
-import { assetSrc, type CardShot, type ImageShot, type MapShot, type RenderProps, type SceneShot, type Shot } from "./props";
+import { assetSrc, type CardShot, type ImageShot, type MapShot, type RenderProps, type Scene, type SceneShot, type Shot } from "./props";
 import { SceneView } from "./scenes";
 import { COLORS, FADE_FRAMES, FONT } from "./theme";
 
@@ -59,12 +59,12 @@ const ImageScene = ({ shot, length }: { shot: ImageShot; length: number }) => {
   );
 };
 
-const VectorScene = ({ shot }: { shot: SceneShot }) => {
+const VectorScene = ({ shot, before }: { shot: SceneShot; before: Scene[] }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
   return (
     <AbsoluteFill>
-      <SceneView scene={shot.scene} frame={frame} fps={fps} frames={shot.frames} />
+      <SceneView scene={shot.scene} before={before} frame={frame} fps={fps} frames={shot.frames} />
     </AbsoluteFill>
   );
 };
@@ -79,9 +79,9 @@ const MapScene = ({ shot }: { shot: MapShot }) => {
   );
 };
 
-const ShotView = ({ shot, length }: { shot: Shot; length: number }) => {
+const ShotView = ({ shot, length, before }: { shot: Shot; length: number; before: Scene[] }) => {
   if (shot.kind === "card") return <CardScene shot={shot} />;
-  if (shot.kind === "scene") return <VectorScene shot={shot} />;
+  if (shot.kind === "scene") return <VectorScene shot={shot} before={before} />;
   if (shot.kind === "map") return <MapScene shot={shot} />;
   return <ImageScene shot={shot} length={length} />;
 };
@@ -105,6 +105,9 @@ const Progress = ({ total }: { total: number }) => (
   />
 );
 
+const scenesBefore = (shots: Shot[], index: number) =>
+  shots.slice(0, index).flatMap((shot) => (shot.kind === "scene" ? [shot.scene] : []));
+
 export const Video = ({ shots, audio, durationInFrames }: RenderProps) => (
   <AbsoluteFill style={{ background: COLORS.background }}>
     {shots.map((shot, index) => {
@@ -112,7 +115,8 @@ export const Video = ({ shots, audio, durationInFrames }: RenderProps) => (
       const length = shot.frames + (index < shots.length - 1 ? FADE_FRAMES : 0);
       return (
         <Sequence key={index} from={shot.from} durationInFrames={length}>
-          <FadeIn><ShotView shot={shot} length={length} /></FadeIn>
+          {/* A scene is staged after the video's scenes before it, in the order of the timeline. */}
+          <FadeIn><ShotView shot={shot} length={length} before={scenesBefore(shots, index)} /></FadeIn>
         </Sequence>
       );
     })}

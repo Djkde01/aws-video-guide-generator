@@ -11,6 +11,7 @@ tmp/
 # Third-party skills, installed with pinned versions (docs/AI_AGENT_ONBOARDING.md)
 .agents/skills/deepworkplan/
 .agents/skills/ai-diff-reviewer/
+.agents/skills/remotion-*/
 
 # Local agent caches
 .codegraph/
