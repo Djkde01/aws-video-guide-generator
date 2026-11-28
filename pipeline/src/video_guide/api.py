@@ -296,7 +296,7 @@ def _progress(s3: Any, generation_id: str, execution: dict) -> dict | None:
             execution.get("error"),
         )
     # ponytail: like _video, a throttled read hides the progress until the next poll.
-    except (ClientError, LookupError, TypeError, ValueError):
+    except (AttributeError, ClientError, LookupError, TypeError, ValueError):
         return None
 
 
