@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
 import { CodeForm } from "./CodeForm";
 import { HomePage } from "./home/HomePage";
+import { Icon } from "./Icon";
 import { PlayerPage } from "./player/PlayerPage";
 import { readStoredCode, SessionContext, storeCode } from "./session";
 import { ProgressPage } from "./upload/ProgressPage";
@@ -35,10 +36,16 @@ export function App() {
 
   return (
     <>
-      <header>
-        <h1>
-          <a href="#/">Video Guide</a>
-        </h1>
+      <header className="site-header">
+        <div className="site-header-inner">
+          <h1>
+            <a href="#/">
+              <Icon name="clapperboard" className="logo" />
+              Video Guide
+            </a>
+          </h1>
+          <p className="tagline">Documents into narrated videos · on AWS</p>
+        </div>
       </header>
       <main>
         {code ? (

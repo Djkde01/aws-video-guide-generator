@@ -19,6 +19,35 @@ export interface VideoSummary {
   created_at: string;
 }
 
+export interface ProgressStep {
+  step: string;
+  label: string;
+  state: "done" | "running" | "pending" | "failed" | "stopped";
+  message: string;
+  // The score's shape is not final, so the page reads it defensively.
+  evaluator?: { passed?: unknown; score?: unknown } | null;
+  chunks?: { done: number; total: number };
+}
+
+export interface VideoProgress {
+  video_id: string;
+  title: string;
+  position: number;
+  percent: number | null;
+  step: string | null;
+  message: string;
+  steps: ProgressStep[];
+}
+
+/** An estimate built from what the stages wrote; `percent` is null once the generation stopped. */
+export interface Progress {
+  percent: number | null;
+  step: string | null;
+  message: string;
+  steps: ProgressStep[];
+  videos: VideoProgress[];
+}
+
 export interface GenerationStatus {
   status: "RUNNING" | "SUCCEEDED" | "FAILED" | "TIMED_OUT" | "ABORTED";
   step?: string | null;
@@ -26,6 +55,10 @@ export interface GenerationStatus {
   message?: string;
   videos_total: number | null;
   videos: VideoSummary[];
+  // Older backends send neither; a throttled read sends a null progress for one poll.
+  progress?: Progress | null;
+  started_at?: string;
+  stopped_at?: string;
 }
 
 interface UploadTicket {

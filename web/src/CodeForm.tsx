@@ -1,5 +1,6 @@
 import { type FormEvent, useState } from "react";
 import { apiRequest } from "./api";
+import { Icon } from "./Icon";
 
 export function CodeForm({ onAccepted }: { onAccepted: (code: string) => void }) {
   const [code, setCode] = useState("");
@@ -20,19 +21,33 @@ export function CodeForm({ onAccepted }: { onAccepted: (code: string) => void })
   }
 
   return (
-    <form onSubmit={submit}>
-      <label>
-        Access code
-        <input
-          type="password"
-          autoComplete="off"
-          required
-          value={code}
-          onChange={(event) => setCode(event.target.value)}
-        />
-      </label>
-      <button disabled={checking}>Enter</button>
-      {error && <p role="alert">{error}</p>}
-    </form>
+    <div className="centered">
+      <form className="card access-form" onSubmit={submit}>
+        <h2>Enter the access code</h2>
+        <p className="muted">Ask the presenter for the code.</p>
+        <label>
+          Access code
+          <input
+            type="password"
+            autoComplete="off"
+            required
+            value={code}
+            aria-invalid={Boolean(error)}
+            aria-describedby={error ? "code-error" : undefined}
+            onChange={(event) => setCode(event.target.value)}
+          />
+        </label>
+        {error && (
+          <p role="alert" id="code-error" className="alert">
+            <Icon name="circle-alert" />
+            {error}
+          </p>
+        )}
+        <button className="primary wide" disabled={checking}>
+          Enter
+          <Icon name="arrow-right" />
+        </button>
+      </form>
+    </div>
   );
 }

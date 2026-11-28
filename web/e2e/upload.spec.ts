@@ -84,7 +84,7 @@ async function chooseAndGenerate(page: Page, name = "guide.md") {
   await page.getByRole("button", { name: "Generate videos" }).click();
 }
 
-test("AC-web-upload-progress: the code and a document lead to progress every 5 seconds until done", async ({ page }) => {
+test("AC-web-upload-progress: the code and a document lead to progress every 2 seconds until done", async ({ page }) => {
   const backend = await fakeBackend(page);
   await page.clock.install();
 
@@ -104,10 +104,10 @@ test("AC-web-upload-progress: the code and a document lead to progress every 5 s
     expect(backend.generationRequests).toEqual([{ document_key: DOCUMENT_KEY }]);
   });
 
-  await test.step("wait 5 seconds for the next poll, and no less", async () => {
+  await test.step("wait 2 seconds for the next poll, and no less", async () => {
     backend.status = { status: "RUNNING", step: "Narrate", videos_total: 2, videos: [video(1)] };
     const before = backend.statusCalls;
-    await page.clock.runFor(4_900);
+    await page.clock.runFor(1_900);
     await expect(page.getByText("Reading the document")).toBeVisible();
     expect(backend.statusCalls).toBe(before);
     await page.clock.runFor(100);
@@ -118,7 +118,7 @@ test("AC-web-upload-progress: the code and a document lead to progress every 5 s
 
   await test.step("reach done, with a link to each video, and stop polling", async () => {
     backend.status = { status: "SUCCEEDED", videos_total: 2, videos: [video(1), video(2)] };
-    await page.clock.runFor(5_000);
+    await page.clock.runFor(2_000);
     await expect(page.getByRole("heading", { name: "Done" })).toBeVisible();
     await expect(page.getByRole("link", { name: "Part 2 of the guide" })).toHaveAttribute(
       "href",
@@ -161,7 +161,7 @@ test("AC-web-step-labels: the page names every workflow step while a generation 
     await test.step(`the API reports ${step}`, async () => {
       backend.status = { status: "RUNNING", step, videos_total: null, videos: [] };
       const before = backend.statusCalls;
-      await page.clock.runFor(5_000);
+      await page.clock.runFor(2_000);
       await expect.poll(() => backend.statusCalls).toBeGreaterThan(before);
       await expect(page.getByRole("status")).toHaveText(label);
       await expect(page.getByText("Working")).toHaveCount(0);
@@ -322,7 +322,7 @@ test("moving to another generation drops what the last one showed", async ({ pag
 
   await page.evaluate((id) => (window.location.hash = `#/generations/${id}`), "b".repeat(32));
 
-  // Three polls, 5 seconds apart, because a new generation can briefly read as missing.
+  // Five polls, 2 seconds apart, because a new generation can briefly read as missing.
   await expect(page.getByRole("alert")).toHaveText("There is no such generation.", { timeout: 15_000 });
   await expect(page.getByRole("heading", { name: "Done" })).toHaveCount(0);
 });
@@ -341,8 +341,9 @@ test("polling gives up with an error after repeated failures", async ({ page }) 
     return route.fulfill({ status: 502, body: "bad gateway" });
   });
 
-  for (let poll = 0; poll < 12; poll += 1) {
-    await page.clock.runFor(5_000);
+  // A minute of polls, 2 seconds apart.
+  for (let poll = 0; poll < 30; poll += 1) {
+    await page.clock.runFor(2_000);
     await expect.poll(() => failures).toBeGreaterThan(poll);
   }
 
@@ -369,7 +370,7 @@ test("a new generation that first reads as missing keeps showing progress", asyn
 
   await chooseAndGenerate(page);
   await expect.poll(() => polls).toBe(2);
-  await page.clock.runFor(5_000);
+  await page.clock.runFor(2_000);
 
   await expect(page.getByText("Reading the document")).toBeVisible();
   await expect(page.getByRole("alert")).toHaveCount(0);
@@ -386,13 +387,13 @@ test("one good poll restarts the count of failures", async ({ page }) => {
   let polls = 0;
   await page.route(`**/generations/${GENERATION}`, (route) => {
     polls += 1;
-    return polls === 12
+    return polls === 30
       ? route.fulfill({ json: backend.status })
       : route.fulfill({ status: 502, body: "bad gateway" });
   });
 
-  for (let poll = 0; poll < 23; poll += 1) {
-    await page.clock.runFor(5_000);
+  for (let poll = 0; poll < 59; poll += 1) {
+    await page.clock.runFor(2_000);
     await expect.poll(() => polls).toBeGreaterThan(poll);
   }
 
