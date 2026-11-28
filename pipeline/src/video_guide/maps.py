@@ -10,9 +10,9 @@ import re
 import subprocess
 import textwrap
 
-import jsonschema
+from pydantic import ValidationError
 
-from video_guide.schemas import VISUAL_SCHEMA
+from video_guide.schemas import Visual
 
 WIDTH, HEIGHT = 1920, 1080
 POINTS_PER_INCH = 72
@@ -210,11 +210,12 @@ def card_steps(card: dict) -> int:
 
 def _checked_visual(visual: dict) -> None:
     try:
-        jsonschema.validate(visual, VISUAL_SCHEMA)
-    except jsonschema.ValidationError as error:
-        # Its text quotes the visual, so only the path and the failed keyword are kept.
-        where = "/".join(str(step) for step in error.absolute_path) or "its top"
-        failed = f"at {where} ({error.validator})"
+        Visual.model_validate(visual)
+    except ValidationError as error:
+        # Its text quotes the visual, so only the path and the failed check are kept.
+        first = error.errors(include_input=False, include_url=False)[0]
+        where = "/".join(str(step) for step in first["loc"]) or "its top"
+        failed = f"at {where} ({first['type']})"
         raise MapError(f"The visual does not match its schema {failed}") from None
     problem = visual_problem(visual)
     if problem:

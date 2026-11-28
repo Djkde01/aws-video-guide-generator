@@ -3,17 +3,17 @@ from decimal import Decimal
 from pathlib import Path
 
 import pytest
+from conftest import PLAN_PASSED as PASSED
+from conftest import plan_review
 
 from video_guide import config
 from video_guide.cost import CostLedger, SpendLimitExceeded
 from video_guide.limits import Limits
 from video_guide.model_call import ModelResponseInvalid
 from video_guide.prompts import fill, load_prompt
-from video_guide.schemas import PLAN_REVIEW_SCHEMA, SERIES_SCHEMA
+from video_guide.schemas import PLAN_CRITERIA, PLAN_REVIEW_SCHEMA, SERIES_SCHEMA
 from video_guide.series import plan_series
 from video_guide.stage import StageError
-
-PASSED = json.dumps({"pass": True, "remarks": []})
 
 
 def ledger():
@@ -35,7 +35,17 @@ def plan(fake_bedrock, response, limits=config.DEFAULT_LIMITS):
 
 
 def review(*remarks):
-    return json.dumps({"pass": not remarks, "remarks": list(remarks)})
+    """A review leaving one criterion unmet per remark, in the rubric's order, the rest met."""
+    return plan_review(dict(zip(PLAN_CRITERIA, remarks, strict=False)))
+
+
+def unmet_of(result):
+    """The unmet criteria the evaluator wrote evidence for, as the remarks review takes."""
+    return [
+        {"video": c["video"], "evidence": c["evidence"]}
+        for c in result.criteria
+        if not c["met"] and not c.get("skipped")
+    ]
 
 
 def schema_of(request):
@@ -133,7 +143,7 @@ def test_the_request_states_the_limits_and_uses_the_series_schema(fake_bedrock):
 def test_every_call_the_evaluator_included_records_its_cost_under_the_document(fake_bedrock):
     costs = ledger()
     client = fake_bedrock(
-        videos(4), review({"video": 1, "change": "Narrow it"}), videos(4),
+        videos(4), review({"video": 1, "evidence": "Narrow it"}), videos(4),
         input_tokens=1_000, output_tokens=2_000,
     )  # fmt: skip
 
@@ -175,7 +185,7 @@ def test_a_plan_that_passes_its_checks_goes_to_the_evaluator_once(fake_bedrock):
     result = plan_series(client, ledger(), "doc", "El documento.", config.DEFAULT_LIMITS)
 
     assert [video.minutes for video in result.videos] == [4, 5]
-    assert result.remarks == []
+    assert unmet_of(result) == []
     assert result.rounds == 1
     assert result.passed is True
     evaluator = client.requests[1]
@@ -192,7 +202,7 @@ def test_a_plan_that_passes_its_checks_goes_to_the_evaluator_once(fake_bedrock):
 
 
 def test_a_remark_reruns_the_plan_with_that_feedback(fake_bedrock):
-    remark = {"video": 2, "change": "El video 2 repite el tema del video 1."}
+    remark = {"video": 2, "evidence": "El video 2 repite el tema del video 1."}
     client = fake_bedrock(videos(4, 5), review(remark), videos(4))
 
     result = plan_series(client, ledger(), "doc", "Text", config.DEFAULT_LIMITS)
@@ -207,7 +217,7 @@ def test_a_remark_reruns_the_plan_with_that_feedback(fake_bedrock):
     assert "<feedback>" in last_message(rerun)
     assert len(result.videos) == 1
     # The rerun is kept unevaluated; the remarks are what the evaluator said of the first plan.
-    assert (result.remarks, result.rounds) == ([remark], 2)
+    assert (unmet_of(result), result.rounds) == ([remark], 2)
     assert (result.passed, result.revised) == (False, True)
 
 
@@ -224,7 +234,7 @@ def test_a_failed_code_check_reruns_with_its_reason_and_skips_the_evaluator(fake
 
 
 def test_a_fail_without_remarks_keeps_the_plan_and_records_the_fail(fake_bedrock):
-    client = fake_bedrock(videos(4), json.dumps({"pass": False, "remarks": []}))
+    client = fake_bedrock(videos(4), json.dumps({"criteria": []}))
 
     result = plan_series(client, ledger(), "doc", "Text", config.DEFAULT_LIMITS)
 
@@ -232,13 +242,13 @@ def test_a_fail_without_remarks_keeps_the_plan_and_records_the_fail(fake_bedrock
     assert len(client.requests) == 2
     assert [video.minutes for video in result.videos] == [4]
     assert result.passed is False
-    assert result.remarks == []
+    assert unmet_of(result) == []
     assert result.rounds == 1
 
 
 # AC-evaluator-one-round: the evaluator reads one plan, and its remarks rerun it once, unevaluated.
 
-REMARK = {"video": 1, "change": "Acota el tema."}
+REMARK = {"video": 1, "evidence": "Acota el tema."}
 
 
 def test_one_round_a_plan_the_evaluator_passes_is_kept_with_no_rerun(fake_bedrock):
@@ -247,7 +257,7 @@ def test_one_round_a_plan_the_evaluator_passes_is_kept_with_no_rerun(fake_bedroc
     result = plan_series(client, ledger(), "doc", "Text", config.DEFAULT_LIMITS)
 
     assert len(client.requests) == 2
-    assert (result.passed, result.rounds, result.revised, result.remarks) == (True, 1, False, [])
+    assert (result.passed, result.rounds, result.revised, unmet_of(result)) == (True, 1, False, [])
 
 
 def test_one_round_remarks_rerun_the_plan_once_and_the_rerun_is_never_evaluated(fake_bedrock):
@@ -259,7 +269,7 @@ def test_one_round_remarks_rerun_the_plan_once_and_the_rerun_is_never_evaluated(
         SERIES_SCHEMA, PLAN_REVIEW_SCHEMA, SERIES_SCHEMA,
     ]  # fmt: skip
     assert [video.minutes for video in result.videos] == [6]
-    assert (result.passed, result.rounds, result.revised, result.remarks) == (
+    assert (result.passed, result.rounds, result.revised, unmet_of(result)) == (
         False,
         2,
         True,
@@ -274,7 +284,7 @@ def test_one_round_a_rerun_failing_its_code_checks_keeps_the_evaluated_plan(fake
 
     assert len(client.requests) == 3
     assert [video.minutes for video in result.videos] == [4]
-    assert (result.passed, result.rounds, result.revised, result.remarks) == (
+    assert (result.passed, result.rounds, result.revised, unmet_of(result)) == (
         False,
         2,
         False,
@@ -293,12 +303,12 @@ def test_one_round_an_invalid_rerun_answer_keeps_the_evaluated_plan(fake_bedrock
 
 
 def test_one_round_a_fail_with_no_remarks_asks_nothing_more(fake_bedrock):
-    client = fake_bedrock(videos(4), json.dumps({"pass": False, "remarks": []}))
+    client = fake_bedrock(videos(4), json.dumps({"criteria": []}))
 
     result = plan_series(client, ledger(), "doc", "Text", config.DEFAULT_LIMITS)
 
     assert len(client.requests) == 2
-    assert (result.passed, result.rounds, result.revised, result.remarks) == (False, 1, False, [])
+    assert (result.passed, result.rounds, result.revised, unmet_of(result)) == (False, 1, False, [])
 
 
 def test_one_round_an_invalid_evaluator_answer_keeps_the_plan(fake_bedrock):
@@ -308,7 +318,7 @@ def test_one_round_an_invalid_evaluator_answer_keeps_the_plan(fake_bedrock):
 
     assert len(client.requests) == 2
     assert [video.minutes for video in result.videos] == [4]
-    assert (result.passed, result.rounds, result.remarks) == (False, 1, [])
+    assert (result.passed, result.rounds, unmet_of(result)) == (False, 1, [])
 
 
 def test_one_round_a_plan_makes_at_most_4_plan_calls_and_1_evaluator_call(fake_bedrock):
@@ -325,12 +335,91 @@ def test_one_round_a_plan_makes_at_most_4_plan_calls_and_1_evaluator_call(fake_b
     assert (result.rounds, result.revised) == (4, True)
 
 
+# AC-evaluator-binary: the review answers each rubric criterion with 1 or 0 and one line of
+# evidence; code computes the score, and any unmet criterion reruns the plan once.
+
+
+def test_binary_score_every_criterion_met_passes_with_the_full_score(fake_bedrock):
+    client = fake_bedrock(videos(4), plan_review())
+
+    result = plan_series(client, ledger(), "doc", "Text", config.DEFAULT_LIMITS)
+
+    assert len(client.requests) == 2
+    assert (result.passed, result.score) == (True, {"met": 4, "total": 4})
+    assert [(c["id"], c["met"]) for c in result.criteria] == [(c, 1) for c in PLAN_CRITERIA]
+
+
+def test_binary_score_an_unmet_criterion_reruns_once_with_its_evidence(fake_bedrock):
+    unmet = {"distinct_topics": {"video": 2, "evidence": "El video 2 repite el tema del 1."}}
+    client = fake_bedrock(videos(4, 5), plan_review(unmet), videos(4))
+
+    result = plan_series(client, ledger(), "doc", "Text", config.DEFAULT_LIMITS)
+
+    assert [schema_of(request) for request in client.requests] == [
+        SERIES_SCHEMA, PLAN_REVIEW_SCHEMA, SERIES_SCHEMA,
+    ]  # fmt: skip
+    feedback = last_message(client.requests[2])
+    assert "Video 2 (distinct_topics): El video 2 repite el tema del 1." in feedback
+    # The other criteria were met, so the feedback names only the unmet one.
+    assert "Se cumple" not in feedback
+    # Still one round: the rerun is kept and never evaluated; the score is of the plan it read.
+    assert (result.passed, result.revised, result.score) == (False, True, {"met": 3, "total": 4})
+    assert {"id": "distinct_topics", "video": 2, "met": 0} == {
+        key: value
+        for key, value in result.criteria[1].items()
+        if key != "evidence"
+    }
+
+
+def test_binary_score_a_skipped_criterion_counts_as_not_met_and_says_so(fake_bedrock):
+    client = fake_bedrock(videos(4), plan_review(skip=("title_names_topic",)))
+
+    result = plan_series(client, ledger(), "doc", "Text", config.DEFAULT_LIMITS)
+
+    assert (result.passed, result.score) == (False, {"met": 3, "total": 4})
+    assert result.criteria[3] == {"id": "title_names_topic", "met": 0, "skipped": True}
+    # A skipped criterion has no evidence to act on, so it asks no rerun.
+    assert (len(client.requests), result.revised) == (2, False)
+
+
+def test_binary_score_a_criterion_answered_twice_is_met_only_when_both_answers_say_so(fake_bedrock):
+    answer = json.loads(plan_review())
+    answer["criteria"].append(
+        {"id": "topic_in_document", "video": 1, "evidence": "No está en el documento.", "met": 0}
+    )
+    client = fake_bedrock(videos(4), json.dumps(answer), videos(4))
+
+    result = plan_series(client, ledger(), "doc", "Text", config.DEFAULT_LIMITS)
+
+    assert result.score == {"met": 3, "total": 4}
+    assert result.criteria[0]["evidence"] == "No está en el documento."
+
+
+def test_binary_score_the_review_names_the_rubric_criteria_and_writes_no_total():
+    entry = PLAN_REVIEW_SCHEMA["properties"]["criteria"]["items"]
+    assert list(PLAN_REVIEW_SCHEMA["properties"]) == ["criteria"]
+    assert entry["properties"]["id"]["enum"] == PLAN_CRITERIA
+    assert entry["properties"]["met"] == {"type": "integer", "enum": [0, 1]}
+    assert list(entry["properties"]) == ["id", "video", "evidence", "met"]
+    # The rubric names each id beside the number of its problem.
+    rubric = " ".join(load_prompt("plan-evaluator").split())
+    assert ", ".join(f"{n} {c}" for n, c in enumerate(PLAN_CRITERIA, start=1)) in rubric
+
+
+def test_binary_score_an_invalid_review_keeps_the_plan_with_no_score(fake_bedrock):
+    client = fake_bedrock(videos(4), json.dumps({"criteria": [{"id": "x", "met": 1}]}))
+
+    result = plan_series(client, ledger(), "doc", "Text", config.DEFAULT_LIMITS)
+
+    assert (result.passed, result.score, result.criteria) == (False, None, [])
+
+
 def test_the_evaluator_schema_closes_its_objects():
     assert PLAN_REVIEW_SCHEMA["additionalProperties"] is False
-    assert PLAN_REVIEW_SCHEMA["required"] == ["pass", "remarks"]
-    remark = PLAN_REVIEW_SCHEMA["properties"]["remarks"]["items"]
-    assert remark["additionalProperties"] is False
-    assert remark["required"] == ["video", "change"]
+    assert PLAN_REVIEW_SCHEMA["required"] == ["criteria"]
+    entry = PLAN_REVIEW_SCHEMA["properties"]["criteria"]["items"]
+    assert entry["additionalProperties"] is False
+    assert entry["required"] == ["id", "video", "evidence", "met"]
 
 
 # The catalog of settings the video package draws, read here apart from the pipeline's own reader.

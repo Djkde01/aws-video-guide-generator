@@ -31,7 +31,7 @@ When this page and the linter configuration disagree, the configuration wins and
 ## Generated content
 
 - Technical facts come only from the document. Anecdotes are fictional, and they are never attributed to real people or companies.
-- Validate model output against its schema, then verify quotes in code. Model output is untrusted input.
+- Model output is untrusted input. Each output is a Pydantic model in `schemas.py`, the only source of the schema sent and of its validation (`model_call.call_structured`); a limit Bedrock refuses is a validator, left out of the schema sent. Then verify quotes in code.
 
 ## Commits
 

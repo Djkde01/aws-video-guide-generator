@@ -9,6 +9,7 @@ from pathlib import Path
 
 import jsonschema
 import pytest
+from conftest import PLAN_PASSED
 
 from video_guide import catalog, config, prompts
 from video_guide.cost import CostLedger
@@ -23,7 +24,7 @@ from video_guide.step_config import step_config
 
 PIPELINE = Path(__file__).parents[1]
 PLAN_PROMPTS = ("plan", "plan-feedback", "plan-evaluator")
-PASSED = json.dumps({"pass": True, "remarks": []})
+PASSED = PLAN_PASSED
 ONE_VIDEO = json.dumps({"videos": [{"title": "T", "summary": "S", "minutes": 4}]})
 HEADER_FIELDS = ("name", "description", "inputs", "outputs", "version")
 # Names of model families and their makers, which only a file under prompts/models/ may hold.

@@ -1,14 +1,15 @@
-"""One structured model call: guarded by spend, recorded as cost, validated against a schema."""
+"""One structured model call: guarded by spend, recorded as cost, validated by its model."""
 
 import json
 import re
 from typing import Any
 
-import jsonschema
+from pydantic import BaseModel, ValidationError
 
 from video_guide import config
 from video_guide.cost import CostLedger
 from video_guide.prompts import with_model_rules
+from video_guide.schemas import bedrock_schema
 
 # Tokens are estimated at this many characters each, on the cautious side, for the spend guard.
 CHARACTERS_PER_TOKEN = 3
@@ -39,7 +40,7 @@ def call_structured(
     *,
     system: str,
     user: str,
-    schema: dict,
+    model: type[BaseModel],
     schema_name: str,
     max_tokens: int,
     history: tuple[tuple[str, str], ...] = (),
@@ -47,7 +48,9 @@ def call_structured(
     """Ask once. Each history entry is an earlier answer and the reply to it, sent after user.
 
     The configured model family's rules follow the system prompt, here, where every call passes.
+    The model's schema is sent, and the model validates the answer, which comes back as written.
     """
+    schema = bedrock_schema(model)
     system = with_model_rules(system)
     messages = [{"role": "user", "content": [{"text": user}]}]
     for answer, reply in history:
@@ -79,8 +82,28 @@ def call_structured(
         raise ModelResponseInvalid(f"The model stopped with {response['stopReason']}")
     text = "".join(block.get("text", "") for block in response["output"]["message"]["content"])
     try:
-        result = json.loads(text)
-        jsonschema.validate(result, schema)
-    except (json.JSONDecodeError, jsonschema.ValidationError) as error:
-        raise ModelResponseInvalid(f"The response does not match {schema_name}") from error
-    return result
+        model.model_validate_json(text)
+    except ValidationError as error:
+        # Not chained: the validation error's text holds the answer, which a traceback prints.
+        raise ModelResponseInvalid(
+            f"The response does not match {schema_name}: {_problems(error)}"
+        ) from None
+    return json.loads(text)
+
+
+def _problems(error: ValidationError) -> str:
+    """Where and why an answer fails its model, never the answer's text: it may quote the
+    document, and this message reaches the logs and the fragments.
+
+    A key the model added is its text too, so it reads as <extra>; the path above it is made of
+    the model's field names and positions.
+    """
+    problems = error.errors(include_input=False, include_url=False, include_context=False)
+
+    def where(problem: dict) -> str:
+        steps = [str(step) for step in problem["loc"]]
+        if problem["type"] == "extra_forbidden":
+            steps[-1] = "<extra>"
+        return "/".join(steps) or "top"
+
+    return "; ".join(f"{where(problem)} ({problem['msg']})" for problem in problems[:3])

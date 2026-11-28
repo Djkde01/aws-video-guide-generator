@@ -165,11 +165,14 @@ def plan(event: dict, _context: object) -> dict:
     # What the API reads per video; the summaries, minutes, settings and protagonists stay in
     # plan.json.
     listed = [{key: v[key] for key in ("video_id", "title", "position", "total")} for v in videos]
+    # The evidence is the model's text and may quote the document: the status API reads only
+    # passed and score (progress.py).
     evaluator = {
         "passed": series.passed,
+        "score": series.score,
         "rounds": series.rounds,
         "revised": series.revised,
-        "remarks": series.remarks,
+        "criteria": series.criteria,
     }
     data = {"videos": listed, "evaluator": evaluator, "prompts": step_config()["plan"]["prompts"]}
     write_meta(s3, document_id, "plan", data)
@@ -215,10 +218,11 @@ def script(event: dict, _context: object) -> dict:
     write_json(s3, script_key, written.script)
     evaluator = {
         "passed": written.passed,
+        "score": written.score,
         "rounds": written.rounds,
         "kept_round": written.kept_round,
         "revised": written.revised,
-        "remarks": written.remarks,
+        "criteria": written.criteria,
     }
     scenes = [cycle["situation"]["scene"] for cycle in written.script["cycles"]]
     write_meta(

@@ -6,7 +6,7 @@ from decimal import Decimal
 from pathlib import Path
 
 import pytest
-from conftest import SCRIPT_PASSED
+from conftest import SCRIPT_PASSED, script_review
 from test_script import DOCUMENT, video, with_words
 
 from video_guide import config
@@ -108,10 +108,10 @@ def test_the_bench_reports_how_many_scripts_the_evaluator_passed_and_their_round
     fake_bedrock, recorded
 ):
     good, short = scripts(recorded)
-    failed = json.dumps(
-        {"pass": False, "remarks": [{"cycle": 1, "beat": "situation", "change": "x"}]}
-    )
-    # Run 1 passes its one review. Runs 2 and 3 fail it, and keep the rewrite its remark asked.
+    unmet = {"cycle": 1, "beat": "situation", "evidence": "x"}
+    failed = script_review({"situation_pictured": unmet})
+    # Run 1 passes its one review. Runs 2 and 3 meet 4 of its 5 criteria, and keep the rewrite
+    # the unmet one asked.
     # Run 4 is short in every answer, so it is rejected and never reviewed.
     client = fake_bedrock(
         *[json.dumps(good)] * 5,
@@ -129,19 +129,53 @@ def test_the_bench_reports_how_many_scripts_the_evaluator_passed_and_their_round
     assert guide["accepted"] == 2
     assert guide["evaluator_passed"] == 1
     assert guide["rounds_per_script"] == 1.5
+    # The criteria met over every criterion of the accepted scripts' reviews.
+    assert guide["evaluator_score"] == {"met": 9, "total": 10}
     assert other["accepted"] == 1
     assert other["evaluator_passed"] == 0
     assert other["rounds_per_script"] == 2
+    assert other["evaluator_score"] == {"met": 4, "total": 5}
     # Overall, over the 3 accepted scripts: the rejected one was never reviewed.
     assert report["evaluator_passed"] == 1
+    assert report["evaluator_score"] == {"met": 13, "total": 15}
     assert report["rounds_per_script"] == pytest.approx(5 / 3)
     # Each script is reviewed at most once.
     assert len(client.review_requests) == 3
     table = report_markdown(report)
-    assert "Evaluator passed 1 of 3 accepted scripts, 1.7 rounds per script." in table
-    assert "| Evaluator passed | Rounds per script |" in table
-    assert "| 1/2 | 1.5 |" in table
-    assert "| 0/1 | 2.0 |" in table
+    assert (
+        "Evaluator passed 1 of 3 accepted scripts, 1.7 rounds per script, 13 of 15 criteria met."
+        in table
+    )
+    assert "| Evaluator passed | Rounds per script | Criteria met | Cost USD |" in table
+    assert "| 1/2 | 1.5 | 9/10 |" in table
+    assert "| 0/1 | 2.0 | 4/5 |" in table
+
+
+def test_a_report_from_before_the_score_still_reads_and_checks():
+    report = {
+        "runs": 1,
+        "cost_usd": "0.01",
+        "evaluator_passed": 1,
+        "rounds_per_script": 1.0,
+        "documents": [
+            {
+                "name": "guide",
+                "runs": 1,
+                "accepted": 1,
+                "rejection_rate": {},
+                "failed": {},
+                "words": None,
+                "cycles": None,
+                "calls_per_script": 2.0,
+                "evaluator_passed": 1,
+                "rounds_per_script": 1.0,
+                "cost_usd": "0.01",
+            }
+        ],
+    }
+
+    assert "| 1/1 | 1.0 | n/a | 0.01 |" in report_markdown(report)
+    assert check_report(report, max_usd=Decimal("0.5"), min_runs=1) == []
 
 
 def test_a_bench_that_accepts_nothing_states_no_rounds(fake_bedrock, recorded):
@@ -156,7 +190,8 @@ def test_a_bench_that_accepts_nothing_states_no_rounds(fake_bedrock, recorded):
     assert document["rounds_per_script"] is None
     assert report["evaluator_passed"] == 0
     assert report["rounds_per_script"] is None
-    assert "| 0/0 | n/a |" in report_markdown(report)
+    assert document["evaluator_score"] == {"met": 0, "total": 0}
+    assert "| 0/0 | n/a | 0/0 |" in report_markdown(report)
 
 
 def test_the_check_passes_a_report_with_enough_runs_under_the_limit():

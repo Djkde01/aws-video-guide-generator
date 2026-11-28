@@ -73,6 +73,8 @@ def _bench_case(
     deviations, cycles, calls, rounds = [], [], [], []
     cost = Decimal(0)
     done = dropped = passed = 0
+    # Criteria met over criteria answered, over accepted scripts whose review could be read.
+    score = {"met": 0, "total": 0}
     stopped = None
 
     def report() -> dict:
@@ -99,6 +101,7 @@ def _bench_case(
             "calls_per_script": sum(calls) / done,
             # Over accepted scripts only: a rejected one never reached a verdict to keep.
             "evaluator_passed": passed,
+            "evaluator_score": dict(score),
             "rounds_per_script": sum(rounds) / len(rounds) if rounds else None,
             "cost_usd": str(cost),
         }
@@ -140,6 +143,8 @@ def _bench_case(
             if written is not None:
                 dropped += len(written.quotes_dropped)
                 passed += written.passed
+                for key in score:
+                    score[key] += written.score[key] if written.score else 0
                 rounds.append(written.rounds)
                 words = sum(len(s.split()) for s in script.narrated_segments(written.script))
                 deviations.append(round((words - target) / target, 3))
@@ -157,6 +162,10 @@ def _total(documents: list[dict], max_usd: Decimal, stopped: str | None) -> dict
         "runs": sum(document["runs"] for document in documents),
         "cost_usd": str(sum((Decimal(document["cost_usd"]) for document in documents), Decimal(0))),
         "evaluator_passed": sum(document["evaluator_passed"] for document in documents),
+        "evaluator_score": {
+            key: sum(document["evaluator_score"][key] for document in documents)
+            for key in ("met", "total")
+        },
         "rounds_per_script": rounds / accepted if accepted else None,
         "max_usd": str(max_usd),
         "stopped": stopped,
@@ -223,8 +232,11 @@ def report_markdown(report: dict) -> str:
         accepted = sum(d["accepted"] for d in report["documents"])
         rounds = report["rounds_per_script"]
         evaluated = f"Evaluator passed {report['evaluator_passed']} of {accepted} accepted " + (
-            f"scripts, {rounds:.1f} rounds per script." if rounds is not None else "scripts."
+            f"scripts, {rounds:.1f} rounds per script" if rounds is not None else "scripts"
         )
+        # A report from before the score says nothing of it.
+        score = report.get("evaluator_score")
+        evaluated += f", {score['met']} of {score['total']} criteria met." if score else "."
     lines = [
         f"Runs: {report['runs']}. Cost: {report['cost_usd']} USD.",
         evaluated,
@@ -235,8 +247,8 @@ def report_markdown(report: dict) -> str:
         "",
         "| Document | Accepted | First answer rejected | Failed | Words off target "
         "(mean, worst) | Cycles (mean, min, max) | Quotes dropped | Calls per script | "
-        "Evaluator passed | Rounds per script | Cost USD |",
-        "|---|---|---|---|---|---|---|---|---|---|---|",
+        "Evaluator passed | Rounds per script | Criteria met | Cost USD |",
+        "|---|---|---|---|---|---|---|---|---|---|---|---|",
     ]
     for d in report["documents"]:
         words = (
@@ -250,12 +262,15 @@ def report_markdown(report: dict) -> str:
         failed = ", ".join(f"{rule} {count}" for rule, count in d["failed"].items())
         passed = f"{d['evaluator_passed']}/{d['accepted']}" if "evaluator_passed" in d else None
         rounds = d.get("rounds_per_script")
+        score = d.get("evaluator_score")
+        met = f"{score['met']}/{score['total']}" if score else "n/a"
         lines.append(
             f"| {d['name']} | {d['accepted']}/{d['runs']} | {rejected or 'none'} | "
             f"{failed or 'none'} | {words or 'n/a'} | {counts or 'n/a'} | "
             f"{d.get('quotes_dropped', 0)} | "
             f"{d['calls_per_script']:.1f} | "
             f"{passed or 'n/a'} | {'n/a' if rounds is None else f'{rounds:.1f}'} | "
+            f"{met} | "
             f"{d['cost_usd']} |"
         )
     return "\n".join(lines) + "\n"

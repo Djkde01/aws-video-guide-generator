@@ -2,6 +2,7 @@ import json
 from decimal import Decimal
 
 import pytest
+from conftest import script_review
 from test_handlers import DOCUMENT as HANDLER_DOCUMENT
 from test_handlers import (
     PLANNED,
@@ -142,11 +143,11 @@ def test_a_rewrite_for_remarks_that_invents_a_quote_keeps_the_evaluated_script(
     rewrite = json.loads(recorded("script_cycles"))
     rewrite["cycles"][3]["concept"]["point"] = "The rewrite's point."
     invented(rewrite["cycles"])
-    remark = {"cycle": 4, "beat": "concept", "change": "Say why it matters."}
+    remark = {"cycle": 4, "beat": "concept", "evidence": "Say why it matters."}
     # The first script passes its checks but not the evaluator; its one rewrite invents a quote.
     client = fake_bedrock(
         *(json.dumps(answer) for answer in (first, rewrite)),
-        reviews=[json.dumps({"pass": False, "remarks": [remark]})],
+        reviews=[script_review({"concept_fits_situation": remark})],
     )
     planned = PlannedVideo(title="El ciclo", summary="De la prueba al commit.", minutes=5)
 

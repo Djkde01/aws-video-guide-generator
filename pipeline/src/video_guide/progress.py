@@ -73,7 +73,7 @@ def _percent(fraction: float) -> int:
 
 
 def _evaluator(data: dict) -> dict | None:
-    # Only the verdict and score: remarks are model text and may quote the document.
+    # Only the verdict and score: the criteria's evidence is model text and may quote the document.
     found = data.get("evaluator")
     return {"passed": found.get("passed"), "score": found.get("score")} if found else None
 

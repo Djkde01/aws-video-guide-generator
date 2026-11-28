@@ -3,11 +3,43 @@ import pathlib
 
 import pytest
 
+from video_guide.schemas import PLAN_CRITERIA, SCRIPT_CRITERIA
+
 FIXTURES = pathlib.Path(__file__).parent / "fixtures"
 
+# Where a met criterion's evidence points: the series, or the opener.
+PLAN_WHERE = {"video": 0}
+SCRIPT_WHERE = {"cycle": 0, "beat": "opener"}
 
-# The script evaluator's answer when it has nothing to change.
-SCRIPT_PASSED = json.dumps({"pass": True, "remarks": []})
+
+def review_of(criteria, where, unmet=None, skip=()):
+    """An evaluator's answer: every criterion met, except each id unmet maps to its location and
+    evidence, and those in skip, left out."""
+    unmet = unmet or {}
+    return json.dumps(
+        {
+            "criteria": [
+                {"id": c, **unmet[c], "met": 0}
+                if c in unmet
+                else {"id": c, **where, "evidence": "Se cumple.", "met": 1}
+                for c in criteria
+                if c not in skip
+            ]
+        }
+    )
+
+
+def plan_review(unmet=None, skip=()):
+    return review_of(PLAN_CRITERIA, PLAN_WHERE, unmet, skip)
+
+
+def script_review(unmet=None, skip=()):
+    return review_of(SCRIPT_CRITERIA, SCRIPT_WHERE, unmet, skip)
+
+
+# The evaluators' answers when they have nothing to change.
+PLAN_PASSED = plan_review()
+SCRIPT_PASSED = script_review()
 
 
 def schema_name(request: dict) -> str:

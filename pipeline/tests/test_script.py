@@ -5,18 +5,19 @@ import re
 from decimal import Decimal
 
 import pytest
+from conftest import script_review
 from test_handlers import DOCUMENT as HANDLER_DOCUMENT
 from test_handlers import PLANNED, SCRIPT_PASSED, fake_aws, store_plan, video_state
 from test_handlers import recorded_script as handler_script
 
-from video_guide import config
+from video_guide import config, schemas
 from video_guide.catalog import FALLBACK_SETTING, SETTINGS
 from video_guide.cost import CostLedger
 from video_guide.handlers import steps
 from video_guide.model_call import ModelResponseInvalid
 from video_guide.prompts import fill, load_prompt
 from video_guide.scenes import default_props
-from video_guide.schemas import script_schema
+from video_guide.schemas import SCRIPT_CRITERIA, script_schema
 from video_guide.script import (
     BEATS,
     MAX_CYCLE_WORDS,
@@ -735,12 +736,23 @@ def test_the_model_runs_at_the_configured_temperature(fake_bedrock, script):
 # One loop: generate, code checks, then the evaluator once, each rewrite from one feedback message.
 
 
-def remark(cycle, beat, change):
-    return {"cycle": cycle, "beat": beat, "change": change}
+def remark(cycle, beat, evidence):
+    """An unmet criterion's location and evidence, as the evaluator writes them."""
+    return {"cycle": cycle, "beat": beat, "evidence": evidence}
 
 
 def review(*remarks):
-    return json.dumps({"pass": not remarks, "remarks": list(remarks)})
+    """A review leaving one criterion unmet per remark, in the rubric's order, the rest met."""
+    return script_review(dict(zip(SCRIPT_CRITERIA, remarks, strict=False)))
+
+
+def unmet_of(result):
+    """The unmet criteria the evaluator wrote evidence for, as remark gives them."""
+    return [
+        {key: c[key] for key in ("cycle", "beat", "evidence")}
+        for c in result.criteria
+        if not c["met"] and not c.get("skipped")
+    ]
 
 
 def looped(fake_bedrock, *answers, reviews=(), document=DOCUMENT):
@@ -778,7 +790,7 @@ def test_loop_an_accepted_script_makes_one_generation_and_one_evaluator_call(fak
     assert script["cycles"][1]["consequence"]["narration"] in user
     assert script["closing"]["cta"] in user
     assert evaluated["modelId"] == config.SCRIPT_MODEL_ID
-    assert (result.passed, result.rounds, result.remarks, result.findings) == (True, 1, [], [])
+    assert (result.passed, result.rounds, unmet_of(result), result.findings) == (True, 1, [], [])
     assert words_of(result.script) == words_of(script)
 
 
@@ -833,7 +845,7 @@ def test_loop_an_evaluator_remark_rewrites_only_its_beat(fake_bedrock, script):
     assert cycles[1]["situation"]["narration"].startswith("Además, alguien sube un cambio roto.")
     # The rewrite is kept unevaluated; the fragment keeps what the evaluator said.
     assert (result.passed, result.rounds) == (False, 2)
-    assert result.remarks == [remark(2, "situation", change)]
+    assert unmet_of(result) == [remark(2, "situation", change)]
 
 
 def test_loop_a_remark_on_the_closing_rewrites_only_the_closing(fake_bedrock, script):
@@ -901,7 +913,8 @@ def test_loop_a_rewrite_with_another_cycle_count_is_taken_whole(fake_bedrock, sc
 # never reads. Term findings and remarks are recorded, never rejections: turning clarity rules
 # into rejections dropped the real bench from 9 of 10 to 3 of 10 on 2026-11-19.
 
-FAILED = review(remark(3, "concept", "El concepto no explica la situación."))
+FAILED_REMARK = remark(3, "concept", "El concepto no explica la situación.")
+FAILED = review(FAILED_REMARK)
 
 
 def test_one_round_a_script_the_evaluator_passes_is_kept_with_no_rewrite(fake_bedrock, script):
@@ -933,8 +946,8 @@ def test_one_round_remarks_ask_one_rewrite_that_is_kept_and_never_evaluated(fake
     assert "El concepto no explica la situación." in feedback and '"DWP"' in feedback
     assert result.script["cycles"][2] == rewrite["cycles"][2]
     assert (result.rounds, result.kept_round, result.revised) == (2, 2, True)
-    # passed is the evaluator's verdict on the script it read; remarks are what it said.
-    assert (result.passed, result.remarks) == (False, json.loads(FAILED)["remarks"])
+    # passed is the evaluator's verdict on the script it read; its criteria are what it said.
+    assert (result.passed, unmet_of(result)) == (False, [FAILED_REMARK])
     assert result.findings == []
 
 
@@ -948,16 +961,18 @@ def test_one_round_a_rewrite_that_breaks_a_blocking_check_keeps_the_evaluated_sc
     assert (len(client.requests), len(client.review_requests)) == (2, 1)
     assert result.script["cycles"][2] == script["cycles"][2]
     assert (result.rounds, result.kept_round, result.revised) == (2, 1, False)
-    assert (result.passed, result.remarks) == (False, json.loads(FAILED)["remarks"])
+    assert (result.passed, unmet_of(result)) == (False, [FAILED_REMARK])
 
 
 def test_one_round_a_fail_with_no_remarks_asks_nothing_more(fake_bedrock, script):
-    silent = json.dumps({"pass": False, "remarks": []})
+    # Every criterion skipped: each counts as not met, and none has evidence to act on.
+    silent = json.dumps({"criteria": []})
 
     client, result = looped(fake_bedrock, script, reviews=[silent])
 
     assert (len(client.requests), len(client.review_requests)) == (1, 1)
-    assert (result.passed, result.remarks, result.rounds, result.revised) == (False, [], 1, False)
+    assert (result.passed, unmet_of(result), result.rounds, result.revised) == (False, [], 1, False)
+    assert result.score == {"met": 0, "total": len(SCRIPT_CRITERIA)}
 
 
 def test_one_round_an_invalid_evaluator_answer_keeps_the_script_and_records_it(
@@ -967,7 +982,7 @@ def test_one_round_an_invalid_evaluator_answer_keeps_the_script_and_records_it(
 
     assert (len(client.requests), len(client.review_requests)) == (1, 1)
     assert words_of(result.script) == words_of(script)
-    assert (result.passed, result.remarks, result.rounds) == (False, [], 1)
+    assert (result.passed, result.criteria, result.score, result.rounds) == (False, [], None, 1)
     assert [finding["rule"] for finding in result.findings] == ["evaluator_invalid"]
 
 
@@ -1013,6 +1028,56 @@ def test_one_round_a_script_makes_at_most_4_script_calls_and_1_evaluator_call(fa
         client.review_requests[0], ensure_ascii=False
     )
     assert (result.rounds, result.kept_round, result.revised) == (4, 4, True)
+
+
+# AC-evaluator-binary: the review answers each rubric criterion with 1 or 0 and one line of
+# evidence; code computes the score, and any unmet criterion asks the one rewrite.
+
+
+def test_binary_score_every_criterion_met_passes_with_the_full_score(fake_bedrock, script):
+    client, result = looped(fake_bedrock, script)
+
+    assert (len(client.requests), len(client.review_requests)) == (1, 1)
+    assert (result.passed, result.score) == (True, {"met": 5, "total": 5})
+    assert [(c["id"], c["met"]) for c in result.criteria] == [(c, 1) for c in SCRIPT_CRITERIA]
+
+
+def test_binary_score_an_unmet_criterion_asks_one_rewrite_with_its_id_and_evidence(
+    fake_bedrock, script
+):
+    unmet = {"cycles_connect": remark(2, "situation", "No resuelve la consecuencia anterior.")}
+
+    client, result = looped(fake_bedrock, script, script, reviews=[script_review(unmet)])
+
+    # One evaluation, one rewrite of the part it names, never evaluated again.
+    assert (len(client.requests), len(client.review_requests)) == (2, 1)
+    feedback = feedback_of(client, 1)
+    assert "cycle 2 situation (cycles_connect): No resuelve la consecuencia anterior." in feedback
+    assert "Se cumple" not in feedback
+    assert parts_asked(feedback) == {"cycle 2 situation"}
+    assert (result.passed, result.score, result.revised) == (False, {"met": 4, "total": 5}, True)
+    assert result.criteria[3] == {"id": "cycles_connect", **unmet["cycles_connect"], "met": 0}
+
+
+def test_binary_score_a_skipped_criterion_counts_as_not_met_and_says_so(fake_bedrock, script):
+    client, result = looped(
+        fake_bedrock, script, reviews=[script_review(skip=("natural_spanish",))]
+    )
+
+    assert (result.passed, result.score) == (False, {"met": 4, "total": 5})
+    assert result.criteria[4] == {"id": "natural_spanish", "met": 0, "skipped": True}
+    # Nothing to act on: the script stands, and no rewrite is asked.
+    assert (len(client.requests), result.revised) == (1, False)
+
+
+def test_binary_score_the_review_names_the_rubric_criteria_and_writes_no_total():
+    schema = schemas.SCRIPT_REVIEW_SCHEMA
+    entry = schema["properties"]["criteria"]["items"]
+    assert list(schema["properties"]) == ["criteria"]
+    assert entry["properties"]["id"]["enum"] == SCRIPT_CRITERIA
+    assert list(entry["properties"]) == ["id", "cycle", "beat", "evidence", "met"]
+    rubric = " ".join(load_prompt("script-evaluator").split())
+    assert ", ".join(f"{n} {c}" for n, c in enumerate(SCRIPT_CRITERIA, start=1)) in rubric
 
 
 def test_loop_every_call_records_its_cost(fake_bedrock, script):

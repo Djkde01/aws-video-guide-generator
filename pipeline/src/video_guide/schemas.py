@@ -1,110 +1,202 @@
-"""JSON schemas for model output.
+"""The model's outputs as Pydantic models: each one generates the JSON schema sent to Bedrock and
+validates the answer (model_call.call_structured).
 
-Bedrock structured output requires additionalProperties: false on every object, and
-does not support numeric or length constraints, so limits are checked in code.
+Bedrock structured output requires additionalProperties: false on every object, and refuses
+length and range keywords, $ref and more than 12 optional properties. So a limit Bedrock refuses
+lives in its model as a validator, and bedrock_schema leaves it out of the schema sent. Limits
+that ask a rewrite of one part, such as word counts, stay code checks (script.py).
+
+Field order is the order the model writes them, and it matters: see Situation.
 """
 
-from video_guide.catalog import POSES, PROTAGONISTS, SETTINGS, props_in
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, create_model
+
+from video_guide.catalog import CATALOG
+
+# What a schema sent to Bedrock may hold, in the order it is written: the keywords the
+# hand-written schemas sent, which Bedrock accepted.
+SENT_KEYWORDS = (
+    "type",
+    "enum",
+    "properties",
+    "minItems",
+    "items",
+    "maxItems",
+    "required",
+    "additionalProperties",
+)
+# What Pydantic writes that is never sent: names, defaults, and the limits Bedrock refuses.
+LEFT_OUT = {"title", "default", "const", "$defs", "minLength", "maxLength", "minimum", "maximum"}
+
+
+class Closed(BaseModel):
+    """An object of a model answer: no field it does not name, and no type coerced."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+
+def _whole(value: object) -> object:
+    return int(value) if isinstance(value, float) and value.is_integer() else value
+
+
+# An integer as JSON Schema counts it, which the hand-written schemas validated with: 5.0 is one,
+# "5" is not.
+Integer = Annotated[int, BeforeValidator(_whole)]
+
+
+def bedrock_schema(model: type[BaseModel]) -> dict:
+    """The schema sent for a model: nested models inlined, and only the keywords Bedrock takes.
+
+    A keyword neither sent nor known to be left out fails here, so a new field type never sends
+    a schema Bedrock refuses, nor silently drops a constraint.
+    """
+    full = model.model_json_schema()
+    defs = full.get("$defs", {})
+
+    def sent(node: dict) -> dict:
+        if "$ref" in node:
+            return sent(defs[node["$ref"].rsplit("/", 1)[1]])
+        unknown = set(node) - set(SENT_KEYWORDS) - LEFT_OUT
+        if unknown:
+            raise ValueError(f"{model.__name__} uses {', '.join(sorted(unknown))}")
+        if "const" in node and "enum" not in node:
+            node = {**node, "enum": [node["const"]]}
+        out = {}
+        for key in SENT_KEYWORDS:
+            if key not in node:
+                continue
+            value = node[key]
+            if key == "properties":
+                value = {name: sent(child) for name, child in value.items()}
+            elif key == "items":
+                value = sent(value)
+            out[key] = value
+        return out
+
+    return sent(full)
+
+
+def _one_of(values: list) -> object:
+    return Literal[tuple(values)]
+
+
+def _setting(catalog: dict, name: str) -> dict:
+    """A setting of the catalog; an unknown one is its fallback, as catalog.props_in."""
+    by_id = {setting["id"]: setting for setting in catalog["settings"]}
+    return by_id.get(name, by_id[catalog["fallback"]])
+
 
 # setting and protagonist are optional: a plan without them falls back in code (series.py).
-SERIES_SCHEMA = {
-    "type": "object",
-    "properties": {
-        "videos": {
-            "type": "array",
-            "items": {
-                "type": "object",
-                "properties": {
-                    "title": {"type": "string"},
-                    "summary": {"type": "string"},
-                    "minutes": {"type": "integer"},
-                    "setting": {"type": "string", "enum": SETTINGS},
-                    "protagonist": {"type": "string", "enum": PROTAGONISTS},
-                },
-                "required": ["title", "summary", "minutes"],
-                "additionalProperties": False,
-            },
-        },
-    },
-    "required": ["videos"],
-    "additionalProperties": False,
-}
+def series_model(catalog: dict = CATALOG) -> type[Closed]:
+    """The plan of a series, choosing among the catalog's settings and protagonists."""
+    video = create_model(
+        "PlannedVideoAnswer",
+        __base__=Closed,
+        title=(str, ...),
+        summary=(str, ...),
+        minutes=(Integer, ...),
+        setting=(_one_of([s["id"] for s in catalog["settings"]]), None),
+        protagonist=(_one_of(catalog["protagonists"]), None),
+    )
+    return create_model("SeriesAnswer", __base__=Closed, videos=(list[video], ...))
 
-# The plan evaluator's answer: pass, or one remark per problem. video is the position of the video
-# it concerns, or 0 for the series as a whole.
-PLAN_REVIEW_SCHEMA = {
-    "type": "object",
-    "properties": {
-        "pass": {"type": "boolean"},
-        "remarks": {
-            "type": "array",
-            "items": {
-                "type": "object",
-                "properties": {
-                    "video": {"type": "integer"},
-                    "change": {"type": "string"},
-                },
-                "required": ["video", "change"],
-                "additionalProperties": False,
-            },
-        },
-    },
-    "required": ["pass", "remarks"],
-    "additionalProperties": False,
-}
+
+# An evaluator answers each numbered problem of its rubric (prompts/plan-evaluator.md and
+# script-evaluator.md) by an id named here, in the rubric's order: met is 1 when no part clearly
+# has that problem, else 0, with one line of evidence. It writes no total and no verdict: code
+# computes both (verdict). Each entry says where its evidence points, so an unmet criterion asks a
+# rewrite of that part only; the location comes before the evidence, and the evidence before met.
+PLAN_CRITERIA = [
+    "topic_in_document",
+    "distinct_topics",
+    "length_fits_material",
+    "title_names_topic",
+]
+SCRIPT_CRITERIA = [
+    "situation_pictured",
+    "concept_fits_situation",
+    "consequence_follows",
+    "cycles_connect",
+    "natural_spanish",
+]
+Met = Literal[0, 1]
+# One line a human reads to know what failed, so never empty.
+Evidence = Annotated[str, Field(min_length=1)]
+
+
+# video is the position of the video the evidence concerns, or 0 for the series as a whole.
+class PlanCriterion(Closed):
+    id: _one_of(PLAN_CRITERIA)
+    video: Integer = Field(ge=0)
+    evidence: Evidence
+    met: Met
+
+
+class PlanReview(Closed):
+    criteria: list[PlanCriterion]
+
+
+def verdict(review: dict, criteria: list[str]) -> dict:
+    """passed, score and each criterion's result, in the rubric's order, from a review.
+
+    A criterion answered twice is met only when every answer says so, and keeps an unmet answer's
+    evidence. One never answered counts as not met and says it was skipped.
+    """
+    results = []
+    for criterion in criteria:
+        answers = [entry for entry in review["criteria"] if entry["id"] == criterion]
+        if not answers:
+            results.append({"id": criterion, "met": 0, "skipped": True})
+            continue
+        unmet = [entry for entry in answers if entry["met"] != 1]
+        # met as a plain 0 or 1: the model's JSON may say true, which its model takes as 1.
+        results.append({**(unmet or answers)[0], "met": 0 if unmet else 1})
+    met = sum(result["met"] for result in results)
+    return {
+        "passed": met == len(criteria),
+        "score": {"met": met, "total": len(criteria)},
+        "criteria": results,
+    }
+
+
+def unmet_with_evidence(results: list[dict]) -> list[dict]:
+    """The unmet criteria a rewrite can act on: a skipped one has no evidence to follow."""
+    return [result for result in results if not result["met"] and not result.get("skipped")]
+
 
 # The map of a concept that names two or more parts. Every field is required, so the model always
 # states its kind, and the fields of the other kinds stay empty. maps.visual_problem checks that.
 # A node's or row's anchor is a phrase copied from the concept's narration, where it is named.
 VISUAL_KINDS = ["graph", "steps", "table"]
-VISUAL_SCHEMA = {
-    "type": "object",
-    "properties": {
-        "kind": {"type": "string", "enum": VISUAL_KINDS},
-        "nodes": {
-            "type": "array",
-            "items": {
-                "type": "object",
-                "properties": {
-                    "id": {"type": "string"},
-                    "label": {"type": "string"},
-                    "stage": {"type": "integer"},
-                    "anchor": {"type": "string"},
-                },
-                "required": ["id", "label", "stage", "anchor"],
-                "additionalProperties": False,
-            },
-        },
-        "edges": {
-            "type": "array",
-            "items": {
-                "type": "object",
-                "properties": {
-                    "source": {"type": "string"},
-                    "target": {"type": "string"},
-                },
-                "required": ["source", "target"],
-                "additionalProperties": False,
-            },
-        },
-        "columns": {"type": "array", "items": {"type": "string"}},
-        "rows": {
-            "type": "array",
-            "items": {
-                "type": "object",
-                "properties": {
-                    "cells": {"type": "array", "items": {"type": "string"}},
-                    "stage": {"type": "integer"},
-                    "anchor": {"type": "string"},
-                },
-                "required": ["cells", "stage", "anchor"],
-                "additionalProperties": False,
-            },
-        },
-    },
-    "required": ["kind", "nodes", "edges", "columns", "rows"],
-    "additionalProperties": False,
-}
+
+
+class Node(Closed):
+    id: str
+    label: str
+    stage: Integer
+    anchor: str
+
+
+class Edge(Closed):
+    source: str
+    target: str
+
+
+class Row(Closed):
+    cells: list[str]
+    stage: Integer
+    anchor: str
+
+
+class Visual(Closed):
+    kind: _one_of(VISUAL_KINDS)
+    nodes: list[Node]
+    edges: list[Edge]
+    columns: list[str]
+    rows: list[Row]
+
 
 # The vector scene of a situation, in its video's setting: the figure's mood, an optional companion,
 # an optional pose from the catalog, and the setting's props it shows, each in a state and with a
@@ -118,174 +210,133 @@ PANEL_SETTING = "office"
 PANEL_KINDS = ["tasks", "code", "result", "message", "review"]
 TASK_STATES = ["done", "failed", "pending"]
 OUTCOMES = ["success", "failure", "warning"]
-PANEL_SCHEMA = {
-    "type": "object",
-    "properties": {
-        "kind": {"type": "string", "enum": PANEL_KINDS},
-        "title": {"type": "string"},
-        "items": {
-            "type": "array",
-            "items": {
-                "type": "object",
-                "properties": {
-                    "text": {"type": "string"},
-                    "state": {"type": "string", "enum": TASK_STATES},
-                },
-                "required": ["text", "state"],
-                "additionalProperties": False,
-            },
-        },
-        "lines": {"type": "array", "items": {"type": "string"}},
-        "outcome": {"type": "string", "enum": OUTCOMES},
-        "text": {"type": "string"},
-    },
-    "required": ["kind", "title", "items", "lines", "outcome", "text"],
-    "additionalProperties": False,
-}
 
 
-def scene_schema(setting: str) -> dict:
+class PanelItem(Closed):
+    text: str
+    state: _one_of(TASK_STATES)
+
+
+class Panel(Closed):
+    kind: _one_of(PANEL_KINDS)
+    title: str
+    items: list[PanelItem]
+    lines: list[str]
+    outcome: _one_of(OUTCOMES)
+    text: str
+
+
+def scene_model(setting: str, catalog: dict = CATALOG) -> type[Closed]:
     """The scene the model may write in this setting: only its props, and their states.
 
-    A state is not tied to its prop here, which would take one schema per prop; code gives a prop
+    A state is not tied to its prop here, which would take one model per prop; code gives a prop
     a state it does not have its first one.
     """
-    props = props_in(setting)
+    props = _setting(catalog, setting)["props"]
     states = list(dict.fromkeys(state for prop in props for state in prop["states"]))
-    properties = {
-        "mood": {"type": "string", "enum": MOODS},
-        "companion": {"type": "string", "enum": COMPANIONS},
-        "pose": {"type": "string", "enum": POSES},
-        "props": {
-            "type": "array",
-            "items": {
-                "type": "object",
-                "properties": {
-                    "id": {"type": "string", "enum": [prop["id"] for prop in props]},
-                    "state": {"type": "string", "enum": states},
-                    "label": {"type": "string"},
-                },
-                "required": ["id", "state", "label"],
-                "additionalProperties": False,
-            },
-        },
+    prop = create_model(
+        "PropAnswer",
+        __base__=Closed,
+        id=(_one_of([p["id"] for p in props]), ...),
+        state=(_one_of(states), ...),
+        label=(str, ...),
+    )
+    fields = {
+        "mood": (_one_of(MOODS), ...),
+        "companion": (_one_of(COMPANIONS), ...),
+        "pose": (_one_of([pose["id"] for pose in catalog["poses"]]), None),
+        "props": (list[prop], ...),
     }
     if setting == PANEL_SETTING:
-        properties["panel"] = PANEL_SCHEMA
-    return {
-        "type": "object",
-        "properties": properties,
-        "required": ["mood", "companion", "props"],
-        "additionalProperties": False,
-    }
+        fields["panel"] = (Panel, None)
+    return create_model("SceneAnswer", __base__=Closed, **fields)
 
 
 CLOSING_KINDS = ["action", "achievement"]
 
 
+# The narration first, so each map part's anchor is copied from it.
+class Concept(Closed):
+    name: str
+    narration: str
+    point: str
+    map: Visual
+    quote: str
+
+
+class Consequence(Closed):
+    narration: str
+    statement: str
+
+
+# concepts lists the cycles' concept names the summary names, which its card shows. kind says what
+# the last line, cta, is: an action the document offers the viewer, or an achievement line naming
+# what the viewer now knows. It comes first, so the model decides before it writes the line.
+class Closing(Closed):
+    summary: str
+    concepts: list[str]
+    kind: _one_of(CLOSING_KINDS)
+    cta: str
+
+
+def script_model(
+    setting: str,
+    *,
+    min_cycles: int = 1,
+    max_cycles: int | None = None,
+    catalog: dict = CATALOG,
+) -> type[Closed]:
+    """The script of a video set in this setting, with between min_cycles and max_cycles cycles."""
+    # With narration as the only field, Mistral Large 3 often kept writing that string until
+    # max_tokens. A field after it ended that in 5 of 5 runs, so no narration is the last field
+    # of its beat.
+    situation = create_model(
+        "Situation",
+        __base__=Closed,
+        narration=(str, ...),
+        scene=(scene_model(setting, catalog), ...),
+    )
+    cycle = create_model(
+        "Cycle",
+        __base__=Closed,
+        situation=(situation, ...),
+        concept=(Concept, ...),
+        consequence=(Consequence, ...),
+    )
+    return create_model(
+        "ScriptAnswer",
+        __base__=Closed,
+        opener=(str, ...),
+        # Code checks that each is explained where the narration first says it.
+        terms=(list[str], ...),
+        cycles=(list[cycle], Field(min_length=min_cycles, max_length=max_cycles)),
+        closing=(Closing, ...),
+    )
+
+
 def script_schema(setting: str) -> dict:
-    """The script of a video set in this setting."""
-    return {
-        "type": "object",
-        "properties": {
-            "opener": {"type": "string"},
-            # Code checks that each is explained where the narration first says it.
-            "terms": {"type": "array", "items": {"type": "string"}},
-            "cycles": {
-                "type": "array",
-                "minItems": 1,
-                "items": {
-                    "type": "object",
-                    # With narration as the only field, Mistral Large 3 often kept writing that
-                    # string until max_tokens. A field after it ended that in 5 of 5 runs, so no
-                    # narration is the last field of its beat.
-                    "properties": {
-                        "situation": {
-                            "type": "object",
-                            "properties": {
-                                "narration": {"type": "string"},
-                                "scene": scene_schema(setting),
-                            },
-                            "required": ["narration", "scene"],
-                            "additionalProperties": False,
-                        },
-                        # The narration first, so each map part's anchor is copied from it.
-                        "concept": {
-                            "type": "object",
-                            "properties": {
-                                "name": {"type": "string"},
-                                "narration": {"type": "string"},
-                                "point": {"type": "string"},
-                                "map": VISUAL_SCHEMA,
-                                "quote": {"type": "string"},
-                            },
-                            "required": ["name", "narration", "point", "map", "quote"],
-                            "additionalProperties": False,
-                        },
-                        "consequence": {
-                            "type": "object",
-                            "properties": {
-                                "narration": {"type": "string"},
-                                "statement": {"type": "string"},
-                            },
-                            "required": ["narration", "statement"],
-                            "additionalProperties": False,
-                        },
-                    },
-                    "required": ["situation", "concept", "consequence"],
-                    "additionalProperties": False,
-                },
-            },
-            # concepts lists the cycles' concept names the summary names, which its card shows.
-            # kind says what the last line, cta, is: an action the document offers the viewer, or
-            # an achievement line naming what the viewer now knows. It comes first, so the model
-            # decides before it writes the line.
-            "closing": {
-                "type": "object",
-                "properties": {
-                    "summary": {"type": "string"},
-                    "concepts": {"type": "array", "items": {"type": "string"}},
-                    "kind": {"type": "string", "enum": CLOSING_KINDS},
-                    "cta": {"type": "string"},
-                },
-                "required": ["summary", "concepts", "kind", "cta"],
-                "additionalProperties": False,
-            },
-        },
-        "required": ["opener", "terms", "cycles", "closing"],
-        "additionalProperties": False,
-    }
+    """The schema of a script in this setting, before write_script bounds its cycles."""
+    return bedrock_schema(script_model(setting))
 
 
-# The script evaluator's answer: pass, or one remark per problem. cycle is the number of the
-# cycle it concerns, or 0 for the opener or the closing; beat names the part it concerns.
-SCRIPT_REVIEW_SCHEMA = {
-    "type": "object",
-    "properties": {
-        "pass": {"type": "boolean"},
-        "remarks": {
-            "type": "array",
-            "items": {
-                "type": "object",
-                "properties": {
-                    "cycle": {"type": "integer"},
-                    "beat": {
-                        "type": "string",
-                        "enum": [
-                            "opener",
-                            "situation",
-                            "concept",
-                            "consequence",
-                            "closing",
-                        ],
-                    },
-                    "change": {"type": "string"},
-                },
-                "required": ["cycle", "beat", "change"],
-                "additionalProperties": False,
-            },
-        },
-    },
-    "required": ["pass", "remarks"],
-    "additionalProperties": False,
-}
+REVIEW_BEATS = ["opener", "situation", "concept", "consequence", "closing"]
+
+
+# cycle is the number of the cycle the evidence concerns, or 0 for the opener or the closing;
+# beat names the part it concerns.
+class ScriptCriterion(Closed):
+    id: _one_of(SCRIPT_CRITERIA)
+    cycle: Integer = Field(ge=0)
+    beat: _one_of(REVIEW_BEATS)
+    evidence: Evidence
+    met: Met
+
+
+class ScriptReview(Closed):
+    criteria: list[ScriptCriterion]
+
+
+SERIES_SCHEMA = bedrock_schema(series_model())
+PLAN_REVIEW_SCHEMA = bedrock_schema(PlanReview)
+VISUAL_SCHEMA = bedrock_schema(Visual)
+SCRIPT_REVIEW_SCHEMA = bedrock_schema(ScriptReview)

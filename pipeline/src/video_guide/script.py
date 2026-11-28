@@ -8,11 +8,12 @@ mechanical.
 
 One loop: generate and run the code checks; a blocking finding asks a rewrite, at most
 MAX_REWRITES times. The first script that passes the blocking checks goes to the evaluator, once,
-and its remarks ask at most one more rewrite, which is never evaluated. Every rewrite carries
+which answers each rubric criterion with 1 or 0 and its evidence; code computes the score, and
+the unmet criteria ask at most one more rewrite, which is never evaluated. Every rewrite carries
 every finding in one feedback message. At most MAX_REWRITES + 2 script calls and one evaluator
 call. Only a blocking check still failing rejects the script; term findings and the evaluator's
-remarks stay open in the result. The script stays a plain validated dict, because it travels as
-JSON between pipeline steps.
+score and criteria stay in the result. The script stays a plain validated dict, because it travels
+as JSON between pipeline steps.
 """
 
 import copy
@@ -61,7 +62,13 @@ from video_guide.scenes import (
     drawn_scene,
     mark_repeats,
 )
-from video_guide.schemas import SCRIPT_REVIEW_SCHEMA, script_schema
+from video_guide.schemas import (
+    SCRIPT_CRITERIA,
+    ScriptReview,
+    script_model,
+    unmet_with_evidence,
+    verdict,
+)
 from video_guide.series import PlannedVideo
 from video_guide.terms import unexplained
 
@@ -113,7 +120,7 @@ MAX_DETAIL_WORDS = 15
 # The concepts a summary card lists, as many rows as steps and tables show.
 MAX_SUMMARY_CONCEPTS = 6
 MAX_REWRITES = 2
-EVALUATOR_MAX_TOKENS = 1_500
+EVALUATOR_MAX_TOKENS = 2_000
 # What each feedback line asks, in prompts/script-findings.md; the facts before it stay in code.
 FINDING_KEYS = ("quote_missing", "term_unexplained")
 # What the script prompt asks of the office's panel sits between these tags, and is left out of
@@ -158,18 +165,20 @@ class Finding:
 @dataclass(frozen=True)
 class WrittenScript:
     script: dict
-    # How many scripts were written, whether the evaluator passed the one script it read, what it
-    # said of it, and what the code checks still find in the one kept. kept_round is the round
-    # the kept one was written in; revised is true when it is the rewrite asked by the remarks,
-    # which the evaluator never reads.
+    # How many scripts were written, whether the evaluator passed the one script it read, each
+    # criterion's result on it, and what the code checks still find in the one kept. kept_round
+    # is the round the kept one was written in; revised is true when it is the rewrite asked by
+    # the unmet criteria, which the evaluator never reads.
     rounds: int
     passed: bool
-    remarks: list[dict] = field(default_factory=list)
+    criteria: list[dict] = field(default_factory=list)
     findings: list[dict] = field(default_factory=list)
     # The cycles whose quote, still not in the document after the last rewrite, was emptied.
     quotes_dropped: list[int] = field(default_factory=list)
     kept_round: int = 1
     revised: bool = False
+    # How many criteria the script met of how many, or None when the evaluator could not be read.
+    score: dict | None = None
 
 
 def cycles_for(minutes: int) -> tuple[int, int]:
@@ -194,9 +203,8 @@ def write_script(
     total: int,
 ) -> WrittenScript:
     fewest, most = cycles_for(video.minutes)
-    schema = script_schema(video.setting)
     # Without bounds, the model often writes an extra cycle for a longer target.
-    schema["properties"]["cycles"].update(minItems=fewest, maxItems=most)
+    model = script_model(video.setting, min_cycles=fewest, max_cycles=most)
     request = dict(
         system=fill(
             _scene_rule(load_prompt("script"), video.setting),
@@ -231,7 +239,7 @@ def write_script(
             + "\n"
             + document_block(document_text)
         ),
-        schema=schema,
+        model=model,
         schema_name="video_script",
         max_tokens=MAX_OUTPUT_TOKENS,
     )
@@ -302,35 +310,38 @@ def _evaluated_once(
 ) -> WrittenScript:
     """The script to keep after one evaluation of an answer that passes the blocking checks.
 
-    A pass, a fail with no remarks or an evaluator answer outside its schema keeps it. Remarks ask
-    one rewrite, with the code findings still open, which is never evaluated: it is kept when it
-    passes the blocking checks, else the evaluated script is. A script the evaluator passed is so
-    never replaced. In the bench of 2026-11-26 the evaluator passed 0 of 10 scripts in 3 rounds,
-    each round finding new small remarks; the owner cut it to one round on 2026-11-27.
+    Every criterion met, unmet ones only skipped, or an evaluator answer outside its schema keeps
+    it. Unmet criteria with evidence ask one rewrite, with the code findings still open, which is
+    never evaluated: it is kept when it passes the blocking checks, else the evaluated script is.
+    A script the evaluator passed is so never replaced. In the bench of 2026-11-26 the evaluator
+    passed 0 of 10 scripts in 3 rounds, each round finding new small remarks; the owner cut it to
+    one round on 2026-11-27.
     """
     answer, script, findings = option
     try:
-        verdict = review()
-    except ModelResponseInvalid:
-        kept = _kept(script, rounds, {"pass": False, "remarks": []}, findings, dropped)
-        kept.findings.append(_unusable("evaluator_invalid"))
+        found = verdict(review(), SCRIPT_CRITERIA)
+    except ModelResponseInvalid as error:
+        unread = {"passed": False, "score": None, "criteria": []}
+        kept = _kept(script, rounds, unread, findings, dropped)
+        kept.findings.append(_unusable("evaluator_invalid", error))
         return kept
-    kept = _kept(script, rounds, verdict, findings, dropped)
-    if verdict["pass"] or not verdict["remarks"]:
+    kept = _kept(script, rounds, found, findings, dropped)
+    unmet = unmet_with_evidence(found["criteria"])
+    if not unmet:
         return kept
     cycles = len(script["cycles"])
-    remarks = [_remark_finding(remark, cycles) for remark in verdict["remarks"]]
+    remarks = [_remark_finding(result, cycles) for result in unmet]
     try:
         _, revised, still = rewritten(answer, findings + remarks)
-    except ModelResponseInvalid:
-        kept.findings.append(_unusable("rewrite_invalid"))
+    except ModelResponseInvalid as error:
+        kept.findings.append(_unusable("rewrite_invalid", error))
         return kept
     if _blocked(still):
         return dataclasses.replace(kept, rounds=rounds + 1)
     # A quote emptied before stays emptied only where the rewrite kept that cycle's quote empty.
     empty = [n for n in dropped if n <= len(revised["cycles"])]
     empty = [n for n in empty if not revised["cycles"][n - 1]["concept"]["quote"].strip()]
-    return dataclasses.replace(_kept(revised, rounds + 1, verdict, still, empty), revised=True)
+    return dataclasses.replace(_kept(revised, rounds + 1, found, still, empty), revised=True)
 
 
 def _asks(key: str, **values: object) -> str:
@@ -362,18 +373,19 @@ def _opener_rule(total: int) -> str:
 
 
 def _kept(
-    script: dict, rounds: int, verdict: dict, findings: list[Finding], dropped: list[int]
+    script: dict, rounds: int, found: dict, findings: list[Finding], dropped: list[int]
 ) -> WrittenScript:
     """The script to keep, its verdict, its open code findings, and its cycles' dropped quotes."""
     open_findings = [{"rule": finding.rule, "message": finding.message} for finding in findings]
     return WrittenScript(
         script,
         rounds,
-        verdict["pass"],
-        verdict["remarks"],
+        found["passed"],
+        found["criteria"],
         open_findings,
         list(dropped),
         kept_round=rounds,
+        score=found["score"],
     )
 
 
@@ -397,9 +409,11 @@ def _quotes_dropped(option: tuple, assessed: Any) -> tuple[tuple, list[int]]:
     return dropped, unfound
 
 
-def _unusable(rule: str) -> dict:
-    """A model answer that did not match its schema, recorded instead of failing the script."""
-    return {"rule": rule, "message": "The model's answer did not match its schema"}
+def _unusable(rule: str, error: ModelResponseInvalid) -> dict:
+    """A model answer that did not match its schema, recorded instead of failing the script.
+
+    The message says where and why, never the answer's text (model_call._problems)."""
+    return {"rule": rule, "message": f"The model's answer did not match its schema. {error}"}
 
 
 def review_script(
@@ -427,14 +441,14 @@ def review_script(
         user=document_block(document_text)
         + "\n\n"
         + data_block("script", json.dumps(read, ensure_ascii=False)),
-        schema=SCRIPT_REVIEW_SCHEMA,
+        model=ScriptReview,
         schema_name="script_review",
         max_tokens=EVALUATOR_MAX_TOKENS,
     )
 
 
 def _remark_finding(remark: dict, cycles: int) -> Finding:
-    """An evaluator remark as a finding that rewrites only the part it names."""
+    """An unmet criterion as a finding that rewrites only the part its evidence names."""
     number, beat = remark["cycle"], remark["beat"]
     if beat in BEATS and 1 <= number <= cycles:
         parts, where = ((number, beat),), f"cycle {number} {beat}"
@@ -442,7 +456,8 @@ def _remark_finding(remark: dict, cycles: int) -> Finding:
         parts, where = ((0, beat),), f"the {beat}"
     else:
         parts, where = (), "the whole script"
-    return Finding("evaluator", f"A reviewer, on {where}: {remark['change']}", parts, False)
+    message = f"A reviewer, on {where} ({remark['id']}): {remark['evidence']}"
+    return Finding("evaluator", message, parts, False)
 
 
 def _findings(script: dict, target_words: int, document_text: str, setting: str) -> list[Finding]:

@@ -8,10 +8,11 @@ import time
 from decimal import Decimal
 
 import boto3
+import conftest
 import pytest
 from botocore.exceptions import ClientError
 
-from video_guide import config, prompts, replay
+from video_guide import config, progress, prompts, replay
 from video_guide import script as script_module
 from video_guide.cost import SpendLimitExceeded
 from video_guide.handlers import steps
@@ -117,10 +118,9 @@ def store_plan(s3, *videos):
     s3.objects[PLAN_KEY] = json.dumps({"videos": list(videos)}).encode()
 
 
-# The plan evaluator's answer when it has nothing to change.
-PLAN_PASSED = json.dumps({"pass": True, "remarks": []})
-# The script evaluator's answer when it has nothing to change.
-SCRIPT_PASSED = json.dumps({"pass": True, "remarks": []})
+# The evaluators' answers when they have nothing to change.
+PLAN_PASSED = conftest.PLAN_PASSED
+SCRIPT_PASSED = conftest.SCRIPT_PASSED
 # The fixture's third concept says TXT and MD, unexplained or explained.
 UNEXPLAINED = " Acepta documentos en TXT o MD, pero no imágenes."
 EXPLAINED = " Acepta documentos en TXT, es decir, texto plano, o MD, es decir, Markdown."
@@ -231,21 +231,38 @@ def test_plan_stores_the_plan_and_returns_its_key_and_the_video_ids(aws, monkeyp
     assert len(cost_keys(aws["s3"], "costs/doc1/")) == 1
 
 
-def test_plan_writes_the_fragment_the_api_reads_with_the_open_remarks(aws):
-    remark = {"video": 1, "change": "Acota el tema."}
+def test_binary_score_the_plan_fragment_records_the_score_and_each_criterion(aws):
+    unmet = {"video": 1, "evidence": "El título no dice de qué trata."}
     one = json.dumps({"videos": [{"title": "Uno", "summary": "S", "minutes": 5}]})
-    open_remarks = json.dumps({"pass": False, "remarks": [remark]})
-    aws["bedrock-runtime"].texts = [one, open_remarks, one]
+    review = conftest.plan_review({"title_names_topic": unmet}, skip=("distinct_topics",))
+    aws["bedrock-runtime"].texts = [one, review, one]
     aws["s3"].objects["documents/doc1/text.txt"] = DOCUMENT.encode()
 
     steps.plan(PLAN_STATE, None)
 
     fragment = json.loads(aws["s3"].objects["documents/doc1/meta/plan.json"])
+    met = {"video": 0, "evidence": "Se cumple.", "met": 1}
     assert fragment["data"] == {
         "videos": [{"video_id": "doc1-1", "title": "Uno", "position": 1, "total": 1}],
-        # The rerun the remark asked is kept unevaluated, with what the evaluator said.
-        "evaluator": {"passed": False, "rounds": 2, "revised": True, "remarks": [remark]},
+        # The rerun the unmet criterion asked is kept unevaluated, with what the evaluator said.
+        "evaluator": {
+            "passed": False,
+            "score": {"met": 2, "total": 4},
+            "rounds": 2,
+            "revised": True,
+            "criteria": [
+                {"id": "topic_in_document", **met},
+                {"id": "distinct_topics", "met": 0, "skipped": True},
+                {"id": "length_fits_material", **met},
+                {"id": "title_names_topic", **unmet, "met": 0},
+            ],
+        },
         "prompts": step_config()["plan"]["prompts"],
+    }
+    # The status API reads the verdict and the score, never the evidence.
+    assert progress._evaluator(fragment["data"]) == {
+        "passed": False,
+        "score": {"met": 2, "total": 4},
     }
 
 
@@ -286,7 +303,7 @@ def test_script_fragment_records_the_prompt_version_of_each_prompt_it_used(aws):
 
 def test_plan_records_a_fail_the_evaluator_gave_no_reason_for(aws):
     one = json.dumps({"videos": [{"title": "Uno", "summary": "S", "minutes": 5}]})
-    aws["bedrock-runtime"].texts = [one, json.dumps({"pass": False, "remarks": []})]
+    aws["bedrock-runtime"].texts = [one, json.dumps({"criteria": []})]
     aws["s3"].objects["documents/doc1/text.txt"] = DOCUMENT.encode()
 
     steps.plan(PLAN_STATE, None)
@@ -294,9 +311,12 @@ def test_plan_records_a_fail_the_evaluator_gave_no_reason_for(aws):
     fragment = json.loads(aws["s3"].objects["documents/doc1/meta/plan.json"])
     assert fragment["data"]["evaluator"] == {
         "passed": False,
+        "score": {"met": 0, "total": 4},
         "rounds": 1,
         "revised": False,
-        "remarks": [],
+        "criteria": [
+            {"id": criterion, "met": 0, "skipped": True} for criterion in conftest.PLAN_CRITERIA
+        ],
     }
     assert aws["bedrock-runtime"].calls == 2
 
@@ -371,10 +391,10 @@ def test_script_reads_its_video_by_id_and_stores_the_script_its_loop_settled_on(
     aws["s3"].objects["documents/doc1/text.txt"] = DOCUMENT.encode()
     # The first answer says TXT and MD unexplained and the evaluator fails it; the one rewrite
     # its remark asks explains them, and is kept unevaluated.
-    remark = {"cycle": 3, "beat": "concept", "change": "Explica los formatos."}
+    remark = {"cycle": 3, "beat": "concept", "evidence": "No explica los formatos."}
     aws["bedrock-runtime"].texts = [
         json.dumps(script_with(UNEXPLAINED)),
-        json.dumps({"pass": False, "remarks": [remark]}),
+        conftest.script_review({"concept_fits_situation": remark}),
         json.dumps(script_without_findings()),
     ]
 
@@ -399,10 +419,11 @@ def test_script_reads_its_video_by_id_and_stores_the_script_its_loop_settled_on(
         "steps": step_config(),
         "evaluator": {
             "passed": False,
+            "score": {"met": 4, "total": 5},
             "rounds": 2,
             "kept_round": 2,
             "revised": True,
-            "remarks": [remark],
+            "criteria": criteria_with("concept_fits_situation", remark),
         },
         "findings": [],
         "quotes_dropped": [],
@@ -412,10 +433,20 @@ def test_script_reads_its_video_by_id_and_stores_the_script_its_loop_settled_on(
     }
 
 
-def test_script_records_the_findings_and_remarks_it_leaves_open(aws):
+def criteria_with(unmet_id, unmet):
+    """The script fragment's criteria: every one met but unmet_id, as conftest answers them."""
+    return [
+        {"id": c, **unmet, "met": 0}
+        if c == unmet_id
+        else {"id": c, **conftest.SCRIPT_WHERE, "evidence": "Se cumple.", "met": 1}
+        for c in conftest.SCRIPT_CRITERIA
+    ]
+
+
+def test_binary_score_the_script_fragment_records_the_score_and_the_unmet_criteria(aws):
     aws["s3"].objects["documents/doc1/text.txt"] = DOCUMENT.encode()
-    remark = {"cycle": 2, "beat": "situation", "change": "Resuelve la consecuencia anterior."}
-    failed = json.dumps({"pass": False, "remarks": [remark]})
+    remark = {"cycle": 2, "beat": "situation", "evidence": "No resuelve la consecuencia anterior."}
+    failed = conftest.script_review({"cycles_connect": remark})
     written = json.dumps(script_with(UNEXPLAINED))
     aws["bedrock-runtime"].texts = [written, failed, written]
 
@@ -424,11 +455,13 @@ def test_script_records_the_findings_and_remarks_it_leaves_open(aws):
     data = json.loads(aws["s3"].objects["videos/doc1-1/meta/script.json"])["data"]
     assert data["evaluator"] == {
         "passed": False,
+        "score": {"met": 4, "total": 5},
         "rounds": 2,
         "kept_round": 2,
         "revised": True,
-        "remarks": [remark],
+        "criteria": criteria_with("cycles_connect", remark),
     }
+    assert progress._evaluator(data) == {"passed": False, "score": {"met": 4, "total": 5}}
     assert {finding["rule"] for finding in data["findings"]} == {"term_unexplained"}
     assert aws["bedrock-runtime"].calls == 3
 

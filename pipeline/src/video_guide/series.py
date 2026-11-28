@@ -1,12 +1,13 @@
 """Decide topics, video count and durations from the document, within the limits.
 
 It plans and runs the code checks; a failed check reruns the plan with its reason, at most
-MAX_RERUNS times. The plan that passes them goes to the evaluator once, and its remarks rerun the
-plan once more, unevaluated. At most MAX_RERUNS + 2 plan calls and one evaluator call.
+MAX_RERUNS times. The plan that passes them goes to the evaluator once, which answers each rubric
+criterion with 1 or 0; an unmet one reruns the plan once more, unevaluated. At most MAX_RERUNS + 2
+plan calls and one evaluator call.
 """
 
 import json
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from video_guide.catalog import (
@@ -25,11 +26,17 @@ from video_guide.model_call import (
     document_block,
 )
 from video_guide.prompts import fill, load_prompt
-from video_guide.schemas import PLAN_REVIEW_SCHEMA, SERIES_SCHEMA
+from video_guide.schemas import (
+    PLAN_CRITERIA,
+    PlanReview,
+    series_model,
+    unmet_with_evidence,
+    verdict,
+)
 from video_guide.stage import StageError
 
 MAX_OUTPUT_TOKENS = 2_000
-EVALUATOR_MAX_TOKENS = 1_000
+EVALUATOR_MAX_TOKENS = 2_000
 MAX_RERUNS = 2
 
 
@@ -46,13 +53,15 @@ class PlannedVideo:
 @dataclass(frozen=True)
 class SeriesPlan:
     videos: list[PlannedVideo]
-    # What the evaluator said of the one plan it read, and how many plans were written.
-    remarks: list[dict] = field(default_factory=list)
+    # Each criterion's result on the one plan the evaluator read, and how many plans were written.
+    criteria: list[dict] = field(default_factory=list)
     rounds: int = 1
-    # False when the evaluator failed the plan it read, with or without saying why, or could not
-    # be read.
+    # False when any criterion was not met, or the evaluator could not be read.
     passed: bool = True
-    # True when the plan kept is the rerun its remarks asked, which the evaluator never reads.
+    # How many criteria the plan met of how many, or None when the evaluator could not be read.
+    score: dict | None = None
+    # True when the plan kept is the rerun its unmet criteria asked, which the evaluator never
+    # reads.
     revised: bool = False
 
 
@@ -109,17 +118,17 @@ def review_plan(
         document_id,
         system=_with_limits("plan-evaluator", limits),
         user=f"{document_block(document_text)}\n\n{data_block('plan', plan_text)}",
-        schema=PLAN_REVIEW_SCHEMA,
+        model=PlanReview,
         schema_name="plan_review",
         max_tokens=EVALUATOR_MAX_TOKENS,
     )
 
 
-def _remark_lines(remarks: list[dict]) -> str:
-    def concerns(remark: dict) -> str:
-        return f"Video {remark['video']}" if remark["video"] else "The series"
+def _unmet_lines(unmet: list[dict]) -> str:
+    def concerns(result: dict) -> str:
+        return f"Video {result['video']}" if result["video"] else "The series"
 
-    return "\n".join(f"{concerns(remark)}: {remark['change']}" for remark in remarks)
+    return "\n".join(f"{concerns(r)} ({r['id']}): {r['evidence']}" for r in unmet)
 
 
 def plan_series(
@@ -130,7 +139,7 @@ def plan_series(
             "plan", limits, settings=setting_lines(), protagonists=", ".join(PROTAGONISTS)
         ),
         "user": document_block(document_text),
-        "schema": SERIES_SCHEMA,
+        "model": series_model(),
         "schema_name": "series_plan",
         "max_tokens": MAX_OUTPUT_TOKENS,
     }
@@ -154,22 +163,23 @@ def plan_series(
         rounds += 1
     if isinstance(checked, str):
         raise StageError("plan", checked)
-    # The evaluator reads the plan that passes the checks once. A pass, a fail with no remarks or
-    # an answer outside its schema keeps it; remarks rerun it once, and that rerun is never
-    # evaluated: it is kept when it passes the checks, else the evaluated plan is.
+    # The evaluator reads the plan that passes the checks once. Every criterion met, unmet ones
+    # only skipped, or an answer outside its schema keeps it; unmet criteria with evidence rerun
+    # it once, and that rerun is never evaluated: it is kept when it passes the checks, else the
+    # evaluated plan is.
     try:
-        verdict = review_plan(client, ledger, document_id, document_text, checked, limits)
+        review = review_plan(client, ledger, document_id, document_text, checked, limits)
     except ModelResponseInvalid:
         return SeriesPlan(checked, [], rounds, passed=False)
-    if verdict["pass"]:
-        return SeriesPlan(checked, [], rounds)
-    remarks = verdict["remarks"]
-    if not remarks:
-        return SeriesPlan(checked, [], rounds, passed=False)
+    found = verdict(review, PLAN_CRITERIA)
+    kept = SeriesPlan(checked, found["criteria"], rounds, found["passed"], found["score"])
+    unmet = unmet_with_evidence(found["criteria"])
+    if not unmet:
+        return kept
     try:
-        revised = _checked(rerun(response, _remark_lines(remarks)), limits)
+        revised = _checked(rerun(response, _unmet_lines(unmet)), limits)
     except ModelResponseInvalid:
-        return SeriesPlan(checked, remarks, rounds, passed=False)
+        return kept
     if isinstance(revised, str):
-        return SeriesPlan(checked, remarks, rounds + 1, passed=False)
-    return SeriesPlan(revised, remarks, rounds + 1, passed=False, revised=True)
+        return replace(kept, rounds=rounds + 1)
+    return replace(kept, videos=revised, rounds=rounds + 1, revised=True)
