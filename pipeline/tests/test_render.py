@@ -211,3 +211,14 @@ def test_reveal_a_stage_shared_by_two_parts_shows_once_both_are_named(script):
 
     [first] = [s for s in shown if s.map[2] >= 1][:1]
     assert anchor_at(first.text, nodes[1]["anchor"]) is not None
+
+
+def test_scene_is_drawn_in_the_fixed_framing_whatever_the_script_names(script):
+    # A framing the model writes, or the repeat flag, never reaches the render props.
+    for cycle in script["cycles"]:
+        cycle["situation"]["scene"].update(shot="close", repeats=True)
+
+    scenes = [segment.scene for segment in plan_segments(script) if segment.scene]
+
+    assert scenes
+    assert all(not {"shot", "repeats"} & set(scene) for scene in scenes)

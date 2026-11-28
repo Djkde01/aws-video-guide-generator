@@ -1,9 +1,11 @@
 import type { ReactNode } from "react";
+import { CONSEQUENCES } from "./consequences";
 import { SCENE_COLORS as C } from "./theme";
 
 // The props of the catalog (settings.json), one small drawing each. A drawing's origin is the middle
 // of its foot on whatever it stands on; it stays within 280 wide and 440 tall, and animates from the
-// frame alone: each prop moves in at least one of its states. The second state in the catalog is the one each drawing shows as "changed".
+// frame alone: each prop moves in at least one of its states. The second state in the catalog is the one each drawing shows as "changed";
+// the states past it show a consequence, drawn in consequences.tsx.
 type Drawing = (props: { state: string; frame: number }) => ReactNode;
 
 const wave = (frame: number, speed: number, size = 1) => Math.sin(frame / speed) * size;
@@ -509,5 +511,16 @@ const DRAWINGS = new Map<string, { Drawn: Drawing; top: number }>([
   ["sign", { Drawn: Sign, top: 370 }],
 ]);
 
+// Each prop draws its consequence states from consequences.tsx, and its first two itself.
+const DRAWN = new Map(
+  [...DRAWINGS].map(([id, { Drawn, top }]) => {
+    const WithConsequences: Drawing = ({ state, frame }) => {
+      const Then = CONSEQUENCES.get(`${id}:${state}`);
+      return Then ? <Then frame={frame} Base={Drawn} /> : <Drawn state={state} frame={frame} />;
+    };
+    return [id, { Drawn: WithConsequences, top }];
+  }),
+);
+
 /** A catalog prop's drawing, or nothing for a name the catalog does not draw. */
-export const drawingOf = (id: string) => DRAWINGS.get(id);
+export const drawingOf = (id: string) => DRAWN.get(id);

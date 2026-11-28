@@ -17,66 +17,66 @@
       "id": "office",
       "description": "An office desk with a computer, for software, business, data and work processes.",
       "props": [
-        { "id": "computer", "description": "A desktop computer whose screen is off or on, showing lines of code.", "states": ["off", "on"], "placement": "surface" },
-        { "id": "papers", "description": "A stack of papers, a draft or approved with a check stamp.", "states": ["draft", "approved"], "placement": "surface" },
-        { "id": "chart", "description": "A bar chart on an easel whose bars go up or down.", "states": ["up", "down"], "placement": "floor" },
-        { "id": "phone", "description": "A desk phone, idle or ringing.", "states": ["idle", "ringing"], "placement": "surface" },
-        { "id": "server", "description": "A server rack whose lights are green when it works or red when it fails.", "states": ["ok", "failed"], "placement": "floor" }
+        { "id": "computer", "description": "A desktop computer whose screen is off, on showing lines of code, or crashed: red with a cross and smoking.", "states": ["off", "on", "crashed"], "placement": "surface" },
+        { "id": "papers", "description": "A stack of papers, a draft, approved with a check stamp, or rejected with a red cross stamp.", "states": ["draft", "approved", "rejected"], "placement": "surface" },
+        { "id": "chart", "description": "A bar chart on an easel whose bars go up, go down, or soar with an arrow shooting off the top.", "states": ["up", "down", "soaring"], "placement": "floor" },
+        { "id": "phone", "description": "A desk phone, idle, ringing, or with missed calls flashing a red alert.", "states": ["idle", "ringing", "missed"], "placement": "surface" },
+        { "id": "server", "description": "A server rack whose lights are green when it works, red when it fails, or amber, hot and smoking when overloaded.", "states": ["ok", "failed", "overloaded"], "placement": "floor" }
       ]
     },
     {
       "id": "lab",
       "description": "A laboratory workbench with instruments, for science, physics, engineering and how things work.",
       "props": [
-        { "id": "coil", "description": "A cable coiled around a tube, with no current or with current running through it.", "states": ["off", "on"], "placement": "surface" },
-        { "id": "dewar", "description": "An insulated tank of liquid helium or nitrogen, warm or cold with vapor.", "states": ["warm", "cold"], "placement": "floor" },
-        { "id": "power_supply", "description": "A power supply with a switch, off or on.", "states": ["off", "on"], "placement": "surface" },
-        { "id": "gauge", "description": "A dial gauge whose needle reads low or high.", "states": ["low", "high"], "placement": "surface" },
-        { "id": "flask", "description": "A glass flask, empty or full of bubbling liquid.", "states": ["empty", "full"], "placement": "surface" }
+        { "id": "coil", "description": "A cable coiled around a tube, with no current, with current running through it, or overheating: red hot and smoking.", "states": ["off", "on", "hot"], "placement": "surface" },
+        { "id": "dewar", "description": "An insulated tank of liquid helium or nitrogen, warm, cold with vapor, or boiling off: shaking under a cloud of escaping gas.", "states": ["warm", "cold", "boiling_off"], "placement": "floor" },
+        { "id": "power_supply", "description": "A power supply with a switch, off, on, or overloaded: red, sparking and smoking.", "states": ["off", "on", "overloaded"], "placement": "surface" },
+        { "id": "gauge", "description": "A dial gauge whose needle reads low, high, or broken: cracked glass and a loose needle.", "states": ["low", "high", "broken"], "placement": "surface" },
+        { "id": "flask", "description": "A glass flask, empty, full of bubbling liquid, or boiling over and spilling.", "states": ["empty", "full", "boiling_over"], "placement": "surface" }
       ]
     },
     {
       "id": "clinic",
       "description": "A clinic examination room, for health, medicine, the human body and care.",
       "props": [
-        { "id": "heart_monitor", "description": "A heart monitor whose trace is a normal beat or an alarm.", "states": ["normal", "alarm"], "placement": "surface" },
-        { "id": "thermometer", "description": "A thermometer reading a normal temperature or a fever.", "states": ["normal", "fever"], "placement": "surface" },
-        { "id": "pills", "description": "A bottle of pills, full or empty.", "states": ["full", "empty"], "placement": "surface" },
-        { "id": "syringe", "description": "A syringe, empty or full of medicine.", "states": ["empty", "full"], "placement": "surface" },
-        { "id": "xray", "description": "An X-ray lightbox, off or lit showing a bone.", "states": ["off", "on"], "placement": "wall" }
+        { "id": "heart_monitor", "description": "A heart monitor whose trace is a normal beat, an alarm, or a flat line.", "states": ["normal", "alarm", "flatline"], "placement": "surface" },
+        { "id": "thermometer", "description": "A thermometer reading a normal temperature, a fever, or broken and leaking.", "states": ["normal", "fever", "broken"], "placement": "surface" },
+        { "id": "pills", "description": "A bottle of pills, full, empty, or knocked over with the pills spilled.", "states": ["full", "empty", "spilled"], "placement": "surface" },
+        { "id": "syringe", "description": "A syringe, empty, full of medicine, or snapped in two and leaking.", "states": ["empty", "full", "broken"], "placement": "surface" },
+        { "id": "xray", "description": "An X-ray lightbox, off, lit showing a bone, or lit showing the bone fractured.", "states": ["off", "on", "fracture"], "placement": "wall" }
       ]
     },
     {
       "id": "classroom",
       "description": "A classroom with a board and a table, for education, concepts, history and learning.",
       "props": [
-        { "id": "book", "description": "A book, closed or open.", "states": ["closed", "open"], "placement": "surface" },
-        { "id": "globe", "description": "A globe on a stand, still or spinning.", "states": ["still", "spinning"], "placement": "surface" },
-        { "id": "lightbulb", "description": "A light bulb for an idea, off or lit.", "states": ["off", "on"], "placement": "surface" },
-        { "id": "scroll", "description": "A historical scroll, rolled or open.", "states": ["rolled", "open"], "placement": "surface" },
-        { "id": "hourglass", "description": "An hourglass whose sand is at the start or has run out.", "states": ["start", "end"], "placement": "surface" }
+        { "id": "book", "description": "A book, closed, open, or torn with its pages flying out.", "states": ["closed", "open", "torn"], "placement": "surface" },
+        { "id": "globe", "description": "A globe on a stand, still, spinning, or fallen off its stand.", "states": ["still", "spinning", "fallen"], "placement": "surface" },
+        { "id": "lightbulb", "description": "A light bulb for an idea, off, lit, or burnt out and smoking.", "states": ["off", "on", "burnt_out"], "placement": "surface" },
+        { "id": "scroll", "description": "A historical scroll, rolled, open, or burning.", "states": ["rolled", "open", "burning"], "placement": "surface" },
+        { "id": "hourglass", "description": "An hourglass whose sand is at the start, has run out, or pours out of its broken glass.", "states": ["start", "end", "broken"], "placement": "surface" }
       ]
     },
     {
       "id": "site",
       "description": "Outdoors with sky and ground, for nature, construction, agriculture and energy.",
       "props": [
-        { "id": "tree", "description": "A tree, bare or leafy.", "states": ["bare", "leafy"], "placement": "floor" },
-        { "id": "wind_turbine", "description": "A wind turbine, still or spinning.", "states": ["still", "spinning"], "placement": "floor" },
-        { "id": "solar_panel", "description": "A solar panel, idle or charging in the sun.", "states": ["idle", "charging"], "placement": "floor" },
-        { "id": "bricks", "description": "A brick wall, half built or built.", "states": ["half", "built"], "placement": "floor" },
-        { "id": "sprout", "description": "A crop in the soil, a seed or grown.", "states": ["seed", "grown"], "placement": "floor" }
+        { "id": "tree", "description": "A tree, bare, leafy, or fallen with its trunk snapped.", "states": ["bare", "leafy", "fallen"], "placement": "floor" },
+        { "id": "wind_turbine", "description": "A wind turbine, still, spinning, or broken with a blade on the ground.", "states": ["still", "spinning", "broken"], "placement": "floor" },
+        { "id": "solar_panel", "description": "A solar panel, idle, charging in the sun, or cracked and sparking.", "states": ["idle", "charging", "cracked"], "placement": "floor" },
+        { "id": "bricks", "description": "A brick wall, half built, built, or collapsed into a pile.", "states": ["half", "built", "collapsed"], "placement": "floor" },
+        { "id": "sprout", "description": "A crop in the soil, a seed, grown, or wilted.", "states": ["seed", "grown", "wilted"], "placement": "floor" }
       ]
     },
     {
       "id": "generic",
       "description": "A neutral room with a table, for any topic that fits none of the other settings.",
       "props": [
-        { "id": "box", "description": "A cardboard box, closed or open.", "states": ["closed", "open"], "placement": "floor" },
-        { "id": "lamp", "description": "A table lamp, off or on.", "states": ["off", "on"], "placement": "surface" },
-        { "id": "clock", "description": "A clock showing early or late.", "states": ["early", "late"], "placement": "wall" },
-        { "id": "scale", "description": "A balance scale, balanced or tipped.", "states": ["balanced", "tipped"], "placement": "surface" },
-        { "id": "sign", "description": "A sign showing a green check or a red cross.", "states": ["ok", "failed"], "placement": "floor" }
+        { "id": "box", "description": "A cardboard box, closed, open, or crushed flat.", "states": ["closed", "open", "crushed"], "placement": "floor" },
+        { "id": "lamp", "description": "A table lamp, off, on, or knocked over and sparking.", "states": ["off", "on", "broken"], "placement": "surface" },
+        { "id": "clock", "description": "A clock showing early, late, or broken with its hands hanging.", "states": ["early", "late", "broken"], "placement": "wall" },
+        { "id": "scale", "description": "A balance scale, balanced, tipped, or overloaded under a heavy weight.", "states": ["balanced", "tipped", "overloaded"], "placement": "surface" },
+        { "id": "sign", "description": "A sign showing a green check, a red cross, or an amber warning.", "states": ["ok", "failed", "warning"], "placement": "floor" }
       ]
     }
   ]

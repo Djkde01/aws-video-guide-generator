@@ -1,7 +1,7 @@
 // Renders PNG stills of every setting so a person can judge how each looks and moves:
 // <setting>-<n>.png are three frames across the settings fixture's scene (its start, middle and end),
-// and props/<setting>-<n>-<state>.png shows every prop of the catalog in each of its states, a few at
-// a time, labelled with its id, once they have all arrived.
+// props/<setting>-<n>-<k>.png shows every prop of the catalog in its k-th state, a few at a time,
+// labelled with its id and state, once they have all arrived.
 // Usage: pnpm --filter video run stills:settings [output folder]
 import { mkdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -24,10 +24,14 @@ const stills = fixture.shots.map((shot) => ({ name: shot.scene.setting, scene: s
 for (const setting of catalog.settings) {
   for (let first = 0; first < setting.props.length; first += PER_SCENE) {
     const group = setting.props.slice(first, first + PER_SCENE);
-    for (const index of [0, 1]) {
-      const props = group.map((prop) => ({ id: prop.id, state: prop.states[index], label: `${prop.id}: ${prop.states[index]}` }));
+    const states = Math.max(...group.map((prop) => prop.states.length));
+    for (let index = 0; index < states; index += 1) {
+      const props = group.map((prop) => {
+        const state = prop.states[Math.min(index, prop.states.length - 1)];
+        return { id: prop.id, state, label: `${prop.id}: ${state}` };
+      });
       const scene = { protagonist: "female", companion: "", mood: "neutral", panel: null, setting: setting.id, props };
-      stills.push({ name: `props/${setting.id}-${first / PER_SCENE + 1}-${index ? "second" : "first"}`, scene, frames: 150, at: [SETTLED / 150] });
+      stills.push({ name: `props/${setting.id}-${first / PER_SCENE + 1}-${index + 1}`, scene, frames: 150, at: [SETTLED / 150] });
     }
   }
 }

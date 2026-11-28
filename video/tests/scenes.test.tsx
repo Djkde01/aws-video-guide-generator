@@ -175,7 +175,7 @@ describe("settings", () => {
     expect(placementOf({ id: "x", description: "", states: [], placement: "ceiling" })).toBe("floor");
   });
 
-  it("lists about five settings plus the generic one, each with about five props in two states", () => {
+  it("lists about five settings plus the generic one, each with about five props in three states or more", () => {
     const ids = CATALOG.settings.map((setting) => setting.id);
     expect(ids).toContain("generic");
     expect(ids).toContain("office");
@@ -188,7 +188,7 @@ describe("settings", () => {
       for (const prop of setting.props) {
         expect(prop.id).toMatch(/^[a-z][a-z_]*$/);
         expect(prop.description.length).toBeGreaterThan(10);
-        expect(prop.states.length).toBe(2);
+        expect(prop.states.length).toBeGreaterThanOrEqual(3);
       }
     }
   });
@@ -208,7 +208,9 @@ describe("settings", () => {
           expect(propsOf(still)).toEqual([`${prop.id}:${prop.states[index]}`]);
           expect(textOf(still)).toContain(`Etiqueta ${prop.id}`);
         }
-        expect(stills[0].replace(/ data-state="\w+"/g, "")).not.toBe(stills[1].replace(/ data-state="\w+"/g, ""));
+        // Every state draws differently from every other one.
+        const pictures = stills.map((still) => still.replace(/ data-state="\w+"/g, ""));
+        expect(new Set(pictures).size, prop.id).toBe(prop.states.length);
       }
     });
   }
@@ -391,6 +393,8 @@ describe("settings", () => {
           </svg>,
         );
       expect(prop.states.some((state) => at(state, 40) !== at(state, 47)), prop.id).toBe(true);
+      // The states past the first two show a consequence, and each of them moves.
+      for (const state of prop.states.slice(2)) expect(at(state, 40), `${prop.id} ${state}`).not.toBe(at(state, 47));
     }
   });
 
@@ -404,5 +408,25 @@ describe("settings", () => {
     expect(hidden(late, "flask")).toBe(false);
     const camera = (markup: string) => markup.match(/translate\(960 540\) scale\(([\d.]+)\)/)?.[1];
     expect(Number(camera(late))).toBeGreaterThan(Number(camera(early)));
+  });
+});
+
+describe("framing", () => {
+  const LAB: SceneProp[] = [
+    { id: "dewar", state: "cold", label: "Helio líquido" },
+    { id: "coil", state: "on", label: "Cable frío" },
+  ];
+
+  it("draws every scene in the setting's one fixed framing, whatever framing name it was recorded with", () => {
+    const fixed = drawn(placed("lab", LAB));
+    expect(fixed).not.toContain("data-shot");
+    expect(fixed).not.toContain("scale(-1 1)");
+    for (const name of ["wide", "close", "mirror", "foreground", "", "__proto__"]) {
+      expect(drawn({ ...placed("lab", LAB), shot: name } as Scene), name).toBe(fixed);
+    }
+  });
+
+  it("offers no framings in the catalog", () => {
+    expect(Object.keys(CATALOG)).not.toContain("shots");
   });
 });
