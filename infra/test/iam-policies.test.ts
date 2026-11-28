@@ -210,7 +210,7 @@ const GRANTS: Record<string, { get: string[]; put: string[]; list: string[] }> =
   "video_guide.api.handler": {
     get: ["videos/*/metadata.json", "videos/*/video.mp4", "videos/*/meta/*.json", "documents/*/meta/*.json"],
     put: ["uploads/*"],
-    list: ["uploads/*", "videos/*", "costs/*"],
+    list: ["uploads/*", "videos/*", "costs/*", "documents/*/meta/*"],
   },
 };
 

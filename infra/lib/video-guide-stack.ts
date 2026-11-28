@@ -371,9 +371,10 @@ export class VideoGuideStack extends Stack {
         bucket.arnForObjects("documents/*/meta/*.json"),
       ],
     );
-    // costs/ is listed to add a video's spend up; the records hold their amount in the key.
+    // costs/ is listed to add a video's spend up; the records hold their amount in the key. A
+    // document's fragments are listed to tell how far its generation is.
     allowApi(["s3:ListBucket"], [bucket.bucketArn], {
-      StringLike: { "s3:prefix": ["uploads/*", "videos/*", "costs/*"] },
+      StringLike: { "s3:prefix": ["uploads/*", "videos/*", "costs/*", "documents/*/meta/*"] },
     });
     allowApi(["states:StartExecution", "states:ListExecutions"], [workflow.stateMachineArn]);
     allowApi(

@@ -19,7 +19,7 @@ import boto3
 from botocore.config import Config
 from botocore.exceptions import ClientError
 
-from video_guide import config
+from video_guide import config, progress
 from video_guide.stage import meta_key, read_json, recorded_usd
 
 UPLOAD_SECONDS = 300
@@ -279,18 +279,45 @@ def _start_generation(event: dict) -> dict:
     return _response(202, {"generation_id": match[1]})
 
 
+def _keys(s3: Any, prefix: str) -> set[str]:
+    pages = s3.get_paginator("list_objects_v2").paginate(Bucket=_bucket(), Prefix=prefix)
+    return {item["Key"] for page in pages for item in page.get("Contents", [])}
+
+
+def _progress(s3: Any, generation_id: str, execution: dict) -> dict | None:
+    """The step, message and percent, from the fragments and chunks the stages have written."""
+    try:
+        keys = _keys(s3, f"documents/{generation_id}/meta/") | _keys(s3, f"videos/{generation_id}-")
+        return progress.report(
+            generation_id,
+            keys,
+            lambda key: read_json(s3, key),
+            execution["status"],
+            execution.get("error"),
+        )
+    # ponytail: like _video, a throttled read hides the progress until the next poll.
+    except (ClientError, LookupError, TypeError, ValueError):
+        return None
+
+
 def _generation_status(_event: dict, generation_id: str) -> dict:
     states = boto3.client("stepfunctions")
     execution = _find_execution(states, generation_id)
     if not execution:
         raise ApiError(404, "There is no such generation.")
-    videos = _stored_videos(_s3(), f"videos/{generation_id}-")
+    s3 = _s3()
+    videos = _stored_videos(s3, f"videos/{generation_id}-")
     result = {
         "status": execution["status"],
         # The count comes from the first finished video, because planning stores none of its own.
         "videos_total": videos[0]["total"] if videos else None,
         "videos": [_summary(video) for video in videos],
+        "progress": _progress(s3, generation_id, execution),
+        # The page counts the elapsed time from these, and stops counting once the run stops.
+        "started_at": execution["startDate"].isoformat(),
     }
+    if "stopDate" in execution:
+        result["stopped_at"] = execution["stopDate"].isoformat()
     if execution["status"] == "RUNNING":
         history = states.get_execution_history(
             executionArn=execution["executionArn"],

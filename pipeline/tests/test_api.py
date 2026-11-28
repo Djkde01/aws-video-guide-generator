@@ -696,7 +696,9 @@ def test_status_before_any_video_finishes_has_no_total(states):
 
     result = payload(call("GET", f"/generations/{DOCUMENT_ID}"))
 
-    assert result == {"status": "RUNNING", "step": None, "videos": [], "videos_total": None}
+    kept = {key: result[key] for key in ("status", "step", "videos", "videos_total")}
+    assert kept == {"status": "RUNNING", "step": None, "videos": [], "videos_total": None}
+    assert result["progress"]["percent"] == 0
 
 
 def test_status_of_a_rejected_document_says_why(states):

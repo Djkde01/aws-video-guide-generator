@@ -77,8 +77,11 @@ describe("API", () => {
 
   it("lists only the prefixes it looks in", () => {
     const [list] = apiStatements().filter((statement) => statement.Action === "s3:ListBucket");
-    // costs/ holds the spend records it adds up for each video.
-    expect(list.Condition).toEqual({ StringLike: { "s3:prefix": ["uploads/*", "videos/*", "costs/*"] } });
+    // costs/ holds the spend records it adds up for each video; a document's fragments say how far
+    // its generation is.
+    expect(list.Condition).toEqual({
+      StringLike: { "s3:prefix": ["uploads/*", "videos/*", "costs/*", "documents/*/meta/*"] },
+    });
   });
 
   it("reads only the access code, and touches only its own workflow", () => {
