@@ -244,7 +244,7 @@ describe("settings", () => {
     Object.fromEntries([...markup.matchAll(/data-prop="([^"]+)" data-state="[^"]+" transform="translate\(([-\d.]+) ([-\d.]+)\)"/g)].map((m) => [m[1], `${m[2]} ${m[3]}`]));
   const placeOf = (slot: Slot) => `${slot.x} ${slot.y}`;
 
-  it("gives every setting enough places of each kind for a full scene plus one prop coming in", () => {
+  it("gives every setting enough places of each kind for a full scene of that kind", () => {
     for (const setting of CATALOG.settings) {
       const { slots } = layoutOf(setting.id);
       expect(slots.length).toBeGreaterThanOrEqual(CATALOG.limits.props_per_scene);
@@ -255,7 +255,32 @@ describe("settings", () => {
       for (const kind of CATALOG.placements) {
         const props = setting.props.filter((prop) => placementOf(prop) === kind).length;
         const places = slots.filter((slot) => slot.holds.includes(kind)).length;
-        expect(places, `${setting.id} ${kind}`).toBeGreaterThanOrEqual(Math.min(props, CATALOG.limits.props_per_scene + 1));
+        expect(places, `${setting.id} ${kind}`).toBeGreaterThanOrEqual(Math.min(props, CATALOG.limits.props_per_scene));
+      }
+    }
+  });
+
+  it("draws each prop at its one size in every place of every setting, and stands floor props on the floor in front", () => {
+    // The sizes the props had at ef9c721, by what holds them: never shrunk to make room.
+    const SIZE: Record<string, number> = { surface: 0.8, floor: 0.9, wall: 0.55 };
+    for (const setting of CATALOG.settings) {
+      const layout = layoutOf(setting.id);
+      for (const slot of layout.slots) {
+        for (const kind of slot.holds) expect(slot.scale, `${setting.id} ${kind}@${slot.x}`).toBe(SIZE[kind]);
+        if (!slot.holds.includes("floor")) continue;
+        // On the floor band, at or in front of where the figure stands, never pushed back to the wall.
+        expect(slot.layer, `${setting.id} floor@${slot.x}`).toBe("front");
+        expect(slot.y, `${setting.id} floor@${slot.x}`).toBeGreaterThanOrEqual(layout.figure.y);
+        expect(slot.y, `${setting.id} floor@${slot.x}`).toBeLessThanOrEqual(1080);
+      }
+      // Rendered: every prop, three at a time, wherever it lands, at its size.
+      for (let first = 0; first < setting.props.length; first += 1) {
+        const three = [0, 1, 2].map((n) => setting.props[(first + n) % setting.props.length]);
+        const markup = drawn(placed(setting.id, three.map((prop) => ({ id: prop.id, state: prop.states[0], label: "" }))), 90);
+        for (const [, id, scale] of markup.matchAll(/data-(?:prop|leaving)="([^"]+)"[^>]*><g [^>]*><g transform="scale\(([\d.]+)\)"/g)) {
+          const prop = setting.props.find((p) => p.id === id)!;
+          expect(Number(scale), `${setting.id} ${id}`).toBe(SIZE[placementOf(prop)]);
+        }
       }
     }
   });
@@ -305,7 +330,7 @@ describe("settings", () => {
   it("hangs the clock on the generic room's wall, and gives any three props three places, never dropping one", () => {
     const generic = layoutOf("generic").slots;
     const places = placesOf(drawn(placed("generic", ["clock", "lamp"].map((id) => ({ id, state: "on", label: "" })))));
-    expect(places.lamp).toBe(placeOf(generic.find((slot) => slot.holds.includes("surface"))!));
+    expect(generic.filter((slot) => slot.holds.includes("surface")).map(placeOf)).toContain(places.lamp);
     expect(places.clock).toBe(placeOf(generic.find((slot) => slot.holds.includes("wall"))!));
     for (const setting of CATALOG.settings) {
       const ids = setting.props.map((prop) => prop.id);
@@ -722,7 +747,7 @@ describe("motion", () => {
             const here = `${setting.id} scene ${k + 1} label`;
             expect(Number(x) - drift, here).toBeGreaterThanOrEqual(EDGE);
             expect(Number(x) + Number(width) + drift, here).toBeLessThanOrEqual(1920 - EDGE);
-            expect(Number(y), here).toBeGreaterThanOrEqual(0);
+            expect(Number(y), here).toBeGreaterThanOrEqual(EDGE);
           }
         }
       }

@@ -215,9 +215,15 @@ export const stagesOf = (scenes: Scene[]): Stage[] =>
       const box = figureBoxOf(x, layout.figure.y, pose, facingAt(x));
       return inside(box) && avoid.every((other) => !meets(box, other));
     };
+    // Clear of labels too if it can, else of what is solid; moved if it can, else in a new pose where it stood.
     const choose = () => {
-      for (const fit of [fits([...hard, ...labels.filter((box) => box !== null)]), fits(hard)]) {
-        for (const pose of poses) for (const x of moved) if (fit(x, pose)) return { x, pose };
+      const tiers: [ReturnType<typeof fits>, number[]][] = [
+        [fits([...hard, ...labels.filter((box) => box !== null)]), moved],
+        [fits(hard), moved],
+        [fits(hard), places],
+      ];
+      for (const [fit, xs] of tiers) {
+        for (const pose of poses) for (const x of xs) if (fit(x, pose)) return { x, pose };
       }
       return { x: moved[0] ?? home, pose: poses[0] };
     };
