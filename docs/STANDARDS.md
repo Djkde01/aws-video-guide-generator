@@ -25,6 +25,7 @@ When this page and the linter configuration disagree, the configuration wins and
 - Let Step Functions own retries through its retry configuration. Handlers raise typed errors rather than sleeping and looping.
 - Follow the [failure handling table](scope.md#failure-handling). Every retry has a limit.
 - A stage's prompts, examples and rubrics live in `pipeline/prompts/<stage>.md`, load with `prompts.load_prompt` and `prompts.fill`, and are hashed in `step_config.py`. Tests assert on loading, placeholders and behaviour, never on wording. A prompt file is committed only after the owner approves its text.
+- Every file in `pipeline/prompts/` starts with its header (`name`, `description`, `inputs`, `outputs`, `version`), and its `inputs` name every `{placeholder}` of its body. Raise `version` whenever the body changes. A base prompt never names a model or holds a rule for one family: such a rule goes in `pipeline/prompts/models/<family>.md`. Tuned numbers follow `docs/TUNING.md`: a new constant gets its row, with its source and evidence, in the same change.
 - Log JSON lines to CloudWatch with the document id, video id and step. Do not log document text, prompts in full, or signed URLs.
 
 ## Generated content

@@ -8,6 +8,7 @@ import jsonschema
 
 from video_guide import config
 from video_guide.cost import CostLedger
+from video_guide.prompts import with_model_rules
 
 # Tokens are estimated at this many characters each, on the cautious side, for the spend guard.
 CHARACTERS_PER_TOKEN = 3
@@ -43,7 +44,11 @@ def call_structured(
     max_tokens: int,
     history: tuple[tuple[str, str], ...] = (),
 ) -> dict:
-    """Ask once. Each history entry is an earlier answer and the reply to it, sent after user."""
+    """Ask once. Each history entry is an earlier answer and the reply to it, sent after user.
+
+    The configured model family's rules follow the system prompt, here, where every call passes.
+    """
+    system = with_model_rules(system)
     messages = [{"role": "user", "content": [{"text": user}]}]
     for answer, reply in history:
         messages.append({"role": "assistant", "content": [{"text": answer}]})

@@ -1,7 +1,8 @@
 """Which model, parameters and prompt each step used, so two runs compare step by step.
 
 The prompts are hashed from their templates, so a hash names a configuration and never holds
-document text. They come from their files in pipeline/prompts/.
+document text. They come from their files in pipeline/prompts/, and each one's header version is
+recorded beside the hash, the model rules file of the configured family included.
 """
 
 import hashlib
@@ -9,7 +10,9 @@ import json
 
 from video_guide import config, script, series
 from video_guide.catalog import CATALOG, setting_lines
-from video_guide.prompts import load_prompt
+from video_guide.prompts import load_prompt, model_rules, prompt_versions
+
+PLAN_PROMPTS = ("plan", "plan-feedback", "plan-evaluator")
 
 SCRIPT_PROMPTS = (
     "script",
@@ -25,6 +28,11 @@ def _sha256(*texts: str) -> str:
     return hashlib.sha256("\n".join(texts).encode("utf-8")).hexdigest()
 
 
+def _rules() -> tuple[str, ...]:
+    # Empty rules change nothing sent, so they leave the hash as it was before rules existed.
+    return tuple(filter(None, [model_rules()]))
+
+
 def step_config() -> dict:
     text_model = {"model_id": config.SCRIPT_MODEL_ID, "temperature": config.SCRIPT_TEMPERATURE}
     return {
@@ -35,9 +43,9 @@ def step_config() -> dict:
             "max_reruns": series.MAX_RERUNS,
             # The settings the plan prompt lists are part of it.
             "prompt_sha256": _sha256(
-                *(load_prompt(name) for name in ("plan", "plan-feedback", "plan-evaluator")),
-                setting_lines(),
+                *(load_prompt(name) for name in PLAN_PROMPTS), setting_lines(), *_rules()
             ),
+            "prompts": prompt_versions(PLAN_PROMPTS),
         },
         "script": {
             **text_model,
@@ -48,7 +56,9 @@ def step_config() -> dict:
             "prompt_sha256": _sha256(
                 *(load_prompt(name) for name in SCRIPT_PROMPTS),
                 json.dumps(CATALOG, sort_keys=True, ensure_ascii=False),
+                *_rules(),
             ),
+            "prompts": prompt_versions(SCRIPT_PROMPTS),
         },
         "narrate": {
             "voice": config.NARRATION_VOICE,

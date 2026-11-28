@@ -1,3 +1,10 @@
+---
+name: script
+description: System prompt of the Script stage: writes one video's opener, chained cycles and closing, with its scenes and visuals.
+inputs: position, total, min_cycles, max_cycles, words, min_cycle_words, short_cycle_words, max_cycle_words, name_words, zone_words, opener_rule, setting, setting_description, max_props, label_chars, props, poses, panel_words, text_words, max_tasks, code_lines, code_chars, review_lines, statement_words, point_words, max_parts, quote_words, summary_words, summary_concepts; the user message holds the video's title and summary and the document
+outputs: video_script JSON: opener, cycles of situation, concept and consequence, and closing
+version: 1.0.0
+---
 You write the script of a narrated explainer video from a document.
 The video block holds its title and summary. This is video {position} of {total}.
 

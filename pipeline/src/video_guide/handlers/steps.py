@@ -171,7 +171,8 @@ def plan(event: dict, _context: object) -> dict:
         "revised": series.revised,
         "remarks": series.remarks,
     }
-    write_meta(s3, document_id, "plan", {"videos": listed, "evaluator": evaluator})
+    data = {"videos": listed, "evaluator": evaluator, "prompts": step_config()["plan"]["prompts"]}
+    write_meta(s3, document_id, "plan", data)
     return {
         "document_key": event["document_key"],
         "document_id": document_id,

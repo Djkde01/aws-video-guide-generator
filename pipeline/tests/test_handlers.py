@@ -245,7 +245,43 @@ def test_plan_writes_the_fragment_the_api_reads_with_the_open_remarks(aws):
         "videos": [{"video_id": "doc1-1", "title": "Uno", "position": 1, "total": 1}],
         # The rerun the remark asked is kept unevaluated, with what the evaluator said.
         "evaluator": {"passed": False, "rounds": 2, "revised": True, "remarks": [remark]},
+        "prompts": step_config()["plan"]["prompts"],
     }
+
+
+def versions(*names: str) -> dict[str, str]:
+    return {name: prompts.prompt_header(name)["version"] for name in names}
+
+
+def test_plan_fragment_records_the_prompt_version_of_each_prompt_it_used(aws):
+    one = json.dumps({"videos": [{"title": "Uno", "summary": "S", "minutes": 5}]})
+    aws["bedrock-runtime"].texts = [one, SCRIPT_PASSED]
+    aws["s3"].objects["documents/doc1/text.txt"] = DOCUMENT.encode()
+
+    steps.plan(PLAN_STATE, None)
+
+    fragment = json.loads(aws["s3"].objects["documents/doc1/meta/plan.json"])
+    assert fragment["data"]["prompts"] == versions(
+        "plan", "plan-feedback", "plan-evaluator", "models/mistral"
+    )
+
+
+def test_script_fragment_records_the_prompt_version_of_each_prompt_it_used(aws):
+    aws["s3"].objects["documents/doc1/text.txt"] = DOCUMENT.encode()
+    aws["bedrock-runtime"].texts = [json.dumps(script_without_findings()), SCRIPT_PASSED]
+
+    steps.script(video_state(), None)
+
+    data = json.loads(aws["s3"].objects["videos/doc1-1/meta/script.json"])["data"]
+    assert data["steps"]["script"]["prompts"] == versions(
+        "script",
+        "script-feedback",
+        "script-evaluator",
+        "script-opener",
+        "script-opener-series",
+        "script-findings",
+        "models/mistral",
+    )
 
 
 def test_plan_records_a_fail_the_evaluator_gave_no_reason_for(aws):
