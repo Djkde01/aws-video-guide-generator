@@ -1,8 +1,8 @@
 import { Easing, interpolate } from "remotion";
-import { layoutOf, type Layer, type Slot } from "./backdrops";
+import { layoutOf, type Box, type Layer, type Slot } from "./backdrops";
 import { poseOf, propsOf, settingOf, type CatalogSetting, type PlacedProp } from "./catalog";
 import { drawingOf } from "./drawings";
-import { outfitOf, Person, Robot, type Outfit, type Pose } from "./figures";
+import { outfitOf, Person, reachOf, Robot, type Outfit, type Pose } from "./figures";
 import type { Mood, Scene } from "./props";
 import { entered, FONT, SCENE_COLORS as C } from "./theme";
 
@@ -26,18 +26,21 @@ const CHANGE_FRAMES = 12;
 const SLIDE = 260;
 const DROP = 160;
 const SWING = 24;
-// The figure stands this far beside the prop it is about, left of it first, within these bounds; it
-// keeps CLEAR from the middle of every prop so it never hides one, and moves at least MIN_MOVE from
-// where it stood in the scene before. When neither side of the prop allows that, it takes the nearest
-// place on a GRID that does. A walking pose with nowhere to go walks in from WALK_IN to its left.
+// Where the figure stands: first NEAR beside the prop it is about (left, then right), then at home,
+// then the nearest place on a GRID within BOUNDS, at least MIN_MOVE from where it stood in the scene
+// before. Its whole box in its pose (body, arms and hands, figures.reachOf) keeps MARGIN clear of every
+// surface, every prop and a companion's reach, and of the labels too when some place allows it. The
+// pose is the scene's at the first place where it fits, else the next of CYCLE that fits somewhere,
+// never the one the scene before took. A walking pose with nowhere to go walks in from WALK_IN.
 const NEAR = 250;
-const BOUNDS = [260, 1660];
-const CLEAR = 230;
+const BOUNDS = [140, 1780];
 const MIN_MOVE = 200;
 const GRID = 20;
+const MARGIN = 16;
 const WALK_IN = 160;
-// A pose the scene before already took gives way to the next of these.
 const CYCLE: Pose[] = ["point", "present", "hold", "think"];
+// The companion stands this far left of home, at this size (the Companion below).
+const COMPANION = { left: 290, scale: 0.88 };
 const LABEL = { size: 34, perChar: 19, pad: 44, height: 56 };
 
 const clamp = { extrapolateLeft: "clamp", extrapolateRight: "clamp" } as const;
@@ -62,6 +65,26 @@ export const slotsFor = (placed: PlacedProp[], slots: Slot[]): Slot[] => {
  */
 export type Stage = { focus: string; from: number; station: number; facing: 1 | -1; pose: Pose; was: Map<string, string> };
 
+const meets = (a: Box, b: Box) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+const grown = (box: Box) => ({ x: box.x - MARGIN, y: box.y - MARGIN, width: box.width + 2 * MARGIN, height: box.height + 2 * MARGIN });
+
+/** A prop's box where its slot holds it: drawings keep within 280 wide and their top. */
+const propBoxOf = (slot: Slot, top: number): Box => ({ x: slot.x - 140 * slot.scale, y: slot.y - top * slot.scale, width: 280 * slot.scale, height: top * slot.scale });
+
+/** A label's box above its prop, kept inside the frame even when its prop stands near an edge. */
+const labelBoxOf = (text: string, slot: Slot, top: number): Box => {
+  const width = text.length * LABEL.perChar + LABEL.pad;
+  const bottom = slot.y - top * slot.scale - 18;
+  return { x: Math.min(Math.max(slot.x - width / 2, 40), 1860 - width), y: bottom - LABEL.height, width, height: LABEL.height };
+};
+
+/** The figure's box standing at x on the floor line y, in a pose, facing right (1) or left (-1). */
+const figureBoxOf = (x: number, y: number, pose: Pose, facing: 1 | -1): Box => {
+  const reach = reachOf(pose);
+  const [left, right] = facing > 0 ? [reach.left, reach.right] : [-reach.right, -reach.left];
+  return { x: x + left, y: y + reach.top, width: right - left, height: -reach.top };
+};
+
 const GRID_PLACES = Array.from({ length: (BOUNDS[1] - BOUNDS[0]) / GRID + 1 }, (_, n) => BOUNDS[0] + n * GRID);
 
 export const stagesOf = (scenes: Scene[]): Stage[] =>
@@ -84,30 +107,34 @@ export const stagesOf = (scenes: Scene[]): Stage[] =>
     const near = target - NEAR;
     const nearest = [...GRID_PLACES].sort((a, b) => Math.abs(a - near) - Math.abs(b - near));
     const places = [near, target + NEAR, home, ...nearest].filter((x) => x >= BOUNDS[0] && x <= BOUNDS[1]);
-    const clear = (x: number) => slots.every((slot) => Math.abs(x - slot.x) >= CLEAR);
-    const moved = (x: number) => !prior || Math.abs(x - prior.station) >= MIN_MOVE;
-    const station = places.find((x) => clear(x) && moved(x)) ?? places.find(moved) ?? home;
+    const moved = places.filter((x) => !prior || Math.abs(x - prior.station) >= MIN_MOVE);
     // The figure turns to the prop it is about.
-    const facing = focus >= 0 && target < station ? -1 : 1;
+    const facingAt = (x: number): 1 | -1 => (focus >= 0 && target < x ? -1 : 1);
     const wanted = poseOf(scene.pose, scene.mood) as Pose;
-    const pose = prior && wanted === prior.pose ? CYCLE[(CYCLE.indexOf(wanted) + 1) % CYCLE.length] : wanted;
+    const after = CYCLE.indexOf(wanted) + 1;
+    const poses = [...new Set([wanted, ...CYCLE.slice(after), ...CYCLE.slice(0, after)])].filter((pose) => pose !== prior?.pose);
+    const tops = placed.map((prop) => drawingOf(prop.id)?.top ?? 0);
+    // A companion holds or presents beside the protagonist: room for the wider of the two, at its size.
+    const reach = figureBoxOf(0, 0, "present", 1);
+    const companion = scene.companion
+      ? [{ x: home - COMPANION.left + reach.x * COMPANION.scale, y: layout.figure.y + reach.y * COMPANION.scale, width: reach.width * COMPANION.scale, height: reach.height * COMPANION.scale }]
+      : [];
+    const hard = [...layout.surfaces, ...slots.map((slot, n) => propBoxOf(slot, tops[n])), ...companion].map(grown);
+    // Labels draw over the figure, so they need no margin: only that no hand reaches under one.
+    const labels = placed.flatMap((prop, n) => (prop.label ? [labelBoxOf(prop.label, slots[n], tops[n])] : []));
+    const fits = (avoid: Box[]) => (x: number, pose: Pose) => avoid.every((box) => !meets(figureBoxOf(x, layout.figure.y, pose, facingAt(x)), box));
+    const choose = () => {
+      for (const fit of [fits([...hard, ...labels]), fits(hard)]) {
+        for (const pose of poses) for (const x of moved) if (fit(x, pose)) return { x, pose };
+      }
+      return { x: moved[0] ?? home, pose: poses[0] };
+    };
+    const { x: station, pose } = choose();
+    const facing = facingAt(station);
     const was = new Map(placed.flatMap((prop) => (shown.has(prop.id) && shown.get(prop.id) !== prop.state ? [[prop.id, shown.get(prop.id)!]] : [])));
     return [...stages, { focus: placed[focus]?.id ?? "", from: prior?.station ?? home, station, facing, pose, was }];
   }, []);
 
-const Label = ({ text, x, y, opacity, focus }: { text: string; x: number; y: number; opacity: number; focus: boolean }) => {
-  const width = text.length * LABEL.perChar + LABEL.pad;
-  // Keep the tag inside the frame even when its prop stands near an edge.
-  const left = Math.min(Math.max(x - width / 2, 40), 1860 - width) - x;
-  return (
-    <g opacity={opacity} transform={`translate(0 ${y})`}>
-      <rect x={left} y={-LABEL.height} width={width} height={LABEL.height} rx="16" fill={C.panel} stroke={focus ? C.accent : C.deskEdge} strokeWidth={focus ? 6 : 4} />
-      <text x={left + width / 2} y={-17} textAnchor="middle" fontFamily={FONT} fontWeight="700" fontSize={LABEL.size} fill={C.ink}>
-        {text}
-      </text>
-    </g>
-  );
-};
 
 /** Where a prop comes in from, by what holds it, as it has entered by this share (a spring, so past 1 a little). */
 const arrivalOf = (placement: string, enter: number, top: number) => {
@@ -124,9 +151,13 @@ type PropViewProps = { prop: PlacedProp; slot: Slot; at: number; changeAt: numbe
 const PropLabel = ({ prop, slot, at, focus, frame, fps }: Omit<PropViewProps, "changeAt" | "was">) => {
   const top = drawingOf(prop.id)?.top;
   if (top === undefined || !prop.label) return null;
+  const box = labelBoxOf(prop.label, slot, top);
   return (
-    <g transform={`translate(${slot.x} ${slot.y})`}>
-      <Label text={prop.label} x={slot.x} y={-top * slot.scale - 18} opacity={Math.min(1, entered(frame, at + 8, fps, 12))} focus={focus} />
+    <g opacity={Math.min(1, entered(frame, at + 8, fps, 12))}>
+      <rect {...box} rx="16" fill={C.panel} stroke={focus ? C.accent : C.deskEdge} strokeWidth={focus ? 6 : 4} />
+      <text x={box.x + box.width / 2} y={box.y + box.height - 17} textAnchor="middle" fontFamily={FONT} fontWeight="700" fontSize={LABEL.size} fill={C.ink}>
+        {prop.label}
+      </text>
     </g>
   );
 };
@@ -170,7 +201,7 @@ const Companion = ({ who, mood, pose, outfit, frame }: { who: Scene["companion"]
   if (who !== "female" && who !== "male") return null;
   // A human companion works beside the protagonist rather than mirroring their pose.
   return (
-    <g transform="scale(0.88)">
+    <g transform={`scale(${COMPANION.scale})`}>
       <Person who={who} mood={mood} pose={pose === "hold" ? "present" : "hold"} outfit={outfit} frame={frame + 37} />
     </g>
   );
@@ -216,7 +247,7 @@ export const StageView = ({ scene, before = [], setting, frame, fps, frames }: S
           <layout.Mid frame={frame} />
           {inLayer("mid")}
           {scene.companion && (
-            <g transform={`translate(${layout.figure.x - 290} ${layout.figure.y - 10})`}>
+            <g transform={`translate(${layout.figure.x - COMPANION.left} ${layout.figure.y - 10})`}>
               <Companion who={scene.companion} mood={scene.mood} pose={stage.pose} outfit={outfit} frame={frame} />
             </g>
           )}

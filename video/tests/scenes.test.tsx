@@ -8,7 +8,7 @@ import { CharacterView, SceneView } from "../src/scenes";
 import { layoutOf, type Slot } from "../src/backdrops";
 import { CATALOG, placementOf } from "../src/catalog";
 import { drawingOf } from "../src/drawings";
-import { LOOKS, outfitOf, Person, POSES } from "../src/figures";
+import { LOOKS, outfitOf, Person, POSES, reachOf, type Pose } from "../src/figures";
 
 const FPS = 30;
 const CHARACTERS: Character[] = ["female", "male", "robot"];
@@ -507,6 +507,50 @@ describe("motion", () => {
     for (const [scene, id] of [[lab, "dewar"], [lab, "coil"], [value, "xray"]] as const) {
       expect(arrival(renderToStaticMarkup(<SceneView scene={scene} frame={60} fps={FPS} frames={120} />), id)).toMatch(/^(translate\(0 0\)|rotate\(0 )/);
     }
+  });
+
+  // The boxes a scene's middle frame draws: the protagonist's whole reach, the furniture, and each prop.
+  type Box = { x: number; y: number; width: number; height: number };
+  const meets = (a: Box, b: Box) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+  const boxesOf = (markup: string, value: Scene) => {
+    const layout = layoutOf(CATALOG.settings.find((s) => s.id === value.setting)?.id ?? "generic");
+    const x = Number(figureOf(markup, value.protagonist));
+    const [, pose, mirrored] = markup.match(new RegExp(`data-character="${value.protagonist}"[^>]*data-pose="(\\w+)" transform="[^"]*?( scale\\(-1 1\\))?"`))!;
+    const reach = reachOf(pose as Pose);
+    const [left, right] = mirrored ? [-reach.right, -reach.left] : [reach.left, reach.right];
+    const figure = { x: x + left, y: layout.figure.y + reach.top, width: right - left, height: -reach.top };
+    const props = [...markup.matchAll(/data-prop="([^"]+)" data-state="[^"]+" transform="translate\(([-\d.]+) ([-\d.]+)\)"/g)].map(([, id, px, py]) => {
+      const slot = layout.slots.find((s) => s.x === Number(px) && s.y === Number(py))!;
+      const { top } = drawingOf(id)!;
+      return { id, box: { x: slot.x - 140 * slot.scale, y: slot.y - top * slot.scale, width: 280 * slot.scale, height: top * slot.scale } };
+    });
+    return { figure, surfaces: layout.surfaces, props };
+  };
+
+  it("never stands the figure in front of a surface or a prop, whichever prop the scene is about, labels drawn over it", () => {
+    const settings = CATALOG.settings.filter((setting) => layoutOf(setting.id).surfaces.length > 0);
+    expect(settings.map((setting) => setting.id).sort()).toEqual(["classroom", "clinic", "generic", "lab", "office"]);
+    const check = (list: Scene[], name: string) => {
+      for (let k = 0; k < list.length; k += 1) {
+        const markup = middle(k, list);
+        const { figure, surfaces, props } = boxesOf(markup, list[k]);
+        for (const surface of surfaces) expect(meets(figure, surface), `${name} scene ${k + 1} surface ${JSON.stringify(surface)}`).toBe(false);
+        for (const prop of props) expect(meets(figure, prop.box), `${name} scene ${k + 1} ${prop.id}`).toBe(false);
+        const label = markup.indexOf("<text");
+        if (label >= 0) expect(label, `${name} scene ${k + 1} label`).toBeGreaterThan(markup.indexOf(`data-character="${list[k].protagonist}"`));
+      }
+    };
+    for (const setting of settings) {
+      // Every prop the setting holds on a surface or a wall comes into focus, changing state, among the others.
+      const held = setting.props.filter((prop) => prop.placement !== "floor");
+      for (const focus of held) {
+        const others = setting.props.filter((prop) => prop.id !== focus.id).slice(0, 2);
+        const shown = (state: string) => [focus, ...others].map((prop) => ({ id: prop.id, state: prop.id === focus.id ? state : prop.states[0], label: `Etiqueta ${prop.id}` }));
+        const list = [placed(setting.id, shown(focus.states[0])), ...focus.states.map((state) => placed(setting.id, shown(state), { pose: "point" }))];
+        check([...list, { ...list.at(-1)!, repeats: true }], `${setting.id} ${focus.id}`);
+      }
+    }
+    check(scenes, "real run");
   });
 
   it("draws unknown or missing scenes before this one without failing, and leaves the office panel as it was", () => {

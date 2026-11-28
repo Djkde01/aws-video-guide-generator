@@ -97,18 +97,54 @@ const SHOULDER = [-84, -440];
 const UPPER = 120;
 const FORE = 105;
 
-const ArmView = ({ side, arm, sleeve, skin }: { side: -1 | 1; arm: Arm; sleeve: string; skin: string }) => {
+const SLEEVE = 36;
+const HAND = 21;
+
+/** Where an arm's shoulder, elbow and hand are, in the body's coordinates. */
+const jointsOf = (side: -1 | 1, arm: Arm) => {
   const [upper, fore, share = 1] = arm;
   const rad = (deg: number) => (deg * Math.PI) / 180;
   const sx = SHOULDER[0] * -side;
   const ex = sx + Math.sin(rad(upper)) * UPPER;
   const ey = SHOULDER[1] + Math.cos(rad(upper)) * UPPER;
-  const hx = ex + Math.sin(rad(fore)) * FORE * share;
-  const hy = ey + Math.cos(rad(fore)) * FORE * share;
+  return { sx, ex, ey, hx: ex + Math.sin(rad(fore)) * FORE * share, hy: ey + Math.cos(rad(fore)) * FORE * share };
+};
+
+// The body without its arms, around the feet at 0 0: the coat's width, and the hair's top with a bounce.
+const BODY = { half: 110, top: -660 };
+// One cycle of the arms' slowest wave, sampled, so a reach holds at every frame of a shot.
+const SWAY = Array.from({ length: 24 }, (_, n) => n * 4);
+const REACH = new Map<Pose, { left: number; right: number; top: number }>();
+
+/**
+ * How far a person facing right reaches in a pose, at any frame: the box of its body and both arms,
+ * hands and sleeves included, relative to its feet. The stage keeps this box clear of what it must not hide.
+ */
+export const reachOf = (pose: Pose) => {
+  const known = REACH.get(pose);
+  if (known) return known;
+  const points = SWAY.flatMap((frame) => {
+    const [left, right] = ARMS[pose](frame);
+    return ([[-1, left], [1, right]] as const).flatMap(([side, arm]) => {
+      const { ex, ey, hx, hy } = jointsOf(side, arm);
+      return [[ex, ey, SLEEVE / 2], [hx, hy, HAND]];
+    });
+  });
+  const reach = {
+    left: Math.min(-BODY.half, ...points.map(([x, , pad]) => x - pad)),
+    right: Math.max(BODY.half, ...points.map(([x, , pad]) => x + pad)),
+    top: Math.min(BODY.top, ...points.map(([, y, pad]) => y - pad)),
+  };
+  REACH.set(pose, reach);
+  return reach;
+};
+
+const ArmView = ({ side, arm, sleeve, skin }: { side: -1 | 1; arm: Arm; sleeve: string; skin: string }) => {
+  const { sx, ex, ey, hx, hy } = jointsOf(side, arm);
   return (
     <>
-      <path d={`M${sx} ${SHOULDER[1]} L${ex} ${ey} L${hx} ${hy}`} stroke={sleeve} strokeWidth="36" fill="none" strokeLinecap="round" strokeLinejoin="round" />
-      <circle cx={hx} cy={hy} r="21" fill={skin} />
+      <path d={`M${sx} ${SHOULDER[1]} L${ex} ${ey} L${hx} ${hy}`} stroke={sleeve} strokeWidth={SLEEVE} fill="none" strokeLinecap="round" strokeLinejoin="round" />
+      <circle cx={hx} cy={hy} r={HAND} fill={skin} />
     </>
   );
 };
