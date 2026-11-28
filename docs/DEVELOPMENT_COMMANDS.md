@@ -64,6 +64,7 @@ Verified on 2026-11-04 with one test per package and one end-to-end test.
 | Render the video fixture and check it | `pnpm --filter video run check:fixture` | scoped |
 | Render the fixture in chunks, join them and add the narration, as Render and Concat do | `pnpm --filter video run check:chunks` | scoped |
 | Preview compositions in Remotion Studio | `pnpm --filter video run studio` | full |
+| Render the scene review images and strip (stills, montages, `strip.mp4`) into `.dwp/plans/PLAN_004_review_feedback_and_close/analysis_results/scenes/`, or a folder you pass | `pnpm --filter video exec node scripts/scene-strip.mjs [folder]` | scoped |
 | Build the Render and Concat Lambda image locally (downloads the packages and Chrome Headless Shell, about 92 MB, so it needs the owner's approval) | `docker build -f video/Dockerfile -t video-guide-render .` | full |
 | End to end | `bash scripts/e2e-gate.sh --all` | full |
 | One end-to-end criterion | `bash scripts/e2e-gate.sh AC-toolchain-runs` | scoped |
