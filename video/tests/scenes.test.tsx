@@ -487,7 +487,7 @@ describe("motion", () => {
   // The picture without its words, so two scenes never differ by their labels alone.
   const picture = (markup: string) => markup.replace(/<text[^>]*>[^<]*<\/text>/g, "").replace(/ data-[a-z]+="[^"]*"/g, "");
   const figureOf = (markup: string, who = "female") => markup.match(new RegExp(`translate\\(([-\\d.]+) [-\\d.]+\\)"><g data-character="${who}"`))?.[1];
-  const poseOf = (markup: string) => markup.match(/data-pose="(\w+)"/)?.[1];
+  const poseOf = (markup: string, who = "female") => markup.match(new RegExp(`data-character="${who}"[^>]*data-pose="(\\w+)"`))?.[1];
 
   it("records seven consecutive scenes of the real lab run, four of them showing the same tank and coil", () => {
     expect(scenes).toHaveLength(7);
@@ -717,6 +717,64 @@ describe("motion", () => {
     for (const setting of CATALOG.settings) checkContinuity(sequenceOf(setting), setting.id);
     checkContinuity(scenes, "real run");
   });
+
+  // The companion's whole reach where it stands, from its group's place, pose and facing.
+  const companionBoxOf = (markup: string): (Box & { at: number }) | null => {
+    const found = markup.match(/data-companion="\w+" data-pose="(\w+)" data-facing="(-?1)" transform="translate\(([-\d.]+) ([-\d.]+)\)"><g transform="scale\(([\d.]+)\)"/);
+    if (!found) return null;
+    const [, pose, facing, px, py, scale] = found;
+    const reach = reachOf(pose as Pose);
+    const [left, right] = facing === "1" ? [reach.left, reach.right] : [-reach.right, -reach.left];
+    const [x, y, s] = [Number(px), Number(py), Number(scale)];
+    return { x: x + left * s, y: y + reach.top * s, width: (right - left) * s, height: -reach.top * s, at: x };
+  };
+
+  it("stands a companion clear of the protagonist, the furniture and every prop, in every setting", () => {
+    for (const setting of CATALOG.settings) {
+      const { surfaces } = layoutOf(setting.id);
+      const count = setting.props.length;
+      for (const n of [1, 2, 3]) {
+        for (const [i, focus] of setting.props.entries()) {
+          const others = [1, 2, 3, 4].map((d) => setting.props[(i + d) % count]);
+          const shown = (props: typeof others, state: string) =>
+            props.map((prop) => ({ id: prop.id, state: prop.id === focus.id ? state : prop.states[0], label: `Etiqueta ${prop.id}` }));
+          const first = [focus, ...others.slice(0, n - 1)];
+          // One prop leaves and another comes in, the one in focus changing again.
+          const swapped = [focus, ...others.slice(1, n)];
+          const list = [shown(first, focus.states[0]), shown(first, focus.states[1]), shown(swapped, focus.states[2] ?? focus.states[0])].map((props) =>
+            placed(setting.id, props, { companion: "male" }),
+          );
+          for (let k = 0; k < list.length; k += 1) {
+            const here = `${setting.id} ${n} props, ${focus.id} in focus, scene ${k + 1}`;
+            const markup = middle(k, list);
+            const protagonist = boxesOf(markup, list[k]).figure;
+            const companion = companionBoxOf(markup);
+            expect(companion, `${here} companion`).not.toBeNull();
+            expect(companion!.x, `${here} companion left edge`).toBeGreaterThanOrEqual(120);
+            expect(companion!.x + companion!.width, `${here} companion right edge`).toBeLessThanOrEqual(1800);
+            expect(meets(protagonist, companion!), `${here} protagonist meets companion`).toBe(false);
+            for (const surface of surfaces) expect(meets(companion!, surface), `${here} companion on furniture`).toBe(false);
+            // Props where they rest and all along their way in or out, against both figures where they stand.
+            const length = strip[k]?.frames ?? 120;
+            for (let frame = 0; frame <= length / 2; frame += 3) {
+              for (const prop of drawnProps(at(k, frame, list)).filter((p) => p.opacity > 0)) {
+                expect(meets(protagonist, prop.box), `${here} frame ${frame}: protagonist meets ${prop.id}`).toBe(false);
+                expect(meets(companion!, prop.box), `${here} frame ${frame}: companion meets ${prop.id}`).toBe(false);
+              }
+            }
+            // It keeps its place from the scene before while that place is still clear.
+            if (k > 0) {
+              const was = companionBoxOf(middle(k - 1, list))!;
+              const props = drawnProps(markup).filter((p) => !p.leaving).map((p) => p.box);
+              const clear = ![protagonist, ...surfaces, ...props].some((box) => meets(box, { ...was, x: was.x - 16, width: was.width + 32 }));
+              if (clear) expect(companion!.at, `${here} companion stays`).toBe(was.at);
+            }
+          }
+        }
+      }
+    }
+    // Some 6000 frames are drawn: more than the default few seconds on a slow machine.
+  }, 30_000);
 
   // A label of the longest length a script may write.
   const longest = (id: string) => `${id} `.padEnd(CATALOG.limits.label_chars, "x");

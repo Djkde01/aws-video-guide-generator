@@ -3,6 +3,7 @@
 // frame, montage.png with them in order, strip.mp4 playing them one after another, and transition.png:
 // frames across the start of the second scene, where the coil stays, the power supply leaves and the
 // tank comes in; setting-<id>.png has each setting with every place filled, and settings-montage.png all
+// six; companion-<id>.png has each setting with a companion and three props, companions-montage.png all
 // six. The first scene of the fixture is only there to be the one before the second.
 // Usage: pnpm --filter video exec node scripts/scene-strip.mjs [output folder]
 import { execFileSync } from "node:child_process";
@@ -57,6 +58,30 @@ for (const { id } of JSON.parse(readFileSync(join(root, "src/settings.json"), "u
   settings.push(file);
 }
 sheet(settings, join(output, "settings-montage.png"));
+
+// One scene per setting with a companion and three props, one of each kind the setting has first.
+const catalog = JSON.parse(readFileSync(join(root, "src/settings.json"), "utf8"));
+const SHOT = 120;
+const pick = (setting) => {
+  const firsts = [...new Set(setting.props.map((prop) => prop.placement))].map((kind) => setting.props.find((prop) => prop.placement === kind));
+  return [...firsts, ...setting.props.filter((prop) => !firsts.includes(prop))].slice(0, 3);
+};
+const pairs = catalog.settings.map((setting, n) => ({
+  kind: "scene",
+  from: n * SHOT,
+  frames: SHOT,
+  scene: { setting: setting.id, protagonist: "female", companion: "male", mood: "focused", panel: null, props: pick(setting).map((prop) => ({ id: prop.id, state: prop.states[1], label: "Etiqueta de veinticuatro" })) },
+}));
+const paired = { ...props, durationInFrames: pairs.length * SHOT, shots: pairs, audio: [] };
+const pairedOf = await selectComposition({ serveUrl, id: "Video", inputProps: paired });
+const companions = [];
+for (const shot of pairs) {
+  const file = join(output, `companion-${shot.scene.setting}.png`);
+  await renderStill({ composition: pairedOf, serveUrl, inputProps: paired, frame: shot.from + SHOT / 2, output: file });
+  console.log(file);
+  companions.push(file);
+}
+sheet(companions, join(output, "companions-montage.png"));
 
 const first = shown[0].from;
 const last = shown.at(-1).from + shown.at(-1).frames - 1;

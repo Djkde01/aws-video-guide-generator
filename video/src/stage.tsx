@@ -38,22 +38,27 @@ const DROP = 100;
 const SWING = 20;
 // Where the figure stands: first NEAR beside the prop it is about (left, then right), then at home,
 // then the nearest place on a GRID within BOUNDS, at least MIN_MOVE from where it stood in the scene
-// before. Its whole box in its pose (body, arms and hands, figures.reachOf) keeps MARGIN clear of every
-// surface, every prop and a companion's reach, and of the labels too when some place allows it. The
-// pose is the scene's at the first place where it fits, else the next of CYCLE that fits somewhere,
-// never the one the scene before took. A walking pose with nowhere to go walks in from WALK_IN.
+// before (where it stood, in a new pose, when nowhere else fits). Its whole box in its pose (body, arms
+// and hands, figures.reachOf) keeps MARGIN clear of every surface and of every prop where it rests and
+// along its way in or out, and of the labels too when some place allows it; with a companion, only at a
+// place that leaves the companion room. The pose is the scene's at the first place where it fits, else
+// the next of CYCLE that fits somewhere, never the one the scene before took. With no room for a
+// companion, a floor prop coming in tries another free floor place; with none anywhere, the scene goes
+// on without its companion rather than draw one figure over another. A walking pose with nowhere to go
+// walks in from WALK_IN.
 const NEAR = 250;
 const BOUNDS = [140, 1780];
 // The figure's whole box keeps this far inside the frame.
 const EDGE = 120;
 const MIN_MOVE = 200;
-const GRID = 20;
+const GRID = 10;
 const MARGIN = 16;
 const WALK_IN = 160;
 const CYCLE: Pose[] = ["point", "present", "hold", "think"];
-// The companion stands this far left of home, at this size, holding or thinking beside the protagonist
-// so its arms stay close and leave the protagonist room to move (the Companion below).
-const COMPANION = { left: 330, scale: 0.88 };
+// A companion stands like the protagonist, at this size, in a narrow pose (holding or thinking) so its
+// arms stay close: where it stood in the scene before while that place stays clear, else on the other
+// side of the prop in focus from the protagonist, nearest it, facing it. The protagonist picks first.
+const COMPANION = { scale: 0.88, poses: ["hold", "think"] as Pose[] };
 const LABEL = { size: 34, perChar: 19, pad: 44, height: 56 };
 
 const clamp = { extrapolateLeft: "clamp", extrapolateRight: "clamp" } as const;
@@ -76,6 +81,7 @@ export type Stage = {
   station: number;
   facing: 1 | -1;
   pose: Pose;
+  companion: { x: number; pose: Pose; facing: 1 | -1 } | null;
   was: Map<string, string>;
 };
 
@@ -172,7 +178,20 @@ const figureBoxOf = (x: number, y: number, pose: Pose, facing: 1 | -1): Box => {
 
 const GRID_PLACES = Array.from({ length: (BOUNDS[1] - BOUNDS[0]) / GRID + 1 }, (_, n) => BOUNDS[0] + n * GRID);
 
-export const stagesOf = (scenes: Scene[]): Stage[] =>
+// Every frame of a shot stages the same scenes again: the last few stagings, by their scenes.
+const STAGED = new Map<string, Stage[]>();
+
+export const stagesOf = (scenes: Scene[]): Stage[] => {
+  const key = JSON.stringify(scenes);
+  const known = STAGED.get(key);
+  if (known) return known;
+  const stages = staging(scenes);
+  if (STAGED.size >= 64) STAGED.delete(STAGED.keys().next().value!);
+  STAGED.set(key, stages);
+  return stages;
+};
+
+const staging = (scenes: Scene[]): Stage[] =>
   scenes.reduce<Stage[]>((stages, scene, index) => {
     const setting = settingOf(scene.setting);
     const layout = layoutOf(setting.id);
@@ -182,56 +201,95 @@ export const stagesOf = (scenes: Scene[]): Stage[] =>
     const home = layout.figure.x;
     // What the scene before showed, and where, when it was drawn in the same setting.
     const before = previous && settingOf(previous.setting).id === setting.id ? propsOf(setting, previous.props) : [];
-    const { chosen: slots, exits, waits } = placesOf(placed, layout.slots, before, before.length ? prior.slots : []);
+    const { chosen, exits, waits } = placesOf(placed, layout.slots, before, before.length ? prior.slots : []);
     const shown = new Map(before.map((p) => [p.id, p.state]));
     const fresh = placed.findIndex((prop) => shown.get(prop.id) !== prop.state);
     // A scene showing what the one before showed turns to the prop after the one that scene was about.
     const repeats = scene.repeats === true || fresh < 0;
     const turn = (placed.findIndex((prop) => prop.id === prior?.focus) + 1) % Math.max(1, placed.length);
     const focus = placed.length ? (repeats ? turn : fresh) : -1;
-    const target = focus < 0 ? home + NEAR : slots[focus].x;
-    // Beside the prop, on its side away from the nearer edge of the frame first.
-    const sides = [target - NEAR, target + NEAR].sort((a, b) => Math.abs(a - 960) - Math.abs(b - 960));
-    const nearest = [...GRID_PLACES].sort((a, b) => Math.abs(a - sides[0]) - Math.abs(b - sides[0]));
-    const places = [...sides, home, ...nearest].filter((x) => x >= BOUNDS[0] && x <= BOUNDS[1]);
-    const moved = places.filter((x) => !prior || Math.abs(x - prior.station) >= MIN_MOVE);
-    // The figure turns to the prop it is about.
-    const facingAt = (x: number): 1 | -1 => (focus >= 0 && target < x ? -1 : 1);
     const wanted = poseOf(scene.pose, scene.mood) as Pose;
     const after = CYCLE.indexOf(wanted) + 1;
     const poses = [...new Set([wanted, ...CYCLE.slice(after), ...CYCLE.slice(0, after)])].filter((pose) => pose !== prior?.pose);
     const tops = placed.map((prop) => drawingOf(prop.id)?.top ?? 0);
-    // A companion holds or thinks beside the protagonist: room for the wider of the two, at its size.
-    const [hold, think] = [figureBoxOf(0, 0, "hold", 1), figureBoxOf(0, 0, "think", 1)];
-    const reach = union(hold, think);
-    const companion = scene.companion
-      ? [{ x: home - COMPANION.left + reach.x * COMPANION.scale, y: layout.figure.y + reach.y * COMPANION.scale, width: reach.width * COMPANION.scale, height: reach.height * COMPANION.scale }]
-      : [];
-    const hard = [...layout.surfaces, ...slots.map((slot, n) => propBoxOf(slot, tops[n])), ...companion].map(grown);
-    // Labels draw over the figure, so they need no margin: only that no hand reaches under one.
-    const labels = labelsOf(placed, slots, tops);
     const inside = (box: Box) => box.x >= EDGE && box.x + box.width <= 1920 - EDGE;
-    const fits = (avoid: Box[]) => (x: number, pose: Pose) => {
-      const box = figureBoxOf(x, layout.figure.y, pose, facingAt(x));
-      return inside(box) && avoid.every((other) => !meets(box, other));
-    };
-    // Clear of labels too if it can, else of what is solid; moved if it can, else in a new pose where it stood.
-    const choose = () => {
-      const tiers: [ReturnType<typeof fits>, number[]][] = [
-        [fits([...hard, ...labels.filter((box) => box !== null)]), moved],
-        [fits(hard), moved],
-        [fits(hard), places],
-      ];
-      for (const [fit, xs] of tiers) {
-        for (const pose of poses) for (const x of xs) if (fit(x, pose)) return { x, pose };
+    // Where the companion stood in the scene before, when that scene was in this setting with one.
+    const stood = previous && settingOf(previous.setting).id === setting.id ? (prior?.companion ?? null) : null;
+
+    /** The figures' places with the props in these places, or undefined when a companion finds no room. */
+    const staged = (slots: Slot[], company = true) => {
+      const target = focus < 0 ? home + NEAR : slots[focus].x;
+      // Beside the prop, on its side away from the nearer edge of the frame first.
+      const sides = [target - NEAR, target + NEAR].sort((a, b) => Math.abs(a - 960) - Math.abs(b - 960));
+      const nearest = [...GRID_PLACES].sort((a, b) => Math.abs(a - sides[0]) - Math.abs(b - sides[0]));
+      const places = [...sides, home, ...nearest].filter((x) => x >= BOUNDS[0] && x <= BOUNDS[1]);
+      const moved = places.filter((x) => !prior || Math.abs(x - prior.station) >= MIN_MOVE);
+      // The figures turn to the prop it is about.
+      const facingAt = (x: number): 1 | -1 => (focus >= 0 && target < x ? -1 : 1);
+      // The props where they rest and all along their way in or out, the ones leaving too.
+      const paths = [...placed.map((prop, n) => travelOf(slots[n], prop.placement, tops[n])), ...exits.map(({ prop, slot }) => travelOf(slot, prop.placement, drawingOf(prop.id)?.top ?? 0))];
+      const hard = [...layout.surfaces, ...paths].map(grown);
+      // Labels draw over the figures, so they need no margin: only that no hand reaches under one.
+      const labels = labelsOf(placed, slots, tops);
+      const words = labels.filter((box) => box !== null);
+      const fits = (box: Box, avoid: Box[]) => inside(box) && avoid.every((other) => !meets(box, other));
+      const companionAt = (x: number, pose: Pose, facing: 1 | -1): Box => {
+        const box = figureBoxOf(0, 0, pose, facing);
+        const s = COMPANION.scale;
+        return { x: x + box.x * s, y: layout.figure.y - 10 + box.y * s, width: box.width * s, height: box.height * s };
+      };
+      // The companion faces the prop in focus (or where the protagonist heads with none).
+      const turned = (cx: number): 1 | -1 => (target < cx ? -1 : 1);
+      // Where the companion fits the furniture and the props (and the labels, first), pose by pose.
+      const room = (extra: Box[]) => new Map(GRID_PLACES.map((cx) => [cx, COMPANION.poses.filter((p) => fits(companionAt(cx, p, turned(cx)), [...hard, ...extra]))]));
+      const rooms = scene.companion && company ? [room(words), room([])] : [];
+      const byTarget = [...GRID_PLACES].sort((a, b) => Math.abs(a - target) - Math.abs(b - target));
+      /** Room for the companion beside the protagonist standing at x: null with no companion, undefined with no room. */
+      const companionFor = (x: number, pose: Pose) => {
+        if (!rooms.length) return null;
+        const mine = grown(figureBoxOf(x, layout.figure.y, pose, facingAt(x)));
+        // Another narrow pose than the protagonist's first.
+        const narrow = [...COMPANION.poses].sort((a) => (a === pose ? 1 : -1));
+        const clear = (cx: number, p: Pose) => !meets(companionAt(cx, p, turned(cx)), mine);
+        if (stood) {
+          for (const p of narrow) if (fits(companionAt(stood.x, p, turned(stood.x)), [...hard, mine])) return { x: stood.x, pose: p, facing: turned(stood.x) };
+        }
+        // The other side of the prop from the protagonist first, nearest the prop.
+        const side = Math.sign(x - target);
+        const spots = [...byTarget.filter((cx) => Math.sign(cx - target) !== side), ...byTarget.filter((cx) => Math.sign(cx - target) === side)];
+        for (const fitting of rooms) {
+          for (const cx of spots) {
+            for (const p of narrow) if (fitting.get(cx)!.includes(p) && clear(cx, p)) return { x: cx, pose: p, facing: turned(cx) };
+          }
+        }
+        return undefined;
+      };
+      const tiers: [Box[], number[]][] = [[[...hard, ...words], moved], [hard, moved], [hard, places]];
+      for (const [avoid, xs] of tiers) {
+        for (const pose of poses) {
+          for (const x of xs) {
+            if (!fits(figureBoxOf(x, layout.figure.y, pose, facingAt(x)), avoid)) continue;
+            const companion = companionFor(x, pose);
+            if (companion !== undefined) return { slots, labels, station: x, pose, facing: facingAt(x), companion };
+          }
+        }
       }
-      return { x: moved[0] ?? home, pose: poses[0] };
+      return undefined;
     };
-    const { x: station, pose } = choose();
-    const facing = facingAt(station);
+    // With no room for the companion, a floor prop coming in takes another free floor place, one at a time.
+    const taken = new Set([...chosen, ...exits.map((exit) => exit.slot)]);
+    const others = placed.flatMap((prop, n) =>
+      prop.placement === "floor" && !shown.has(prop.id)
+        ? layout.slots.filter((slot) => slot.holds.includes("floor") && !taken.has(slot)).map((slot) => chosen.map((s, k) => (k === n ? slot : s)))
+        : [],
+    );
+    const found = [chosen, ...others].reduce<ReturnType<typeof staged>>((done, slots) => done ?? staged(slots), undefined);
+    // Never one figure over another: with no room anywhere, the scene goes on without its companion.
+    const { slots, labels, station, pose, facing, companion } = found ??
+      staged(chosen, false) ?? { slots: chosen, labels: labelsOf(placed, chosen, tops), station: home, pose: poses[0], facing: 1 as const, companion: null };
     const was = new Map(placed.flatMap((prop) => (shown.has(prop.id) && shown.get(prop.id) !== prop.state ? [[prop.id, shown.get(prop.id)!]] : [])));
     const stays = new Set(placed.filter((prop) => shown.has(prop.id)).map((prop) => prop.id));
-    return [...stages, { slots, stays, exits, waits, labels, focus: placed[focus]?.id ?? "", from: prior?.station ?? home, station, facing, pose, was }];
+    return [...stages, { slots, stays, exits, waits, labels, focus: placed[focus]?.id ?? "", from: prior?.station ?? home, station, facing, pose, companion, was }];
   }, []);
 
 
@@ -291,21 +349,17 @@ const PropView = ({ prop, slot, enter, leaving = false, changeAt, was, focus, fr
   );
 };
 
-const Companion = ({ who, mood, pose, outfit, frame }: { who: Scene["companion"]; mood: Mood; pose: Pose; outfit: Outfit; frame: number }) => {
+/** A companion at its size; the robot hovers within the room a person would take. */
+const Companion = ({ who, mood, pose, facing, outfit, frame }: { who: Scene["companion"]; mood: Mood; pose: Pose; facing: 1 | -1; outfit: Outfit; frame: number }) => {
   if (who === "robot") {
     return (
-      <g data-character="robot" data-mood={mood} transform="scale(0.7) translate(-520 -790)">
+      <g data-character="robot" data-mood={mood} transform={`scale(${(0.7 / COMPANION.scale).toFixed(4)}) translate(-520 -790)`}>
         <Robot mood={mood} frame={frame} />
       </g>
     );
   }
   if (who !== "female" && who !== "male") return null;
-  // A human companion works beside the protagonist rather than mirroring their pose.
-  return (
-    <g transform={`scale(${COMPANION.scale})`}>
-      <Person who={who} mood={mood} pose={pose === "hold" ? "think" : "hold"} outfit={outfit} frame={frame + 37} />
-    </g>
-  );
+  return <Person who={who} mood={mood} pose={pose} outfit={outfit} frame={frame + 37} facing={facing} />;
 };
 
 type StageProps = { scene: Scene; before?: Scene[]; setting: CatalogSetting; frame: number; fps: number; frames?: number };
@@ -314,7 +368,10 @@ type StageProps = { scene: Scene; before?: Scene[]; setting: CatalogSetting; fra
 export const StageView = ({ scene, before = [], setting, frame, fps, frames }: StageProps) => {
   const layout = layoutOf(setting.id);
   const placed = propsOf(setting, scene.props);
-  const stage = stagesOf([...before, scene]).at(-1)!;
+  const stages = stagesOf([...before, scene]);
+  const stage = stages.at(-1)!;
+  // A companion who was there in the scene before steps over to its new place with the protagonist.
+  const companionFrom = stages.at(-2)?.companion && before.at(-1) && settingOf(before.at(-1)!.setting).id === setting.id ? stages.at(-2)!.companion!.x : stage.companion?.x ?? 0;
   const length = frames ?? LENGTH;
   const t = smooth(Math.min(1, Math.max(0, frame / length)));
   const outfit = outfitOf(setting.id);
@@ -327,6 +384,7 @@ export const StageView = ({ scene, before = [], setting, frame, fps, frames }: S
   const from = walking && stage.from === stage.station ? stage.station - WALK_IN : stage.from;
   const arrive = Math.round(length * (walking ? 0.5 : MOVE));
   const x = interpolate(frame, [0, arrive], [from, stage.station], { ...clamp, easing: Easing.inOut(Easing.cubic) });
+  const companionX = interpolate(frame, [0, Math.round(length * MOVE)], [companionFrom, stage.companion?.x ?? 0], { ...clamp, easing: Easing.inOut(Easing.cubic) });
   const pose: Pose = frame < arrive && from !== stage.station ? "walk" : stage.pose;
   const who = scene.protagonist === "male" ? "male" : "female";
   const { slots } = stage;
@@ -368,9 +426,11 @@ export const StageView = ({ scene, before = [], setting, frame, fps, frames }: S
         <g data-layer="mid" transform={shifted("mid")}>
           <layout.Mid frame={frame} />
           {inLayer("mid")}
-          {scene.companion && (
-            <g transform={`translate(${layout.figure.x - COMPANION.left} ${layout.figure.y - 10})`}>
-              <Companion who={scene.companion} mood={scene.mood} pose={stage.pose} outfit={outfit} frame={frame} />
+          {stage.companion && (
+            <g data-companion={scene.companion} data-pose={stage.companion.pose} data-facing={stage.companion.facing} transform={`translate(${companionX.toFixed(1)} ${layout.figure.y - 10})`}>
+              <g transform={`scale(${COMPANION.scale})`}>
+                <Companion who={scene.companion} mood={scene.mood} pose={stage.companion.pose} facing={stage.companion.facing} outfit={outfit} frame={frame} />
+              </g>
             </g>
           )}
           <g transform={`translate(${x.toFixed(1)} ${layout.figure.y})`}>

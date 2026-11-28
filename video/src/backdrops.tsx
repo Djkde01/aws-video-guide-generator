@@ -57,7 +57,7 @@ const Table = ({ x, y, width, top, apron, legs, foot = y + 244 }: { x: number; y
 // An office: a chart or server on the floor at the left, the figure's room, the desk, a floor place at the right.
 const office: Layout = {
   figure: { x: 810, y: 1000 },
-  surfaces: [{ x: 849, y: 720, width: 688, height: 244 }],
+  surfaces: [{ x: 857, y: 720, width: 672, height: 244 }],
   slots: [place("surface", 969, 720), place("surface", 1193, 720), place("surface", 1417, 720), place("floor", 235, FLOOR), place("floor", 1685, FLOOR)],
   Back: () => (
     <>
@@ -69,7 +69,7 @@ const office: Layout = {
   ),
   Mid: () => (
     <g data-surface="desk">
-      <Table x={849} y={720} width={688} top={C.desk} apron={C.deskEdge} legs={C.laptop} />
+      <Table x={857} y={720} width={672} top={C.desk} apron={C.deskEdge} legs={C.laptop} />
     </g>
   ),
 };
