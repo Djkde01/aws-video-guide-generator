@@ -75,6 +75,8 @@ def _bench_case(
     done = dropped = passed = 0
     # Criteria met over criteria answered, over accepted scripts whose review could be read.
     score = {"met": 0, "total": 0}
+    # Accepted scripts whose review did not match its schema, by the reason it gave.
+    unread: Counter = Counter()
     stopped = None
 
     def report() -> dict:
@@ -102,6 +104,7 @@ def _bench_case(
             # Over accepted scripts only: a rejected one never reached a verdict to keep.
             "evaluator_passed": passed,
             "evaluator_score": dict(score),
+            "evaluator_unread": dict(sorted(unread.items())),
             "rounds_per_script": sum(rounds) / len(rounds) if rounds else None,
             "cost_usd": str(cost),
         }
@@ -145,6 +148,11 @@ def _bench_case(
                 passed += written.passed
                 for key in score:
                     score[key] += written.score[key] if written.score else 0
+                unread.update(
+                    finding["message"]
+                    for finding in written.findings
+                    if finding["rule"] == "evaluator_invalid"
+                )
                 rounds.append(written.rounds)
                 words = sum(len(s.split()) for s in script.narrated_segments(written.script))
                 deviations.append(round((words - target) / target, 3))
@@ -166,6 +174,9 @@ def _total(documents: list[dict], max_usd: Decimal, stopped: str | None) -> dict
             key: sum(document["evaluator_score"][key] for document in documents)
             for key in ("met", "total")
         },
+        "evaluator_unread": sum(
+            sum(document.get("evaluator_unread", {}).values()) for document in documents
+        ),
         "rounds_per_script": rounds / accepted if accepted else None,
         "max_usd": str(max_usd),
         "stopped": stopped,
@@ -237,6 +248,12 @@ def report_markdown(report: dict) -> str:
         # A report from before the score says nothing of it.
         score = report.get("evaluator_score")
         evaluated += f", {score['met']} of {score['total']} criteria met." if score else "."
+        # The reasons, each said once with how many reviews gave it, name what to fix.
+        if report.get("evaluator_unread"):
+            evaluated += f" {report['evaluator_unread']} review(s) could not be read:"
+            for document in report["documents"]:
+                for reason, count in document.get("evaluator_unread", {}).items():
+                    evaluated += f"\n- {document['name']}, {count}: {reason}"
     lines = [
         f"Runs: {report['runs']}. Cost: {report['cost_usd']} USD.",
         evaluated,

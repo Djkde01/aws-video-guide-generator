@@ -178,6 +178,24 @@ def test_a_report_from_before_the_score_still_reads_and_checks():
     assert check_report(report, max_usd=Decimal("0.5"), min_runs=1) == []
 
 
+def test_the_bench_counts_reviews_it_could_not_read_by_their_reason(fake_bedrock, recorded):
+    good, _ = scripts(recorded)
+    # The review answers no criterion in the asked shape, so the script is kept without a score.
+    client = fake_bedrock(json.dumps(good), reviews=[json.dumps({"criteria": [{"id": "x"}]})])
+    case = BenchCase(name="guide", document_text=DOCUMENT, video=video(5))
+
+    report = bench_script(client, new_ledger, [case], runs=1)
+
+    [document] = report["documents"]
+    assert document["accepted"] == 1
+    assert document["evaluator_score"] == {"met": 0, "total": 0}
+    [(reason, count)] = document["evaluator_unread"].items()
+    assert count == 1
+    assert "did not match its schema" in reason
+    assert report["evaluator_unread"] == 1
+    assert "1 review(s) could not be read" in report_markdown(report)
+
+
 def test_a_bench_that_accepts_nothing_states_no_rounds(fake_bedrock, recorded):
     _, short = scripts(recorded)
     client = fake_bedrock(*[json.dumps(short)] * 3)
