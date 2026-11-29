@@ -238,6 +238,7 @@ def script(event: dict, _context: object) -> dict:
             "quotes_dropped": written.quotes_dropped,
             "closing_kind": written.script["closing"]["kind"],
             "scene_repeats": sum(bool(scene.get("repeats")) for scene in scenes),
+            "scene_relabels": sum(bool(scene.get("relabeled")) for scene in scenes),
         },
     )
     return {**{key: event[key] for key in VIDEO_STATE if key in event}, "script_key": script_key}

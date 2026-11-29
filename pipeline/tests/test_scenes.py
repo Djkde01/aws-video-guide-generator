@@ -336,7 +336,8 @@ def test_setting_the_script_step_checks_each_scene_against_the_plans_setting(
     answer = in_lab(recorded_script)
     coil = next(p for p in props_in("lab") if p["id"] == "coil")
     other = next(s for p in props_in("lab") for s in p["states"] if s not in coil["states"])
-    answer["cycles"][0]["situation"]["scene"]["props"] = [prop("coil", other, "Bobina")]
+    first_label = LAB_PROPS[0]["label"]
+    answer["cycles"][0]["situation"]["scene"]["props"] = [prop("coil", other, first_label)]
     answer["cycles"][1]["situation"]["scene"]["props"] = []
     every = [prop(p["id"], p["states"][1]) for p in props_in("lab")]
     answer["cycles"][2]["situation"]["scene"]["props"] = every
@@ -345,7 +346,7 @@ def test_setting_the_script_step_checks_each_scene_against_the_plans_setting(
     client, script = written(fake_bedrock, answer, setting="lab", protagonist="male")
 
     scenes = [cycle["situation"]["scene"] for cycle in script["cycles"]]
-    assert scenes[0]["props"] == [prop("coil", coil["states"][0], "Bobina")]
+    assert scenes[0]["props"] == [prop("coil", coil["states"][0], LAB_PROPS[0]["label"])]
     assert scenes[1]["props"] == default_props("lab")
     assert scenes[2]["props"] == every[:MAX_PROPS]
     assert scenes[3]["props"] == [prop("flask", "full", " ".join(["x"] * 12))]
@@ -475,11 +476,11 @@ def with_scenes(script, *props):
 REPEATING = [
     [lab_prop(0, 0, "Bobina"), lab_prop(1, 0, "Helio")],
     # The same props in the same states, listed in another order with other labels.
-    [lab_prop(1, 0, "Recipiente"), lab_prop(0, 0, "")],
+    [lab_prop(1, 0, ""), lab_prop(0, 0, "")],
     [lab_prop(0, 1, "Bobina"), lab_prop(1, 0, "Helio")],
     [lab_prop(0, 1), lab_prop(1, 0), lab_prop(2, 0)],
     [lab_prop(2, 0, "Fuente")],
-    [lab_prop(2, 0, "Otra fuente")],
+    [lab_prop(2, 0, "")],
     [lab_prop(0, 0), lab_prop(1, 0)],
     [lab_prop(0, 0), lab_prop(1, 1)],
     [lab_prop(0, 0), lab_prop(1, 0)],
@@ -499,6 +500,58 @@ def test_repeat_a_scene_like_the_one_before_is_kept_and_marked_and_no_other_is(
     assert all(s["repeats"] is True for s in scenes if "repeats" in s)
     # Kept as written: a repeat never rejects a script, never asks a rewrite, and is no finding.
     assert [s["props"] for s in scenes] == REPEATING
+    assert len(client.requests) == 1
+
+
+RELABELED = [
+    [lab_prop(1, 1, "Helio líquido"), lab_prop(0, 1, "Bobina")],
+    [lab_prop(1, 1, "Recipiente aislado")],
+    [lab_prop(1, 2, ""), lab_prop(0, 2, "Bobina")],
+    [lab_prop(2, 1, "Fuente"), lab_prop(1, 0, "Refrigerador especial")],
+    [lab_prop(0, 0, "Imán")],
+    *([lab_prop(3, 0)] for _ in range(4)),
+]
+
+
+def test_label_a_generic_script_keeps_each_scenes_own_labels(fake_bedrock, recorded_script):
+    # The generic setting's props are symbols, so a label says what a prop stands for in its
+    # scene (owner, 2026-11-28). The recorded script gives its box a new label in 4 scenes.
+    client, script = written(fake_bedrock, recorded_script, setting="generic")
+
+    scenes = [cycle["situation"]["scene"] for cycle in script["cycles"]]
+    recorded = [cycle["situation"]["scene"]["props"] for cycle in recorded_script["cycles"]]
+    assert [s["props"] for s in scenes] == recorded
+    assert not any("relabeled" in s for s in scenes)
+    assert len(client.requests) == 1
+
+
+def test_label_a_prop_keeps_its_first_label_in_every_scene_and_is_marked_where_it_changed(
+    fake_bedrock, recorded_script
+):
+    # Owner, 2026-11-28: the real run drew one dewar as "Helio líquido", "Recipiente aislado"
+    # and "Refrigerador especial", one drawing for three things.
+    answer = with_scenes(recorded_script, *RELABELED)
+
+    client, script = written(fake_bedrock, answer, setting="lab")
+
+    scenes = [cycle["situation"]["scene"] for cycle in script["cycles"]]
+    labels = [[(p["id"], p["label"]) for p in s["props"]] for s in scenes[:5]]
+    dewar, coil, supply = (props_in("lab")[n]["id"] for n in (1, 0, 2))
+    assert labels == [
+        [(dewar, "Helio líquido"), (coil, "Bobina")],
+        [(dewar, "Helio líquido")],
+        # An empty label stays empty: the prop speaks for itself there.
+        [(dewar, ""), (coil, "Bobina")],
+        [(supply, "Fuente"), (dewar, "Helio líquido")],
+        [(coil, "Bobina")],
+    ]
+    # Ids and states stay as written; only the labels that named another thing are marked.
+    assert [[(p["id"], p["state"]) for p in s["props"]] for s in scenes] == [
+        [(p["id"], p["state"]) for p in shown] for shown in RELABELED
+    ]
+    assert [n for n, s in enumerate(scenes, start=1) if s.get("relabeled")] == [2, 4, 5]
+    assert all(s["relabeled"] is True for s in scenes if "relabeled" in s)
+    # Never a finding, a rejection or a rewrite.
     assert len(client.requests) == 1
 
 

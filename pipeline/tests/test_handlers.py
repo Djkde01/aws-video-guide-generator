@@ -430,6 +430,8 @@ def test_script_reads_its_video_by_id_and_stores_the_script_its_loop_settled_on(
         "closing_kind": "action",
         # The recorded script's cycle 5 shows what cycle 4 shows.
         "scene_repeats": 1,
+        # A generic script: its props are symbols, so their labels are never made the same.
+        "scene_relabels": 0,
     }
 
 

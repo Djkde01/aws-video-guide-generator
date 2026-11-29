@@ -59,8 +59,10 @@ from video_guide.scenes import (
     MAX_REVIEW_LINES,
     MAX_TASKS,
     PANEL_SETTING,
+    SYMBOL_SETTING,
     drawn_scene,
     mark_repeats,
+    same_labels,
 )
 from video_guide.schemas import (
     SCRIPT_CRITERIA,
@@ -123,9 +125,14 @@ MAX_REWRITES = 2
 EVALUATOR_MAX_TOKENS = 2_000
 # What each feedback line asks, in prompts/script-findings.md; the facts before it stay in code.
 FINDING_KEYS = ("quote_missing", "term_unexplained")
-# What the script prompt asks of the office's panel sits between these tags, and is left out of
-# the prompt of a video set anywhere else, as the panel is left out of its schema.
-PANEL_RULE = re.compile(r"<office_panel>\n?(.*?)</office_panel>\n?", re.DOTALL)
+# What the script prompt asks of one kind of setting sits between tags, kept only in the prompt
+# of a video set there: the office's panel, left out elsewhere as it is left out of the schema,
+# and the label rule, since the generic setting's props are symbols (scenes.same_labels).
+SCENE_RULES = {
+    "office_panel": lambda setting: setting == PANEL_SETTING,
+    "thing_props": lambda setting: setting != SYMBOL_SETTING,
+    "symbol_props": lambda setting: setting == SYMBOL_SETTING,
+}
 
 
 class ScriptRejected(Exception):
@@ -349,8 +356,11 @@ def _asks(key: str, **values: object) -> str:
 
 
 def _scene_rule(prompt: str, setting: str) -> str:
-    """The script prompt for a video in this setting: the panel's rule only in the office."""
-    return PANEL_RULE.sub(lambda found: found[1] if setting == PANEL_SETTING else "", prompt)
+    """The script prompt for a video in this setting: each tagged rule only where it applies."""
+    for tag, applies in SCENE_RULES.items():
+        keep = r"\1" if applies(setting) else ""
+        prompt = re.sub(rf"<{tag}>\n?(.*?)</{tag}>\n?", keep, prompt, flags=re.DOTALL)
+    return prompt
 
 
 def _panel_limits(setting: str) -> dict:
@@ -546,7 +556,9 @@ def _spliced(first: dict, rewrite: dict, parts: list[tuple[int, str]]) -> dict:
 def _clean(script: dict, setting: str) -> None:
     """Drop what is not read aloud, and keep each situation's scene as it may be drawn there.
 
-    A scene that shows what the one before showed is marked, never rejected (scenes.mark_repeats).
+    A scene that shows what the one before showed is marked, never rejected (scenes.mark_repeats),
+    and so is one whose prop was relabeled to the label the video first gave it
+    (scenes.same_labels).
     """
     script["opener"] = spoken(script["opener"])
     for cycle in script["cycles"]:
@@ -554,7 +566,9 @@ def _clean(script: dict, setting: str) -> None:
             cycle[beat]["narration"] = spoken(FIELD_LEAK.sub("", cycle[beat]["narration"]))
         situation = cycle["situation"]
         situation["scene"] = drawn_scene(situation["scene"], setting)
-    mark_repeats([cycle["situation"]["scene"] for cycle in script["cycles"]])
+    scenes = [cycle["situation"]["scene"] for cycle in script["cycles"]]
+    mark_repeats(scenes)
+    same_labels(scenes, setting)
     for part in ("summary", "cta"):
         script["closing"][part] = spoken(script["closing"][part])
 

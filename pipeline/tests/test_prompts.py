@@ -16,7 +16,7 @@ from video_guide.cost import CostLedger
 from video_guide.model_call import ModelResponseInvalid
 from video_guide.quotes import quote_in_document
 from video_guide.scenes import MAX_CODE_CHARS
-from video_guide.schemas import script_schema
+from video_guide.schemas import PLAN_CRITERIA, SCRIPT_CRITERIA, script_schema
 from video_guide.script import FINDING_KEYS, write_script
 from video_guide.series import PlannedVideo, plan_series
 from video_guide.stage import StageError
@@ -74,6 +74,45 @@ def test_the_plan_prompt_holds_the_placeholders_the_code_fills():
         # The evaluator judges the plan within the limits the planner was given.
         assert placeholder in evaluator
     assert "{feedback}" in prompts.load_prompt("plan-feedback")
+
+
+def test_the_plan_prompt_holds_the_catalog_placeholders_the_code_fills():
+    text = prompts.load_prompt("plan")
+
+    assert "{settings}" in text and "{protagonists}" in text
+
+
+def rubric(name: str) -> dict[str, str]:
+    """Each criterion of a rubric, by its id, with its text: the `### <id>` sections of its
+    `## Criteria` section, in order."""
+    text = prompts.load_prompt(name)
+    criteria = re.search(r"^## Criteria\n(.*?)(?=^## |\Z)", text, re.M | re.S)
+    assert criteria, f"{name}.md has no ## Criteria section"
+    sections = re.split(r"^### ", criteria[1], flags=re.M)[1:]
+    return {section.split("\n", 1)[0].strip(): section for section in sections}
+
+
+def bullets_under(label: str, section: str) -> list[str]:
+    """The `- ` lines right under a `<label>:` line of a criterion."""
+    found = re.search(rf"^{re.escape(label)}:\n((?:- .*\n?(?:  .*\n?)*)+)", section, re.M)
+    return re.findall(r"^- .*", found[1], re.M) if found else []
+
+
+@pytest.mark.parametrize(
+    ("name", "criteria"),
+    [("plan-evaluator", PLAN_CRITERIA), ("script-evaluator", SCRIPT_CRITERIA)],
+    ids=["plan-evaluator", "script-evaluator"],
+)
+def test_each_rubric_criterion_is_a_question_with_a_do_and_a_dont_list(name, criteria):
+    sections = rubric(name)
+
+    # Exactly the ids the schema accepts, in its order: code scores them by id.
+    assert list(sections) == criteria
+    for criterion, section in sections.items():
+        question = re.search(r"^Question: (.+)$", section, re.M)
+        assert question and question[1].endswith("?"), f"{name}.md {criterion}: no question"
+        assert bullets_under("Do", section), f"{name}.md {criterion}: no Do list"
+        assert bullets_under("Don't", section), f"{name}.md {criterion}: no Don't list"
 
 
 def test_fill_replaces_only_the_named_placeholders_and_leaves_json_braces():
@@ -253,6 +292,65 @@ def test_the_script_prompt_asks_for_the_panel_only_in_the_office(fake_bedrock, s
     assert (f"{MAX_CODE_CHARS} characters" in sent) == (setting == "office")
 
 
+def sent_script_prompt(fake_bedrock, setting: str) -> str:
+    client = fake_bedrock(json.dumps({"cycles": []}))
+    video = PlannedVideo(title="T", summary="S", minutes=5, setting=setting)
+    with contextlib.suppress(ModelResponseInvalid):
+        write_script(client, CostLedger(Decimal(50)), "v", "D", video, position=1, total=1)
+    return client.requests[0]["system"][0]["text"]
+
+
+def test_the_script_prompt_describes_each_state_of_a_prop_the_catalog_describes(
+    fake_bedrock, monkeypatch
+):
+    # The Script step reads what each state looks like and means, not only its id (owner,
+    # 2026-11-27: "darle al step encargado de ello un mejor contexto").
+    settings = json.loads(json.dumps(catalog.CATALOG["settings"]))
+    lab = next(setting for setting in settings if setting["id"] == "lab")
+    coil = lab["props"][0]
+    coil["state_descriptions"] = {state: f"What {state} shows." for state in coil["states"]}
+    monkeypatch.setitem(catalog.CATALOG, "settings", settings)
+
+    sent = sent_script_prompt(fake_bedrock, "lab")
+
+    assert f"  - {coil['id']}: {coil['description']}\n" in sent
+    for state in coil["states"]:
+        assert f"    - {state}: What {state} shows.\n" in sent
+    # A prop the catalog gives no state descriptions keeps its states as ids.
+    other = lab["props"][1]
+    states = ", ".join(other["states"])
+    assert f"  - {other['id']}: {other['description']} States: {states}." in sent
+
+
+@pytest.mark.parametrize("setting", catalog.SETTINGS)
+def test_the_script_prompt_keeps_the_label_rule_of_its_setting_only(fake_bedrock, setting):
+    # The generic setting's props are symbols, exempt from one label per prop (owner,
+    # 2026-11-28); every other setting's props are the things they draw.
+    text = prompts.load_prompt("script")
+    blocks = {
+        tag: re.findall(rf"<{tag}>\n(.*?)</{tag}>", text, re.S)
+        for tag in ("thing_props", "symbol_props")
+    }
+    sent = sent_script_prompt(fake_bedrock, setting)
+
+    kept, dropped = ("symbol_props", "thing_props")[:: 1 if setting == "generic" else -1]
+    assert blocks[kept] and blocks[dropped]
+    assert "_props>" not in sent
+    labels = catalog.MAX_LABEL_CHARS
+    assert all(block.replace("{label_chars}", str(labels)) in sent for block in blocks[kept])
+    assert not any(block.split("\n")[0] in sent for block in blocks[dropped])
+
+
+def test_script_catalog_state_descriptions_describe_exactly_each_props_states():
+    # Guards the descriptions once they are merged into video/src/settings.json.
+    for setting in catalog.CATALOG["settings"]:
+        for prop in setting["props"]:
+            described = prop.get("state_descriptions")
+            if described is not None:
+                assert list(described) == prop["states"], prop["id"]
+                assert all(text.strip() for text in described.values()), prop["id"]
+
+
 def test_the_script_example_is_two_chained_cycles_the_script_schema_accepts():
     text = prompts.load_prompt("script")
     example = re.search(r"<example_script>\n(.*)\n</example_script>", text, re.DOTALL)[1]
@@ -291,7 +389,7 @@ def test_the_script_requests_send_the_prompt_files_as_written(edited, fake_bedro
         write_script(client, CostLedger(Decimal(50)), "v", document, video, position=1, total=1)
 
     sent = client.requests[0]["system"][0]["text"]
-    assert sent.startswith("You write the script of a narrated explainer video from a document.")
+    assert sent.startswith("You are a scriptwriter of narrated explainer videos in Spanish.")
     assert "{" + "min_cycles}" not in sent and "{" + "max_cycles}" not in sent
     assert client.review_requests
     assert all(r["system"][0]["text"] == "Check the script." for r in client.review_requests)

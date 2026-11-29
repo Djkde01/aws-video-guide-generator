@@ -1,4 +1,5 @@
 import json
+import re
 from decimal import Decimal
 from pathlib import Path
 
@@ -401,9 +402,8 @@ def test_binary_score_the_review_names_the_rubric_criteria_and_writes_no_total()
     assert entry["properties"]["id"]["enum"] == PLAN_CRITERIA
     assert entry["properties"]["met"] == {"type": "integer", "enum": [0, 1]}
     assert list(entry["properties"]) == ["id", "video", "evidence", "met"]
-    # The rubric names each id beside the number of its problem.
-    rubric = " ".join(load_prompt("plan-evaluator").split())
-    assert ", ".join(f"{n} {c}" for n, c in enumerate(PLAN_CRITERIA, start=1)) in rubric
+    # The rubric holds one section per id, in the schema's order.
+    assert re.findall(r"^### (\w+)$", load_prompt("plan-evaluator"), re.M) == PLAN_CRITERIA
 
 
 def test_binary_score_an_invalid_review_keeps_the_plan_with_no_score(fake_bedrock):

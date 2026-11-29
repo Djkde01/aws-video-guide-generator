@@ -28,6 +28,9 @@ MAX_CODE_LINES = 5
 MAX_REVIEW_LINES = 3
 # A monospaced line this long fills the panel's width.
 MAX_CODE_CHARS = 40
+# The setting whose props are symbols, not the things they draw: a label says what a prop stands
+# for in its scene, so it may change between scenes (owner, 2026-11-28).
+SYMBOL_SETTING = "generic"
 
 
 def _words(text: str, limit: int, required: bool) -> bool:
@@ -158,6 +161,25 @@ def mark_repeats(scenes: list[dict]) -> None:
     for before, scene in zip(scenes, scenes[1:], strict=False):
         if _shown(scene) == _shown(before):
             scene["repeats"] = True
+
+
+def same_labels(scenes: list[dict], setting: str) -> None:
+    """Give each prop, in every drawn scene, the first label the video gave it, except in
+    SYMBOL_SETTING, whose labels are left as written.
+
+    A prop is one thing for the whole video: the real run of 2026-11-28 drew one dewar as "Helio
+    líquido", "Recipiente aislado" and "Refrigerador especial" (owner). A scene with a label
+    replaced is marked relabeled; an empty label stays empty, since the prop speaks for itself
+    there. Like a repeat, it never rejects a script and asks no rewrite.
+    """
+    if setting == SYMBOL_SETTING:
+        return
+    named: dict[str, str] = {}
+    for scene in scenes:
+        for prop in scene["props"]:
+            if prop["label"] and prop["label"] != named.setdefault(prop["id"], prop["label"]):
+                prop["label"] = named[prop["id"]]
+                scene["relabeled"] = True
 
 
 def scene_props(scene: dict | None, setting: str, protagonist: str) -> dict:

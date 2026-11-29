@@ -57,12 +57,20 @@ def setting_description(setting: str) -> str:
     return _setting(setting)["description"]
 
 
+def _prop_line(prop: dict) -> str:
+    # A prop's state_descriptions say, per state, what it looks like and what it means, so the
+    # model picks a state by its meaning (owner, 2026-11-27). A prop without them lists the ids.
+    described = prop.get("state_descriptions")
+    if not described:
+        return f"  - {prop['id']}: {prop['description']} States: {', '.join(prop['states'])}."
+    states = "".join(f"\n    - {s}: {described.get(s, s)}" for s in prop["states"])
+    return f"  - {prop['id']}: {prop['description']}{states}"
+
+
 def prop_lines(setting: str) -> str:
-    """One line per prop of a setting, `id: description States: a, b.`, for a prompt."""
-    return "\n".join(
-        f"  - {p['id']}: {p['description']} States: {', '.join(p['states'])}."
-        for p in props_in(setting)
-    )
+    """The props of a setting for a prompt: one line per prop, `id: description`, then one line
+    per state with what it shows when the catalog describes them, else `States: a, b.`."""
+    return "\n".join(_prop_line(prop) for prop in props_in(setting))
 
 
 def pose_lines() -> str:

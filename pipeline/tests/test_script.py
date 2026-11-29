@@ -310,7 +310,7 @@ def test_closing_is_read_last_summary_then_call_to_action(script):
 def test_closing_the_rubric_carries_the_chain_criterion():
     # The chain is judged by the evaluator: one numbered criterion ties a situation to the
     # consequence before it. Only these two words are checked; the rubric's wording is a draft.
-    criteria = re.findall(r"^\d+\. (.*(?:\n {3}.*)*)", load_prompt("script-evaluator"), re.M)
+    criteria = re.split(r"^### ", load_prompt("script-evaluator"), flags=re.M)[1:]
 
     assert 4 <= len(criteria) <= 6
     assert any("situation" in text and "consequence" in text for text in criteria)
@@ -1076,8 +1076,8 @@ def test_binary_score_the_review_names_the_rubric_criteria_and_writes_no_total()
     assert list(schema["properties"]) == ["criteria"]
     assert entry["properties"]["id"]["enum"] == SCRIPT_CRITERIA
     assert list(entry["properties"]) == ["id", "cycle", "beat", "evidence", "met"]
-    rubric = " ".join(load_prompt("script-evaluator").split())
-    assert ", ".join(f"{n} {c}" for n, c in enumerate(SCRIPT_CRITERIA, start=1)) in rubric
+    # The rubric holds one section per id, in the schema's order.
+    assert re.findall(r"^### (\w+)$", load_prompt("script-evaluator"), re.M) == SCRIPT_CRITERIA
 
 
 def test_loop_every_call_records_its_cost(fake_bedrock, script):
