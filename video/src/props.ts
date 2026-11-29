@@ -13,7 +13,6 @@ export type Card = {
 };
 
 export type CardShot = { kind: "card"; from: number; frames: number; card: Card; reveals: number[] };
-export type ImageShot = { kind: "image"; from: number; frames: number; image: string; zoom: boolean };
 // A vector scene: the protagonist at the desk, an optional companion, and one panel.
 export type Character = "female" | "male" | "robot";
 export type Mood = "neutral" | "puzzled" | "focused" | "happy";
@@ -69,7 +68,7 @@ export type MapShot = {
   reveals: number[];
   highlights: { at: number; part: number }[];
 };
-export type Shot = CardShot | ImageShot | SceneShot | MapShot;
+export type Shot = CardShot | SceneShot | MapShot;
 export type AudioSlot = { src: string; from: number; frames: number };
 
 export type RenderProps = {

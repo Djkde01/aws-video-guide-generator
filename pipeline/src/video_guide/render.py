@@ -14,8 +14,6 @@ Remotion composition in video/ draws.
 from dataclasses import dataclass
 from itertools import pairwise
 
-import jsonschema
-
 from video_guide.catalog import protagonist_of, setting_of
 from video_guide.maps import MIN_TEXT_PX, MapError, card_steps, map_layout, parts_of, stages_of
 from video_guide.narration import anchor_zones, zones
@@ -44,7 +42,6 @@ class Segment:
     key: str
     text: str
     visual: str
-    zooms: bool = False
     card: tuple[dict, int] | None = None
     scene: dict | None = None
     map: tuple[dict, str, int, int | None] | None = None
@@ -204,7 +201,7 @@ def plan_segments(script: dict, chained: bool = False) -> list[Segment]:
         situation = cycle["situation"]
         drawn = scene_props(situation["scene"], setting, protagonist)
         segments += [
-            Segment(key, piece, f"illustration-{number}", True, scene=drawn)
+            Segment(key, piece, f"illustration-{number}", scene=drawn)
             for key, piece in keyed["situation"]
         ]
         segments += _concept_segments(number, cycle["concept"], keyed["concept"], chain)
@@ -241,7 +238,7 @@ def lay_out(script: dict) -> dict:
             continue
         try:
             layouts[f"c{number}-concept"] = map_layout(concept["map"], concept["quote"])
-        except (MapError, jsonschema.ValidationError) as error:
+        except MapError as error:
             raise StageError("layout", f"The map of cycle {number} cannot be laid out.") from error
     chain = chain_map(script)
     try:

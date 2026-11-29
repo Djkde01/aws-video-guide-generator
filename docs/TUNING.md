@@ -132,8 +132,6 @@ A step's weight is its mean measured seconds over the total of the means, so the
 |----------|-------|--------|----------|----------------|
 | `config.SCRIPT_INPUT_USD_PER_MILLION_TOKENS` | `0.50` | fixed | Mistral Large 3 on Bedrock, PERFORMANCE.md unit prices (verified 2026-11-03; the code's comment says 2026-11-04). | — |
 | `config.SCRIPT_OUTPUT_USD_PER_MILLION_TOKENS` | `1.50` | fixed | Same. | — |
-| `config.IMAGE_USD.core` | `0.04` | fixed | Stable Image Core, same table. No step calls it now. | — |
-| `config.IMAGE_USD.style_guide` | `0.07` | fixed | Stable Image Style Guide, same table. No step calls it now. | — |
 | `config.NARRATION_USD_PER_MILLION_CHARACTERS` | `30` | fixed | Polly generative, same table. | — |
 | `cost.MILLION` | `1000000` | fixed | A unit. | — |
 
@@ -142,7 +140,6 @@ A step's weight is its mean measured seconds over the total of the means, so the
 | Constant | Value | Source | Evidence | Recommendation |
 |----------|-------|--------|----------|----------------|
 | `guarded.mjs:DEADLINE_MARGIN_MS` | `30000` | chosen | Time left to record a step's cost before the Lambda timeout. No measurement of how long the write takes. | Keep. |
-| `render.mjs:FADE_FRAMES` | `12` | chosen | Mirrors `video/src/theme.ts`. | Keep. |
 | `chunks.mjs:SAMPLE_RATE` | `48000` | chosen | The narration mix's sample rate. | Keep. |
 | `cost.mjs:USD_PER_GB_SECOND` | `0.0000166667` | fixed | Lambda x86_64 price in `us-west-2`. | — |
 | `cost.mjs:USD_PER_REQUEST` | `0.0000002` | fixed | Lambda request price. | — |

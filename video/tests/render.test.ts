@@ -1,24 +1,22 @@
-import { mkdirSync, mkdtempSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { recordedUsd, SpendLimitExceeded } from "../lambda/cost.mjs";
-import { chunkImageKeys, FADE_FRAMES as LAMBDA_FADE_FRAMES, makeHandler } from "../lambda/render.mjs";
-import { FADE_FRAMES } from "../src/theme";
+import { makeHandler } from "../lambda/render.mjs";
 
 const PROPS = {
   fps: 30,
   durationInFrames: 90,
   audio: [{ src: "videos/v/audio/a.mp3", from: 0, frames: 90 }],
   shots: [
-    { kind: "image", from: 0, frames: 30, image: "videos/v/a.png", zoom: false },
+    { kind: "card", from: 0, frames: 30 },
     { kind: "card", from: 30, frames: 30 },
-    { kind: "image", from: 60, frames: 30, image: "videos/v/c.png", zoom: false },
+    { kind: "card", from: 60, frames: 30 },
   ],
 };
-// A stand-in for the bundled site the image holds; the handler copies it and adds the media under public/.
+// A stand-in for the bundled site the image holds; the handler copies it.
 const SITE = mkdtempSync(join(tmpdir(), "render-site-"));
-mkdirSync(join(SITE, "public"));
 const EVENT = { video_id: "v", render_props_key: "videos/v/render-props.json", chunk: { index: 2, from: 60, to: 89 } };
 
 /** An in-memory bucket with the calls the handler makes, and a switch to fail cost writes. */
@@ -26,8 +24,6 @@ const fakeStorage = ({ costs = [] as string[], failCostWrite = false } = {}) => 
   const objects = new Map<string, unknown>([
     ["videos/v/render-props.json", JSON.stringify(PROPS)],
     ["videos/v/audio/a.mp3", "mp3"],
-    ["videos/v/a.png", "png"],
-    ["videos/v/c.png", "png"],
     ...costs.map((key) => [key, ""] as [string, unknown]),
   ]);
   const reads: string[] = [];
@@ -78,8 +74,8 @@ describe("AC-render-frame-range", () => {
     expect(seen[0].inputProps).toEqual({ ...PROPS, audio: [] });
     expect(String(storage.objects.get("videos/v/chunks/2.ts"))).toBe("ts");
     expect(storage.types.get("videos/v/chunks/2.ts")).toBe("video/mp2t");
-    // Only the image this chunk shows: no audio, and not the first shot, whose fade ends at frame 42.
-    expect(storage.reads).toEqual(["videos/v/render-props.json", "videos/v/c.png"]);
+    // Only the props: no audio.
+    expect(storage.reads).toEqual(["videos/v/render-props.json"]);
     expect(costKeys(storage)).toHaveLength(1);
   });
 
@@ -90,25 +86,6 @@ describe("AC-render-frame-range", () => {
     await expect(handler(EVENT, context())).rejects.toThrow("Chrome crashed");
     expect(costKeys(storage)).toHaveLength(1);
     expect(storage.objects.has("videos/v/chunks/2.ts")).toBe(false);
-  });
-});
-
-describe("chunk images", () => {
-  it("downloads each image the chunk shows once, including a shot still fading out under the next", () => {
-    const props = {
-      shots: [
-        ...PROPS.shots,
-        { kind: "image", from: 90, frames: 30, image: "videos/v/c.png", zoom: false },
-        { kind: "image", from: 120, frames: 30, image: "https://example.com/x.png", zoom: false },
-      ],
-    };
-    expect(chunkImageKeys(props, { from: 30, to: 59 })).toEqual(["videos/v/a.png"]);
-    expect(chunkImageKeys(props, { from: 60, to: 119 })).toEqual(["videos/v/c.png"]);
-    expect(chunkImageKeys(props, { from: 120, to: 149 })).toEqual(["videos/v/c.png"]);
-  });
-
-  it("uses the composition's fade length", () => {
-    expect(LAMBDA_FADE_FRAMES).toBe(FADE_FRAMES);
   });
 });
 

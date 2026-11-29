@@ -1,6 +1,6 @@
 # Review overrides for aws-video-guide-generator
 
-A Step Functions workflow on AWS (`us-west-2`) turns an uploaded PDF, TXT or MD into 1 to 5 narrated Spanish videos. Python 3.12 Lambdas in `pipeline/` (boto3, pypdf, jsonschema, Graphviz `dot`), Node Lambdas in `video/lambda/` that render with Remotion 4.0.529 and its bundled ffmpeg, a CDK stack in `infra/lib/video-guide-stack.ts`, and a React and Vite app in `web/` with Playwright evidence. Every paid call counts against a hard 50 USD limit, and a live demo depends on one run finishing, so spend, retries and the stage contract matter more than style.
+A Step Functions workflow on AWS (`us-west-2`) turns an uploaded PDF, TXT or MD into 1 to 5 narrated Spanish videos. Python 3.12 Lambdas in `pipeline/` (boto3, pypdf, Pydantic, Graphviz `dot`), Node Lambdas in `video/lambda/` that render with Remotion 4.0.529 and its bundled ffmpeg, a CDK stack in `infra/lib/video-guide-stack.ts`, and a React and Vite app in `web/` with Playwright evidence. Every paid call counts against a hard 50 USD limit, and a live demo depends on one run finishing, so spend, retries and the stage contract matter more than style.
 
 ## Severity overrides for this codebase
 

@@ -338,5 +338,4 @@ class ScriptReview(Closed):
 
 SERIES_SCHEMA = bedrock_schema(series_model())
 PLAN_REVIEW_SCHEMA = bedrock_schema(PlanReview)
-VISUAL_SCHEMA = bedrock_schema(Visual)
 SCRIPT_REVIEW_SCHEMA = bedrock_schema(ScriptReview)

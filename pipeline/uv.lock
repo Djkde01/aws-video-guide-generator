@@ -683,7 +683,6 @@ version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "boto3" },
-    { name = "jsonschema" },
     { name = "pydantic" },
     { name = "pypdf" },
 ]
@@ -692,6 +691,7 @@ dependencies = [
 dev = [
     { name = "botocore", extra = ["crt"] },
     { name = "fpdf2" },
+    { name = "jsonschema" },
     { name = "pytest" },
     { name = "ruff" },
 ]
@@ -699,7 +699,6 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "boto3", specifier = ">=1.43.123" },
-    { name = "jsonschema", specifier = ">=4.26.0" },
     { name = "pydantic", specifier = ">=2.14.4" },
     { name = "pypdf", specifier = ">=6.21.4" },
 ]
@@ -708,6 +707,7 @@ requires-dist = [
 dev = [
     { name = "botocore", extras = ["crt"], specifier = ">=1.43.123" },
     { name = "fpdf2", specifier = ">=2.9.0" },
+    { name = "jsonschema", specifier = ">=4.26.0" },
     { name = "pytest" },
     { name = "ruff" },
 ]

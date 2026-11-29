@@ -29,7 +29,7 @@ def test_beat_visual_each_situation_shows_its_vector_scene_and_its_props(script)
         shown = of(segments, f"c{number}-situation-")
         assert shown
         for segment in shown:
-            assert (segment.visual, segment.zooms) == (f"illustration-{number}", True)
+            assert segment.visual == f"illustration-{number}"
             # A script with no stored protagonist draws the first one.
             assert segment.scene["protagonist"] == PROTAGONISTS[0]
             assert segment.scene["props"] == cycle["situation"]["scene"]["props"]

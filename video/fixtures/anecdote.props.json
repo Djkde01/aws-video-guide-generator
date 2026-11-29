@@ -5,11 +5,34 @@
  "durationInFrames": 1277,
  "shots": [
   {
-   "kind": "image",
+   "kind": "scene",
    "from": 0,
    "frames": 259,
-   "image": "images/illustration-1-anecdote-0.png",
-   "zoom": true
+   "scene": {
+    "protagonist": "male",
+    "companion": "",
+    "mood": "puzzled",
+    "panel": null,
+    "setting": "office",
+    "props": [
+     {
+      "id": "computer",
+      "state": "on",
+      "label": "Pantalla de pruebas"
+     },
+     {
+      "id": "papers",
+      "state": "approved",
+      "label": "Plan aprobado"
+     },
+     {
+      "id": "chart",
+      "state": "up",
+      "label": "Ventas"
+     }
+    ],
+    "pose": "point"
+   }
   },
   {
    "kind": "card",
@@ -63,11 +86,34 @@
    ]
   },
   {
-   "kind": "image",
+   "kind": "scene",
    "from": 648,
    "frames": 158,
-   "image": "images/illustration-1-anecdote-3.png",
-   "zoom": true
+   "scene": {
+    "protagonist": "male",
+    "companion": "",
+    "mood": "happy",
+    "panel": null,
+    "setting": "office",
+    "props": [
+     {
+      "id": "computer",
+      "state": "on",
+      "label": "Pantalla de pruebas"
+     },
+     {
+      "id": "papers",
+      "state": "approved",
+      "label": "Plan aprobado"
+     },
+     {
+      "id": "chart",
+      "state": "up",
+      "label": "Ventas"
+     }
+    ],
+    "pose": "point"
+   }
   },
   {
    "kind": "card",

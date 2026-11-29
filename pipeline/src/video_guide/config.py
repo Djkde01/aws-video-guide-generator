@@ -11,7 +11,6 @@ SCRIPT_TEMPERATURE = 0.3
 # Verified on 2026-11-04. See docs/PERFORMANCE.md.
 SCRIPT_INPUT_USD_PER_MILLION_TOKENS = Decimal("0.50")
 SCRIPT_OUTPUT_USD_PER_MILLION_TOKENS = Decimal("1.50")
-IMAGE_USD = {"core": Decimal("0.04"), "style_guide": Decimal("0.07")}
 NARRATION_USD_PER_MILLION_CHARACTERS = Decimal("30")
 
 # The owner picked Pedro, a generative es-US voice, from samples on 2026-11-05.

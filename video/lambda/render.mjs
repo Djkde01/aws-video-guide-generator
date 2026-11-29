@@ -2,8 +2,8 @@
 // the pipeline planned (videos/<id>/render-props.json) with Remotion, video only, stores them as
 // videos/<id>/chunks/<index>.ts and records what the invocation cost. Concat joins the chunks and adds the audio.
 // It runs in the container built by video/Dockerfile, which holds the bundle and Chrome Headless Shell.
-import { cp, mkdir, readFile, writeFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { cp, readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { openBrowser, renderMedia, selectComposition } from "@remotion/renderer";
 import { CHUNK_OPTIONS } from "./chunks.mjs";
@@ -11,19 +11,6 @@ import { bestEffort, guarded, s3Storage } from "./guarded.mjs";
 
 // Built into the image by lambda/build.mjs. /var/task is read-only, so each render copies it.
 const SITE = fileURLToPath(new URL("../site", import.meta.url));
-
-// Each shot stays this many frames past its end, under the next one's fade in. Mirrors src/theme.ts.
-export const FADE_FRAMES = 12;
-
-/** The S3 images the chunk's frames show, once each. Audio is never needed: chunks are muted. A URL plays as it is. */
-export const chunkImageKeys = (props, { from, to }) => [
-  ...new Set(
-    props.shots
-      .filter((shot) => shot.kind === "image" && shot.from <= to && shot.from + shot.frames + FADE_FRAMES > from)
-      .map((shot) => shot.image)
-      .filter((src) => !/^https?:\/\//.test(src)),
-  ),
-];
 
 /**
  * A cold container can take longer to start Chrome than Remotion's fixed 25-second launch timeout,
@@ -69,12 +56,6 @@ export const makeHandler = ({
     const props = { ...JSON.parse(await storage.getText(event.render_props_key)), audio: [] };
     const serveUrl = join(work, "site");
     await cp(site, serveUrl, { recursive: true });
-    // staticFile(key) serves public/<key> from the bundle.
-    for (const key of chunkImageKeys(props, { from, to })) {
-      const file = join(serveUrl, "public", key);
-      await mkdir(dirname(file), { recursive: true });
-      await writeFile(file, await storage.getBytes(key));
-    }
 
     let browser;
     try {

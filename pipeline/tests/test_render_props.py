@@ -189,7 +189,7 @@ def test_props_reveals_parts_that_share_a_zone_one_after_another():
         "source": "",
     }
     segments = [
-        Segment("c1-situation-zone1", "Una escena.", "illustration-1", True, scene=SCENE),
+        Segment("c1-situation-zone1", "Una escena.", "illustration-1", scene=SCENE),
         Segment("c1-concept-zone1", "Uno dos tres.", "card-1-concept-2", card=(card, 2)),
         Segment("cta", "Fin.", "cta", card=(statement("Fin."), 0)),
     ]
@@ -225,8 +225,8 @@ def test_props_reveals_each_part_at_the_zone_that_first_shows_it():
 
 def test_props_give_every_zone_at_least_one_frame():
     segments = [
-        Segment("c1-situation-zone1", "Uno.", "illustration-1", True, scene=SCENE),
-        Segment("c2-situation-zone1", "Dos.", "illustration-2", True, scene=SCENE),
+        Segment("c1-situation-zone1", "Uno.", "illustration-1", scene=SCENE),
+        Segment("c2-situation-zone1", "Dos.", "illustration-2", scene=SCENE),
         Segment("cta", "Fin.", "cta", card=(statement("Fin."), 0)),
     ]
     durations = {"c1-situation-zone1": 2.0, "c2-situation-zone1": 0.01, "cta": 2.0}

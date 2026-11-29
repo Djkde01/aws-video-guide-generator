@@ -1,14 +1,11 @@
 import { Audio } from "@remotion/media";
 import type { ReactNode } from "react";
-import { AbsoluteFill, Easing, Img, interpolate, Sequence, useCurrentFrame, useVideoConfig } from "remotion";
+import { AbsoluteFill, interpolate, Sequence, useCurrentFrame, useVideoConfig } from "remotion";
 import { CardView } from "./cards";
 import { MapView } from "./maps";
-import { assetSrc, type CardShot, type ImageShot, type MapShot, type RenderProps, type Scene, type SceneShot, type Shot } from "./props";
+import { assetSrc, type CardShot, type MapShot, type RenderProps, type Scene, type SceneShot, type Shot } from "./props";
 import { SceneView } from "./scenes";
 import { COLORS, FADE_FRAMES, FONT } from "./theme";
-
-// A scene zooms in by this share over its shot, as the ffmpeg render did.
-const ZOOM_RANGE = 0.1;
 
 const Backdrop = () => {
   const frame = useCurrentFrame();
@@ -38,27 +35,6 @@ const CardScene = ({ shot }: { shot: CardShot }) => {
   );
 };
 
-const ImageScene = ({ shot, length }: { shot: ImageShot; length: number }) => {
-  const frame = useCurrentFrame();
-  const scale = shot.zoom
-    ? interpolate(frame, [0, length], [1, 1 + ZOOM_RANGE], { extrapolateRight: "clamp", easing: Easing.inOut(Easing.sin) })
-    : 1;
-  return (
-    <AbsoluteFill style={{ background: COLORS.background, overflow: "hidden" }}>
-      <Img
-        src={assetSrc(shot.image)}
-        style={{
-          width: "100%",
-          height: "100%",
-          // Scenes fill the frame; maps, tables and steps keep all of their content in view.
-          objectFit: shot.zoom ? "cover" : "contain",
-          transform: `scale(${scale})`,
-        }}
-      />
-    </AbsoluteFill>
-  );
-};
-
 const VectorScene = ({ shot, before }: { shot: SceneShot; before: Scene[] }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
@@ -79,11 +55,10 @@ const MapScene = ({ shot }: { shot: MapShot }) => {
   );
 };
 
-const ShotView = ({ shot, length, before }: { shot: Shot; length: number; before: Scene[] }) => {
+const ShotView = ({ shot, before }: { shot: Shot; before: Scene[] }) => {
   if (shot.kind === "card") return <CardScene shot={shot} />;
   if (shot.kind === "scene") return <VectorScene shot={shot} before={before} />;
-  if (shot.kind === "map") return <MapScene shot={shot} />;
-  return <ImageScene shot={shot} length={length} />;
+  return <MapScene shot={shot} />;
 };
 
 const FadeIn = ({ children }: { children: ReactNode }) => {
@@ -117,7 +92,7 @@ export const Video = ({ shots, audio, durationInFrames }: RenderProps) => (
       return (
         <Sequence key={index} from={shot.from} durationInFrames={length}>
           {/* A scene is staged after the video's scenes before it, in the order of the timeline. */}
-          <FadeIn><ShotView shot={shot} length={length} before={scenesBefore(shots, index)} /></FadeIn>
+          <FadeIn><ShotView shot={shot} before={scenesBefore(shots, index)} /></FadeIn>
         </Sequence>
       );
     })}

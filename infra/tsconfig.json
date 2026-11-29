@@ -9,5 +9,5 @@
     "esModuleInterop": true,
     "types": ["node"]
   },
-  "include": ["bin", "lib", "spike", "test"]
+  "include": ["bin", "lib", "test"]
 }

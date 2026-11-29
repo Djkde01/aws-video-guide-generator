@@ -7,18 +7,17 @@ import pytest
 from video_guide.cost import CostLedger, SpendLimitExceeded
 
 
-def test_computed_token_image_and_character_usage_per_video():
+def test_computed_token_and_character_usage_per_video():
     ledger = CostLedger(limit_usd=Decimal("50"))
 
     assert ledger.record_tokens("v1", input_tokens=1_000, output_tokens=2_000) == Decimal("0.0035")
-    assert ledger.record_images("v1", "core", count=4) == Decimal("0.16")
     assert ledger.record_characters("v1", 3_000) == Decimal("0.09")
-    ledger.record_images("v2", "style_guide", count=1)
+    ledger.record_characters("v2", 1_000)
 
-    assert ledger.video_total("v1") == Decimal("0.2535")
-    assert ledger.video_total("v2") == Decimal("0.07")
+    assert ledger.video_total("v1") == Decimal("0.0935")
+    assert ledger.video_total("v2") == Decimal("0.03")
     assert ledger.video_total("unknown") == Decimal("0")
-    assert ledger.spent_usd == Decimal("0.3235")
+    assert ledger.spent_usd == Decimal("0.1235")
 
 
 class SlowDecimal(Decimal):
@@ -39,13 +38,6 @@ def test_records_from_threads_sharing_one_ledger_add_up_to_every_record():
         thread.join()
 
     assert costs.spent_usd == costs.video_total("v") == Decimal("0.24")
-
-
-def test_computed_rejects_an_unknown_image_option():
-    ledger = CostLedger(limit_usd=Decimal("50"))
-
-    with pytest.raises(KeyError):
-        ledger.record_images("v1", "premium", count=1)
 
 
 def test_guard_refuses_a_call_that_would_pass_the_limit_before_reaching_aws():

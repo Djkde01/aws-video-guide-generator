@@ -132,11 +132,11 @@ describe("operator policy", () => {
   });
 });
 
-describe("spike stack", () => {
+describe("the deployed stack", () => {
   it("deploys with the current credentials, with the boundary on every role", async () => {
     const cdkJson = JSON.parse(readFileSync(new URL("../cdk.json", import.meta.url), "utf8"));
     process.env.CDK_CONTEXT_JSON = JSON.stringify(cdkJson.context);
-    const { stack } = await import("../spike/render-app.js");
+    const { stack } = await import("../bin/app.js");
 
     const template = Template.fromStack(stack).toJSON();
     const roles = Object.values(

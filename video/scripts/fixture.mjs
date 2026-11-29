@@ -1,5 +1,5 @@
 // The recorded props fixture, bundled with generated media, for the scripts that render it.
-// The fixture's real timing is kept; its audio and images are generated here, so no media is committed.
+// The fixture's real timing is kept; its audio is generated here, so no media is committed.
 import { execFileSync } from "node:child_process";
 import { cpSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -26,11 +26,6 @@ export const prepareFixture = async (work) => {
     const file = join(publicDir, slot.src);
     mkdirSync(dirname(file), { recursive: true });
     ffmpeg("-f", "lavfi", "-i", `sine=frequency=440:duration=${slot.frames / props.fps}`, file);
-  }
-  for (const shot of props.shots.filter((shot) => shot.kind === "image")) {
-    const file = join(publicDir, shot.image);
-    mkdirSync(dirname(file), { recursive: true });
-    ffmpeg("-f", "lavfi", "-i", "color=c=0xd9a066:s=1920x1080", "-frames:v", "1", file);
   }
   const serveUrl = await bundle({ entryPoint: join(root, "src/index.ts"), publicDir });
   const composition = await selectComposition({ serveUrl, id: "Video", inputProps: props });

@@ -85,7 +85,7 @@ def fake_bedrock():
 
 @pytest.fixture
 def recorded():
-    """Fixture responses. Hand-written until the script spike records real ones."""
+    """Fixture responses."""
 
     def load(name: str) -> str:
         return (FIXTURES / f"{name}.json").read_text()
