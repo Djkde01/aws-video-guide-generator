@@ -309,6 +309,7 @@ def test_the_script_prompt_describes_each_state_of_a_prop_the_catalog_describes(
     lab = next(setting for setting in settings if setting["id"] == "lab")
     coil = lab["props"][0]
     coil["state_descriptions"] = {state: f"What {state} shows." for state in coil["states"]}
+    lab["props"][1].pop("state_descriptions", None)
     monkeypatch.setitem(catalog.CATALOG, "settings", settings)
 
     sent = sent_script_prompt(fake_bedrock, "lab")

@@ -4,7 +4,7 @@ import data from "./settings.json";
 // reads the same file to describe the settings to the model and to check what it chose.
 // placement says what holds a prop (one of placements; none or an unknown one is the first, floor),
 // so the stage can put it in a place that fits it rather than by its order in the scene.
-export type CatalogProp = { id: string; description: string; states: string[]; placement?: string };
+export type CatalogProp = { id: string; description: string; states: string[]; placement?: string; state_descriptions?: Partial<Record<string, string>> };
 export type CatalogSetting = { id: string; description: string; props: CatalogProp[] };
 export type Catalog = {
   limits: { props_per_scene: number; label_chars: number };
