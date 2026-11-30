@@ -3,7 +3,8 @@ import type { ReactNode } from "react";
 import { AbsoluteFill, interpolate, Sequence, useCurrentFrame, useVideoConfig } from "remotion";
 import { CardView } from "./cards";
 import { MapView } from "./maps";
-import { assetSrc, type CardShot, type MapShot, type RenderProps, type Scene, type SceneShot, type Shot } from "./props";
+import { ComposedView } from "./composed";
+import { assetSrc, type CardShot, type ComposedShot, type MapShot, type RenderProps, type Scene, type SceneShot, type Shot } from "./props";
 import { SceneView } from "./scenes";
 import { COLORS, FADE_FRAMES, FONT } from "./theme";
 
@@ -55,8 +56,19 @@ const MapScene = ({ shot }: { shot: MapShot }) => {
   );
 };
 
+const Composed = ({ shot }: { shot: ComposedShot }) => {
+  const frame = useCurrentFrame();
+  const { fps } = useVideoConfig();
+  return (
+    <AbsoluteFill>
+      <ComposedView shot={shot} frame={frame} fps={fps} />
+    </AbsoluteFill>
+  );
+};
+
 const ShotView = ({ shot, before }: { shot: Shot; before: Scene[] }) => {
   if (shot.kind === "card") return <CardScene shot={shot} />;
+  if (shot.kind === "composed") return <Composed shot={shot} />;
   if (shot.kind === "scene") return <VectorScene shot={shot} before={before} />;
   return <MapScene shot={shot} />;
 };

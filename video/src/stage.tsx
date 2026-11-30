@@ -555,7 +555,7 @@ const PropLabel = ({ prop, label, slot, top, offset: [dx, dy], opacity, focus }:
 type PropViewProps = { prop: PlacedProp; slot: Slot; enter: number; leaving?: boolean; changeAt: number; was?: string; focus: boolean; frame: number };
 
 /** A prop in its place, in by this share: 1 when it stays, rising from 0 coming in, falling to 0 leaving. */
-const PropView = ({ prop, slot, enter, leaving = false, changeAt, was, focus, frame }: PropViewProps) => {
+export const PropView = ({ prop, slot, enter, leaving = false, changeAt, was, focus, frame }: PropViewProps) => {
   const drawing = drawingOf(prop.id);
   if (!drawing) return null;
   const { Drawn, top } = drawing;

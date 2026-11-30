@@ -1,0 +1,449 @@
+{
+  "fps": 30,
+  "width": 1920,
+  "height": 1080,
+  "durationInFrames": 1200,
+  "audio": [],
+  "shots": [
+    {
+      "kind": "composed",
+      "from": 0,
+      "frames": 150,
+      "layout": "band-top",
+      "setting": "lab",
+      "panels": [
+        {
+          "card": {
+            "template": "hierarchy",
+            "title": "Electroimán gigante",
+            "subtitle": "",
+            "text": "Una bobina con corriente crea un campo magnético gigante",
+            "bullets": [
+              "El túnel donde te acuestas es el tubo",
+              "La bobina lo rodea por completo"
+            ],
+            "sections": [],
+            "numbers": [],
+            "source": ""
+          },
+          "reveals": [
+            10,
+            55,
+            90
+          ]
+        }
+      ],
+      "scene": {
+        "protagonist": "female",
+        "companion": "",
+        "mood": "focused",
+        "pose": "present",
+        "setting": "lab",
+        "props": [
+          {
+            "id": "coil",
+            "state": "on",
+            "label": ""
+          },
+          {
+            "id": "power_supply",
+            "state": "on",
+            "label": ""
+          }
+        ]
+      }
+    },
+    {
+      "kind": "composed",
+      "from": 150,
+      "frames": 150,
+      "layout": "band-bottom",
+      "setting": "lab",
+      "panels": [
+        {
+          "map": {
+            "kind": "steps",
+            "nodes": [
+              {
+                "id": "n0",
+                "label": "El imán alinea los núcleos",
+                "stage": 0
+              },
+              {
+                "id": "n1",
+                "label": "Pulsos de radio los desvían",
+                "stage": 1
+              },
+              {
+                "id": "n2",
+                "label": "Los gradientes localizan la señal",
+                "stage": 2
+              },
+              {
+                "id": "n3",
+                "label": "Los tejidos se realinean",
+                "stage": 3
+              },
+              {
+                "id": "n4",
+                "label": "El contraste forma la imagen",
+                "stage": 4
+              }
+            ],
+            "edges": [],
+            "columns": [],
+            "rows": []
+          },
+          "caption": "Cómo se forma la imagen",
+          "layout": null,
+          "reveals": [
+            10,
+            32,
+            54,
+            76,
+            98
+          ],
+          "highlights": [
+            {
+              "at": 115,
+              "part": 4
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "composed",
+      "from": 300,
+      "frames": 150,
+      "layout": "panel-left",
+      "setting": "lab",
+      "panels": [
+        {
+          "card": {
+            "template": "quote",
+            "title": "",
+            "subtitle": "",
+            "text": "La bobina está dentro de un recipiente aislado al vacío, parecido a un termo",
+            "bullets": [],
+            "sections": [],
+            "numbers": [],
+            "source": "Criostato"
+          },
+          "reveals": [
+            10
+          ]
+        }
+      ],
+      "scene": {
+        "protagonist": "female",
+        "companion": "",
+        "mood": "focused",
+        "pose": "hold",
+        "setting": "lab",
+        "props": [
+          {
+            "id": "coil",
+            "state": "on",
+            "label": ""
+          },
+          {
+            "id": "dewar",
+            "state": "cold",
+            "label": ""
+          }
+        ]
+      }
+    },
+    {
+      "kind": "composed",
+      "from": 450,
+      "frames": 150,
+      "layout": "panel-right",
+      "setting": "lab",
+      "panels": [
+        {
+          "card": {
+            "template": "number",
+            "title": "",
+            "subtitle": "",
+            "text": "",
+            "bullets": [],
+            "sections": [],
+            "numbers": [
+              {
+                "value": "3 teslas",
+                "label": "Campo de un resonador clínico"
+              }
+            ],
+            "source": ""
+          },
+          "reveals": [
+            10
+          ]
+        }
+      ],
+      "scene": {
+        "protagonist": "female",
+        "companion": "",
+        "mood": "focused",
+        "pose": "point",
+        "setting": "lab",
+        "props": [
+          {
+            "id": "coil",
+            "state": "on",
+            "label": ""
+          },
+          {
+            "id": "gauge",
+            "state": "high",
+            "label": ""
+          }
+        ]
+      }
+    },
+    {
+      "kind": "composed",
+      "from": 600,
+      "frames": 150,
+      "layout": "columns-2",
+      "setting": "lab",
+      "panels": [
+        {
+          "card": {
+            "template": "comparison",
+            "title": "",
+            "subtitle": "",
+            "text": "",
+            "bullets": [],
+            "sections": [],
+            "numbers": [
+              {
+                "value": "1,5 T",
+                "label": "Resonador clínico"
+              },
+              {
+                "value": "3 T",
+                "label": "Alto campo"
+              }
+            ],
+            "source": ""
+          },
+          "reveals": [
+            0,
+            0
+          ]
+        },
+        {
+          "card": {
+            "template": "statement",
+            "title": "",
+            "subtitle": "",
+            "text": "Miles de veces más fuerte que el campo terrestre",
+            "bullets": [],
+            "sections": [],
+            "numbers": [],
+            "source": ""
+          },
+          "reveals": [
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "composed",
+      "from": 750,
+      "frames": 150,
+      "layout": "full",
+      "setting": "lab",
+      "panels": [
+        {
+          "map": {
+            "kind": "table",
+            "nodes": [],
+            "edges": [],
+            "columns": [
+              "Parte",
+              "Qué hace"
+            ],
+            "rows": [
+              {
+                "cells": [
+                  "Bobina principal",
+                  "Crea el campo magnético"
+                ],
+                "stage": 0
+              },
+              {
+                "cells": [
+                  "Helio líquido",
+                  "Enfría la bobina a casi 270 grados bajo cero"
+                ],
+                "stage": 1
+              },
+              {
+                "cells": [
+                  "Criostato",
+                  "Aísla la bobina como un termo"
+                ],
+                "stage": 2
+              },
+              {
+                "cells": [
+                  "Criorefrigerador",
+                  "Condensa el helio evaporado"
+                ],
+                "stage": 3
+              },
+              {
+                "cells": [
+                  "Bobinas de gradiente",
+                  "Localizan la señal"
+                ],
+                "stage": 4
+              }
+            ]
+          },
+          "caption": "Las partes del imán",
+          "layout": null,
+          "reveals": [
+            10,
+            32,
+            54,
+            76,
+            98
+          ],
+          "highlights": [
+            {
+              "at": 118,
+              "part": 2
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "composed",
+      "from": 900,
+      "frames": 150,
+      "layout": "bands-2",
+      "setting": "lab",
+      "panels": [
+        {
+          "card": {
+            "template": "sections",
+            "title": "Quench",
+            "subtitle": "",
+            "text": "",
+            "bullets": [],
+            "sections": [
+              {
+                "heading": "Calentamiento",
+                "text": "Un calentamiento repentino hierve el helio"
+              },
+              {
+                "heading": "Apagado",
+                "text": "El imán se apaga y pierde su campo"
+              }
+            ],
+            "numbers": [],
+            "source": ""
+          },
+          "reveals": [
+            0,
+            0
+          ]
+        },
+        {
+          "map": {
+            "kind": "steps",
+            "nodes": [
+              {
+                "id": "n0",
+                "label": "El cable se calienta",
+                "stage": 0
+              },
+              {
+                "id": "n1",
+                "label": "El helio hierve",
+                "stage": 1
+              },
+              {
+                "id": "n2",
+                "label": "El imán se apaga",
+                "stage": 2
+              }
+            ],
+            "edges": [],
+            "columns": [],
+            "rows": []
+          },
+          "caption": "Del frío al quench",
+          "layout": null,
+          "reveals": [
+            0,
+            0,
+            0
+          ],
+          "highlights": []
+        }
+      ]
+    },
+    {
+      "kind": "composed",
+      "from": 1050,
+      "frames": 150,
+      "layout": "columns-3",
+      "setting": "lab",
+      "panels": [
+        {
+          "card": {
+            "template": "hierarchy",
+            "title": "Criorefrigerador",
+            "subtitle": "",
+            "text": "Un refrigerador condensa el helio evaporado",
+            "bullets": [],
+            "sections": [],
+            "numbers": [],
+            "source": ""
+          },
+          "reveals": [
+            0
+          ]
+        },
+        {
+          "card": {
+            "template": "quote",
+            "title": "",
+            "subtitle": "",
+            "text": "A este fenómeno se le llama quench",
+            "bullets": [],
+            "sections": [],
+            "numbers": [],
+            "source": "Quench"
+          },
+          "reveals": [
+            0
+          ]
+        },
+        {
+          "card": {
+            "template": "statement",
+            "title": "",
+            "subtitle": "",
+            "text": "Los equipos antiguos necesitan recargas",
+            "bullets": [],
+            "sections": [],
+            "numbers": [],
+            "source": ""
+          },
+          "reveals": [
+            0
+          ]
+        }
+      ]
+    }
+  ]
+}
