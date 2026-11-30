@@ -91,7 +91,7 @@ Sanitize (`extract.sanitize_text`) applies, in this order: `\r\n` and `\r` becom
 
 ## Web application
 
-React with Vite, served from a private S3 bucket behind CloudFront. The browser polls progress every 5 seconds, and plays videos through S3 signed URLs. Pages live in the URL's hash, such as `#/videos/<id>`, so a reload needs no rewrite rule on the server. Polling stops after a minute of failures in a row, and a reload picks it up again. `VITE_API_URL` sets the API's address at build time, so `scripts/deploy-web.sh` builds the app after the stack deploys, with the stack's `ApiUrl`, and uploads it to the `SiteBucket`. `index.html` is never cached, and the built files, whose names carry a hash, are cached for a year, so no invalidation is needed.
+React with Vite, served from a private S3 bucket behind CloudFront. The browser polls progress every 2 seconds, and plays videos through S3 signed URLs. Pages live in the URL's hash, such as `#/videos/<id>`, so a reload needs no rewrite rule on the server. Polling stops after a minute of failures in a row, and a reload picks it up again. `VITE_API_URL` sets the API's address at build time, so `scripts/deploy-web.sh` builds the app after the stack deploys, with the stack's `ApiUrl`, and uploads it to the `SiteBucket`. `index.html` is never cached, and the built files, whose names carry a hash, are cached for a year, so no invalidation is needed.
 
 The API is one Lambda behind a function URL, and every route needs the `x-access-code` header:
 

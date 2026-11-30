@@ -95,4 +95,4 @@ The media bucket and the site bucket must be emptied by hand before `cdk destroy
 
 ## Reporting
 
-This project has no security contact yet. Add one to this page before the repository is made public.
+Report a vulnerability in private, not in a public issue: use GitHub's private vulnerability reporting on this repository (Security, then Report a vulnerability), or write to the maintainer through the contact page at https://sergioestrella.com/enlaces/. Say what you found, how to reproduce it and what it lets someone do. This is a demo project maintained by one person, so expect an answer within a few days.
