@@ -187,7 +187,7 @@ export class VideoGuideStack extends Stack {
     const plan = task({
       name: "Plan",
       handler: "plan",
-      timeout: Duration.minutes(11),
+      timeout: Duration.minutes(15),
       environment: limits,
       reads: ["documents/*/text.txt"],
       writes: ["documents/*/plan.json", "documents/*/meta/plan.json"],
@@ -197,7 +197,7 @@ export class VideoGuideStack extends Stack {
     const script = task({
       name: "Script",
       handler: "script",
-      timeout: Duration.minutes(11),
+      timeout: Duration.minutes(15),
       reads: ["documents/*/text.txt", "documents/*/plan.json"],
       writes: ["videos/*/script.json", "videos/*/meta/script.json"],
       spends: true,

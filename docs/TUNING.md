@@ -169,8 +169,8 @@ The value is the setting as the stack writes it; the test counts each one.
 | `stack IngestPdf memory` | `ingestStep("IngestPdf", "ingest_pdf", 1024)` | chosen | No measurement. | Keep. |
 | `stack IngestDocx timeout` | `timeout: Duration.seconds(30)` | chosen | It rejects without reading. | Keep. |
 | `stack Sanitize timeout` | `timeout: Duration.minutes(1)` | chosen | No measurement. | Keep. |
-| `stack Plan timeout` | `timeout: Duration.minutes(11)` | chosen | Chosen by the owner on 2026-11-28, raised from 6 minutes, as Script: a Lambda killed by its timeout records no spend. Plan took 4 to 15 s on 2026-11-26; its worst case is 5 calls at the 120 s read timeout, 10 minutes. | Keep. |
-| `stack Script timeout` | `timeout: Duration.minutes(11)` | chosen | Script took 54 to 80 s on 2026-11-26; 5 calls of the 120 s read timeout fit. | Keep. |
+| `stack Plan timeout` | `timeout: Duration.minutes(15)` | quota | Lambda's 15-minute maximum, chosen by the owner on 2026-11-29 for slack: with the evaluator's retry a Plan makes up to 6 calls of the 120 s read timeout, 12 minutes, and a Lambda killed by its timeout records no spend. Plan took 4 to 15 s on 2026-11-26. | — |
+| `stack Script timeout` | `timeout: Duration.minutes(15)` | quota | Lambda's 15-minute maximum, chosen by the owner on 2026-11-29 for slack: up to 6 calls of the 120 s read timeout, 12 minutes. Script took 54 to 80 s on 2026-11-26. | — |
 | `stack Maps timeout` | `timeout: Duration.minutes(2)` | chosen | Map layout took 3 to 4 s on 2026-11-26. | Keep. |
 | `stack Maps memory` | `memorySize: 1024` | chosen | No measurement. | Keep. |
 | `stack Narrate timeout` | `timeout: Duration.minutes(10)` | chosen | Narrate took 25 to 35 s on 2026-11-26. | Keep. |
