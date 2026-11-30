@@ -199,7 +199,9 @@ def test_evidence_the_evaluator_wrote_never_reaches_the_report():
     }
     video = {"video_id": f"{generation}-1", "title": "T", "position": 1}
     fragments = {
-        f"documents/{generation}/meta/plan.json": {"data": {"videos": [video], "evaluator": review}},
+        f"documents/{generation}/meta/plan.json": {
+            "data": {"videos": [video], "evaluator": review}
+        },
         f"videos/{generation}-1/meta/script.json": {"data": {"evaluator": review}},
     }
 

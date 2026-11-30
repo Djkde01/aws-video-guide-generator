@@ -103,6 +103,12 @@ describe("nextProgress", () => {
     expect(nextProgress(RUNNING, generation({}))).toBe(RUNNING);
   });
 
+  it("drops the last progress when a finished or failed run answers without one", () => {
+    // Polling stops there, so a kept progress would show a running step beside the final status.
+    expect(nextProgress(RUNNING, generation({ status: "SUCCEEDED", progress: null }))).toBeNull();
+    expect(nextProgress(RUNNING, generation({ status: "FAILED", progress: null }))).toBeNull();
+  });
+
   it("takes a new progress", () => {
     const next = { ...RUNNING, percent: 50 };
     expect(nextProgress(RUNNING, generation({ progress: next }))).toBe(next);

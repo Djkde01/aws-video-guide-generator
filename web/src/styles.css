@@ -1073,3 +1073,13 @@ video {
     flex-basis: calc(100% - 6rem);
   }
 }
+
+/* Motion is decoration here: the state words and the percentage say the same without it. */
+@media (prefers-reduced-motion: reduce) {
+  .spin {
+    animation: none;
+  }
+  .bar-fill {
+    transition: none;
+  }
+}

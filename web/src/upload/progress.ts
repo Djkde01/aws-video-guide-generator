@@ -33,9 +33,13 @@ export function stepDetail(step: ProgressStep): string {
   return extra ? `${name} · ${extra}` : name;
 }
 
-/** A poll without progress, such as a throttled read, keeps the last one on screen. */
+/**
+ * A poll without progress, such as a throttled read, keeps the last one on screen while the run
+ * goes on. Once it stopped, no poll follows, so a kept progress would show a running step beside
+ * the final status: the page falls back to the view without progress.
+ */
 export function nextProgress(previous: Progress | null, answer: GenerationStatus): Progress | null {
-  return answer.progress ?? previous;
+  return answer.progress ?? (answer.status === "RUNNING" ? previous : null);
 }
 
 export interface StopReason {

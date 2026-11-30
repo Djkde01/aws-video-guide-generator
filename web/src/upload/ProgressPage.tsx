@@ -177,7 +177,12 @@ export function ProgressView({ generation, progress, now, connection: link, onRe
           icon="wifi-off"
           tone="warn"
           title="Lost contact with the server. The generation may still be running."
-          detail="Progress shows again when the connection is back."
+          detail={
+            // After giving up nothing polls again on its own, so the page says what will.
+            link === "gave-up"
+              ? "Press Try again to check now."
+              : "Progress shows again when the connection is back."
+          }
         >
           <TryAgain onClick={onRetry} />
         </Callout>
