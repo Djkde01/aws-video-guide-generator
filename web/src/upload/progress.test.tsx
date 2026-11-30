@@ -222,6 +222,13 @@ describe("stopReason", () => {
     }
   });
 
+  it("names no step when the run only says where it stopped", () => {
+    // With several videos the API cannot tell which step failed, and marks steps stopped.
+    const stopped: Progress = { ...RUNNING, steps: [step({ step: "script", state: "stopped" })] };
+    const reason = stopReason(generation({ status: "FAILED", error: "Lambda.Unknown" }), stopped);
+    expect(reason.title).toBe("A step failed, so the generation stopped.");
+  });
+
   it("falls back to a plain sentence when no step is known", () => {
     const reason = stopReason(generation({ status: "FAILED", error: "Sandbox.Timedout" }), null);
     expect(reason.title).toBe("A step failed, so the generation stopped.");

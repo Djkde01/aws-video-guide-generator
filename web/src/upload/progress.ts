@@ -91,7 +91,9 @@ export function stopReason(generation: GenerationStatus, progress: Progress | nu
       detail: FINISHED_STILL_AVAILABLE,
     };
   }
-  const failed = progress?.steps.find((step) => step.state === "failed" || step.state === "stopped");
+  // Only a step the API marked failed: with several videos it marks steps stopped, since it cannot
+  // tell which one failed, and naming the first of them would blame the wrong step.
+  const failed = progress?.steps.find((step) => step.state === "failed");
   const sentence = STEP_FAILURES[failed?.step ?? ""];
   return {
     kind: "failed",

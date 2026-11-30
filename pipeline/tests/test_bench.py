@@ -208,7 +208,8 @@ def test_the_bench_counts_the_reviews_asked_again_and_the_tokens_of_every_attemp
         "calls": 3, "min": 300, "mean": 500, "max": 800,
     }  # fmt: skip
     assert report["evaluator_retried"] == 1
-    assert "1 review(s) were cut at max_tokens and asked again." in report_markdown(report)
+    # Each clause on its own line, never run on after the line before it.
+    assert "\n1 review(s) were cut at max_tokens and asked again.\n" in report_markdown(report)
 
 
 def test_a_report_from_before_the_score_still_reads_and_checks():
@@ -253,7 +254,7 @@ def test_the_bench_counts_reviews_it_could_not_read_by_their_reason(fake_bedrock
     assert count == 1
     assert "did not match its schema" in reason
     assert report["evaluator_unread"] == 1
-    assert "1 review(s) could not be read" in report_markdown(report)
+    assert "unmet\n1 review(s) could not be read:\n- guide, 1: " in report_markdown(report)
 
 
 def test_a_bench_that_accepts_nothing_states_no_rounds(fake_bedrock, recorded):

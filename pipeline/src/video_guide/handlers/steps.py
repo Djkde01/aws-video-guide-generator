@@ -174,7 +174,13 @@ def plan(event: dict, _context: object) -> dict:
         "revised": series.revised,
         "criteria": series.criteria,
     }
-    data = {"videos": listed, "evaluator": evaluator, "prompts": step_config()["plan"]["prompts"]}
+    data = {
+        "videos": listed,
+        "evaluator": evaluator,
+        # Each answer that could not be read: its rule, and where and why, never its text.
+        "findings": series.findings,
+        "prompts": step_config()["plan"]["prompts"],
+    }
     write_meta(s3, document_id, "plan", data)
     return {
         "document_key": event["document_key"],

@@ -257,6 +257,7 @@ def test_binary_score_the_plan_fragment_records_the_score_and_each_criterion(aws
                 {"id": "title_names_topic", **unmet, "met": 0},
             ],
         },
+        "findings": [],
         "prompts": step_config()["plan"]["prompts"],
     }
     # The status API reads the verdict and the score, never the evidence.
@@ -317,6 +318,10 @@ def test_plan_records_a_review_it_could_not_read_with_no_score(aws):
         "revised": False,
         "criteria": [],
     }
+    # Recorded as the script fragment records it: the rule, and where and why, never the answer.
+    [finding] = fragment["data"]["findings"]
+    assert finding["rule"] == "evaluator_invalid"
+    assert "plan_review" in finding["message"]
     assert aws["bedrock-runtime"].calls == 2
 
 

@@ -50,6 +50,7 @@ from video_guide.model_call import (
     call_structured,
     data_block,
     document_block,
+    unusable,
 )
 from video_guide.narration import MAX_ZONE_WORDS, anchor_at, sentences, spoken, zones
 from video_guide.prompts import WRITER, fill, load_keyed, load_prompt
@@ -335,7 +336,7 @@ def _evaluated_once(
     except ModelResponseInvalid as error:
         unread = {"passed": False, "score": None, "criteria": []}
         kept = _kept(script, rounds, unread, findings, dropped)
-        kept.findings.append(_unusable("evaluator_invalid", error))
+        kept.findings.append(unusable("evaluator_invalid", error))
         return kept
     kept = _kept(script, rounds, found, findings, dropped)
     unmet = unmet_with_evidence(found["criteria"])
@@ -346,7 +347,7 @@ def _evaluated_once(
     try:
         _, revised, still = rewritten(answer, findings + remarks)
     except ModelResponseInvalid as error:
-        kept.findings.append(_unusable("rewrite_invalid", error))
+        kept.findings.append(unusable("rewrite_invalid", error))
         return kept
     if _blocked(still):
         return dataclasses.replace(kept, rounds=rounds + 1)
@@ -422,13 +423,6 @@ def _quotes_dropped(option: tuple, assessed: Any) -> tuple[tuple, list[int]]:
     if any(finding.blocking for finding in dropped[2]):
         return option, []
     return dropped, unfound
-
-
-def _unusable(rule: str, error: ModelResponseInvalid) -> dict:
-    """A model answer that did not match its schema, recorded instead of failing the script.
-
-    The message says where and why, never the answer's text (model_call._problems)."""
-    return {"rule": rule, "message": f"The model's answer did not match its schema. {error}"}
 
 
 def review_script(

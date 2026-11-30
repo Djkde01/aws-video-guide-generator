@@ -314,7 +314,7 @@ def report_markdown(report: dict) -> str:
             )
         if report.get("evaluator_retried"):
             evaluated += (
-                f" {report['evaluator_retried']} review(s) were cut at max_tokens and asked again."
+                f"\n{report['evaluator_retried']} review(s) were cut at max_tokens and asked again."
             )
         # The reasons, each said once with how many reviews gave it, name what to fix.
         for document in report["documents"]:
@@ -323,7 +323,7 @@ def report_markdown(report: dict) -> str:
                     f"\n- {document['name']}, {name}: {count['met']} met, {count['unmet']} unmet"
                 )
         if report.get("evaluator_unread"):
-            evaluated += f" {report['evaluator_unread']} review(s) could not be read:"
+            evaluated += f"\n{report['evaluator_unread']} review(s) could not be read:"
             for document in report["documents"]:
                 for reason, count in document.get("evaluator_unread", {}).items():
                     evaluated += f"\n- {document['name']}, {count}: {reason}"

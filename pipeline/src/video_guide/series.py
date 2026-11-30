@@ -26,6 +26,7 @@ from video_guide.model_call import (
     call_structured,
     data_block,
     document_block,
+    unusable,
 )
 from video_guide.prompts import WRITER, fill, load_prompt
 from video_guide.schemas import (
@@ -65,6 +66,8 @@ class SeriesPlan:
     # True when the plan kept is the rerun its unmet criteria asked, which the evaluator never
     # reads.
     revised: bool = False
+    # Each model answer that could not be read, by rule and why, as the script's findings.
+    findings: list[dict] = field(default_factory=list)
 
 
 def _checked(response: dict, limits: Limits) -> list[PlannedVideo] | str:
@@ -172,8 +175,10 @@ def plan_series(
     # when it passes the checks, else the evaluated plan is.
     try:
         review = review_plan(client, ledger, document_id, document_text, checked, limits)
-    except ModelResponseInvalid:
-        return SeriesPlan(checked, [], rounds, passed=False)
+    except ModelResponseInvalid as error:
+        return SeriesPlan(
+            checked, [], rounds, passed=False, findings=[unusable("evaluator_invalid", error)]
+        )
     found = verdict(review, PLAN_CRITERIA)
     kept = SeriesPlan(checked, found["criteria"], rounds, found["passed"], found["score"])
     unmet = unmet_with_evidence(found["criteria"])
@@ -181,8 +186,8 @@ def plan_series(
         return kept
     try:
         revised = _checked(rerun(response, _unmet_lines(unmet)), limits)
-    except ModelResponseInvalid:
-        return kept
+    except ModelResponseInvalid as error:
+        return replace(kept, findings=[unusable("rerun_invalid", error)])
     if isinstance(revised, str):
         return replace(kept, rounds=rounds + 1)
     return replace(kept, videos=revised, rounds=rounds + 1, revised=True)

@@ -3,6 +3,10 @@
 Each step weighs its measured share of a run's time, so the percentage is an estimate. Inside a
 step only Render shows how far it is, by finished chunk; any other running step counts as 0 until
 its fragment exists.
+
+A stopped run of one video names its earliest unfinished step as the one that failed. With several
+videos the fragments cannot tell which video's step failed, since they run two at a time, so no
+step is said to have failed: every unfinished step reads "stopped", and the run names no step.
 """
 
 import math
@@ -167,8 +171,10 @@ def report(
         if videos
         else [0.0] * len(PER_VIDEO)
     )
+    # ponytail: several videos name no failed step; the execution history could, once verified.
+    run_stopped = "stopped" if len(videos) > 1 else "failed"
     steps = _steps(
-        SHARED + PER_VIDEO, shared + least, "failed" if stopped else None, error, shared_details
+        SHARED + PER_VIDEO, shared + least, run_stopped if stopped else None, error, shared_details
     )
     fraction = sum(WEIGHTS[step] * share for step, share in zip(SHARED, shared, strict=True))
     if videos:
@@ -182,6 +188,8 @@ def report(
         message = videos[behind]["message"]
         if len(videos) > 1:
             message = f"{message}, video {videos[behind]['position']} of {len(videos)}"
+    elif current and stopped and len(videos) > 1:
+        message = f"The generation stopped ({error or 'unknown error'})"
     elif not current and len(videos) > 1:
         message = f"The {len(videos)} videos are ready"
     return {

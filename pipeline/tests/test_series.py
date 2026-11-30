@@ -292,7 +292,7 @@ def test_one_round_a_rerun_failing_its_code_checks_keeps_the_evaluated_plan(fake
     )
 
 
-def test_one_round_an_invalid_rerun_answer_keeps_the_evaluated_plan(fake_bedrock):
+def test_one_round_an_invalid_rerun_answer_keeps_the_evaluated_plan_and_records_it(fake_bedrock):
     client = fake_bedrock(videos(4), review(REMARK), "not json")
 
     result = plan_series(client, ledger(), "doc", "Text", config.DEFAULT_LIMITS)
@@ -300,16 +300,31 @@ def test_one_round_an_invalid_rerun_answer_keeps_the_evaluated_plan(fake_bedrock
     assert len(client.requests) == 3
     assert [video.minutes for video in result.videos] == [4]
     assert (result.passed, result.rounds, result.revised) == (False, 1, False)
+    assert [finding["rule"] for finding in result.findings] == ["rerun_invalid"]
+    assert "did not match its schema" in result.findings[0]["message"]
 
 
-def test_one_round_an_invalid_evaluator_answer_keeps_the_plan(fake_bedrock):
-    client = fake_bedrock(videos(4), "not json")
+def test_one_round_an_invalid_evaluator_answer_keeps_the_plan_and_records_why(fake_bedrock):
+    # The answer's text may quote the document, so the finding says where and why, never it.
+    client = fake_bedrock(videos(4), json.dumps({"distinct_topics": {"evidence": "MODEL-TEXT"}}))
 
     result = plan_series(client, ledger(), "doc", "Text", config.DEFAULT_LIMITS)
 
     assert len(client.requests) == 2
     assert [video.minutes for video in result.videos] == [4]
     assert (result.passed, result.rounds, unmet_of(result)) == (False, 1, [])
+    [finding] = result.findings
+    assert finding["rule"] == "evaluator_invalid"
+    assert "plan_review" in finding["message"]
+    assert "MODEL-TEXT" not in finding["message"]
+
+
+def test_one_round_a_plan_read_and_kept_records_no_finding(fake_bedrock):
+    client = fake_bedrock(videos(4), PASSED)
+
+    result = plan_series(client, ledger(), "doc", "Text", config.DEFAULT_LIMITS)
+
+    assert result.findings == []
 
 
 def test_one_round_a_review_cut_at_max_tokens_is_asked_once_more_and_read(fake_bedrock):
@@ -335,6 +350,8 @@ def test_one_round_a_review_cut_twice_keeps_the_plan_with_no_score(fake_bedrock)
     assert len(client.requests) == 3
     assert [video.minutes for video in result.videos] == [4]
     assert (result.passed, result.score, result.criteria) == (False, None, [])
+    assert [finding["rule"] for finding in result.findings] == ["evaluator_invalid"]
+    assert "max_tokens" in result.findings[0]["message"]
 
 
 def test_one_round_a_plan_makes_at_most_4_plan_calls_and_2_evaluator_calls(fake_bedrock):

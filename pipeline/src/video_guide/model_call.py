@@ -29,6 +29,13 @@ class ModelResponseInvalid(Exception):
         self.stop_reason = stop_reason
 
 
+def unusable(rule: str, error: ModelResponseInvalid) -> dict:
+    """A model answer that did not match its schema, recorded as a finding instead of failing.
+
+    The message says where and why, never the answer's text (_problems)."""
+    return {"rule": rule, "message": f"The model's answer did not match its schema. {error}"}
+
+
 def data_block(tag: str, text: str) -> str:
     """Wrap untrusted text as data. The text cannot close the block early."""
     # ponytail: repeated passes are quadratic on deep nesting, about 9 s at the 180,000 character

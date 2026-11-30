@@ -158,6 +158,26 @@ def test_a_failure_names_its_step_and_error_and_has_no_percent():
     }
 
 
+def test_a_failure_with_several_videos_names_no_step_and_says_stopped():
+    # Videos run two at a time: video 2 failed in Narrate while video 1 still wrote its script,
+    # and the fragments cannot tell which one failed.
+    answer = report(SHARED | video_keys(V2, "script"), "FAILED", "Lambda.Unknown", videos=2)
+
+    assert answer["percent"] is None
+    assert answer["message"] == "The generation stopped (Lambda.Unknown)"
+    assert (answer["step"], states_of(answer["steps"])["script"]) == ("script", "stopped")
+    first, second = answer["videos"]
+    assert (first["step"], states_of(first["steps"])["script"]) == ("script", "stopped")
+    assert (second["step"], states_of(second["steps"])["narrate"]) == ("narrate", "stopped")
+    for steps in (answer["steps"], first["steps"], second["steps"]):
+        assert "failed" not in states_of(steps).values()
+    assert (first["percent"], second["percent"]) == (None, None)
+
+
+def states_of(steps):
+    return {s["step"]: s["state"] for s in steps}
+
+
 def test_each_stage_shows_its_evaluator_score_and_never_its_remarks():
     answer = report(SHARED | video_keys(V1, "script"))
     plan = next(s for s in answer["steps"] if s["step"] == "plan")

@@ -2,9 +2,11 @@
 validates the answer (model_call.call_structured).
 
 Bedrock structured output requires additionalProperties: false on every object, and refuses
-length and range keywords, $ref and more than 12 optional properties. So a limit Bedrock refuses
-lives in its model as a validator, and bedrock_schema leaves it out of the schema sent. Limits
-that ask a rewrite of one part, such as word counts, stay code checks (script.py).
+string length and numeric range keywords (minLength, maxLength, minimum, maximum), $ref and more
+than 12 optional properties; array bounds (minItems, maxItems) are sent. So a limit Bedrock
+refuses lives in its model as a validator, and bedrock_schema leaves it out of the schema sent
+(LEFT_OUT). Limits that ask a rewrite of one part, such as word counts, stay code checks
+(script.py).
 
 Field order is the order the model writes them, and it matters: see Situation.
 """
