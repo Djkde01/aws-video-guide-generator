@@ -307,7 +307,7 @@ pre code .hljs-comment {
   color: var(--muted) !important;
 }
 
-/* The speaker's photo: assets/speaker.jpg covers the initials when the file is there. */
+/* The speaker's photo: assets/speaker.png covers the initials when the file is there. */
 .speaker {
   display: flex;
   align-items: center;
@@ -325,7 +325,7 @@ pre code .hljs-comment {
   height: 190px;
   border-radius: 50%;
   border: 4px solid var(--orange);
-  background: var(--surface-2) url("assets/speaker.jpg") center / cover no-repeat;
+  background: var(--surface-2) url("assets/speaker.png") center / cover no-repeat;
   display: flex;
   align-items: center;
   justify-content: center;
