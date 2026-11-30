@@ -5,7 +5,7 @@ import re
 from decimal import Decimal
 
 import pytest
-from conftest import script_review
+from conftest import Cut, script_review
 from test_handlers import DOCUMENT as HANDLER_DOCUMENT
 from test_handlers import PLANNED, SCRIPT_PASSED, fake_aws, store_plan, video_state
 from test_handlers import recorded_script as handler_script
@@ -1004,14 +1004,39 @@ def test_one_round_a_rewrite_with_a_new_term_finding_is_kept_without_a_second_ev
     assert [finding["rule"] for finding in result.findings] == ["term_unexplained"]
 
 
-def test_one_round_a_script_makes_at_most_4_script_calls_and_1_evaluator_call(fake_bedrock, script):
+def test_one_round_a_review_cut_at_max_tokens_is_asked_once_more_and_read(fake_bedrock, script):
+    client = fake_bedrock(json.dumps(script), reviews=[Cut('{"opener_hooks": {'), SCRIPT_PASSED])
+    ledger = CostLedger(limit_usd=Decimal("50"))
+
+    result = write_script(client, ledger, "video", DOCUMENT, video(5), position=2, total=3)
+
+    assert (len(client.requests), len(client.review_requests)) == (1, 2)
+    # The same request again, and every attempt is spend.
+    assert client.review_requests[1] == client.review_requests[0]
+    assert ledger.video_total("video") == 3 * ledger.tokens_usd(1_000, 500)
+    assert (result.passed, result.score, result.findings) == (True, {"met": 5, "total": 5}, [])
+
+
+def test_one_round_a_review_cut_twice_keeps_the_script_and_records_it(fake_bedrock, script):
+    client, result = looped(fake_bedrock, script, reviews=[Cut("{"), Cut("{")])
+
+    assert (len(client.requests), len(client.review_requests)) == (1, 2)
+    assert (result.passed, result.criteria, result.score, result.rounds) == (False, [], None, 1)
+    assert [finding["rule"] for finding in result.findings] == ["evaluator_invalid"]
+    assert "max_tokens" in result.findings[0]["message"]
+
+
+def test_one_round_a_script_makes_at_most_4_script_calls_and_2_evaluator_calls(
+    fake_bedrock, script
+):
     # Two rewrites for a blocking check, then the evaluator on the first script that passes the
-    # checks, then one rewrite for its remarks.
+    # checks, asked once more when its answer is cut at max_tokens, then one rewrite for its
+    # remarks.
     long = stretched(copy.deepcopy(script), 3, MAX_CYCLE_WORDS + 1)
 
-    client, result = looped(fake_bedrock, long, long, script, script, reviews=[FAILED, FAILED])
+    client, result = looped(fake_bedrock, long, long, script, script, reviews=[Cut("{"), FAILED])
 
-    assert (len(client.requests), len(client.review_requests)) == (4, 1)
+    assert (len(client.requests), len(client.review_requests)) == (4, 2)
     # The evaluator only ever reads a script that passes the blocking checks.
     assert script["cycles"][2]["concept"]["narration"] in json.dumps(
         client.review_requests[0], ensure_ascii=False

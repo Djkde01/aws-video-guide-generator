@@ -13,10 +13,20 @@ from video_guide.schemas import bedrock_schema
 
 # Tokens are estimated at this many characters each, on the cautious side, for the spend guard.
 CHARACTERS_PER_TOKEN = 3
+# An evaluator answer cut at max_tokens is asked again this many times. Chosen by the owner on
+# 2026-11-29: with 15% of calls cut, one retry leaves about 2% unread.
+EVALUATOR_RETRIES = 1
 
 
 class ModelResponseInvalid(Exception):
-    """The model returned something outside its schema, or was cut off."""
+    """The model returned something outside its schema, or was cut off.
+
+    stop_reason is why the model stopped, as Bedrock names it: max_tokens for a cut answer.
+    """
+
+    def __init__(self, message: str, stop_reason: str) -> None:
+        super().__init__(message)
+        self.stop_reason = stop_reason
 
 
 def data_block(tag: str, text: str) -> str:
@@ -78,17 +88,34 @@ def call_structured(
     usage = response["usage"]
     ledger.record_tokens(cost_key, usage["inputTokens"], usage["outputTokens"])
 
-    if response["stopReason"] != "end_turn":
-        raise ModelResponseInvalid(f"The model stopped with {response['stopReason']}")
+    stop_reason = response["stopReason"]
+    if stop_reason != "end_turn":
+        raise ModelResponseInvalid(f"The model stopped with {stop_reason}", stop_reason)
     text = "".join(block.get("text", "") for block in response["output"]["message"]["content"])
     try:
         model.model_validate_json(text)
     except ValidationError as error:
         # Not chained: the validation error's text holds the answer, which a traceback prints.
         raise ModelResponseInvalid(
-            f"The response does not match {schema_name}: {_problems(error)}"
+            f"The response does not match {schema_name}: {_problems(error)}", stop_reason
         ) from None
     return json.loads(text)
+
+
+def call_evaluator(client: Any, ledger: CostLedger, cost_key: str, **request: Any) -> dict:
+    """call_structured, asked again with the same request, at most EVALUATOR_RETRIES times, while
+    the answer is cut at max_tokens. Any other invalid answer is never asked again.
+
+    On 2026-11-29 a cut evaluator answer was whitespace after its first entry, up to the ceiling:
+    a runaway, not a long answer. Each attempt is guarded and recorded as cost like any call.
+    """
+    for _ in range(EVALUATOR_RETRIES):
+        try:
+            return call_structured(client, ledger, cost_key, **request)
+        except ModelResponseInvalid as error:
+            if error.stop_reason != "max_tokens":
+                raise
+    return call_structured(client, ledger, cost_key, **request)
 
 
 def _problems(error: ValidationError) -> str:

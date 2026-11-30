@@ -3,7 +3,8 @@
 It plans and runs the code checks; a failed check reruns the plan with its reason, at most
 MAX_RERUNS times. The plan that passes them goes to the evaluator once, which answers each rubric
 criterion with 1 or 0; an unmet one reruns the plan once more, unevaluated. At most MAX_RERUNS + 2
-plan calls and one evaluator call.
+plan calls and one evaluation, whose answer, when cut at max_tokens, is asked again at most
+EVALUATOR_RETRIES times (model_call.call_evaluator): at most two evaluator calls.
 """
 
 import json
@@ -21,6 +22,7 @@ from video_guide.cost import CostLedger
 from video_guide.limits import Limits
 from video_guide.model_call import (
     ModelResponseInvalid,
+    call_evaluator,
     call_structured,
     data_block,
     document_block,
@@ -112,7 +114,7 @@ def review_plan(
         for position, v in enumerate(videos, start=1)
     ]
     plan_text = json.dumps({"videos": shown}, ensure_ascii=False)
-    return call_structured(
+    return call_evaluator(
         client,
         ledger,
         document_id,
@@ -163,9 +165,10 @@ def plan_series(
         rounds += 1
     if isinstance(checked, str):
         raise StageError("plan", checked)
-    # The evaluator reads the plan that passes the checks once. Every criterion met, or an answer
-    # outside its schema, keeps it; unmet criteria rerun it once with their evidence, and that
-    # rerun is never evaluated: it is kept when it passes the checks, else the evaluated plan is.
+    # The evaluator reads the plan that passes the checks once; an answer cut at max_tokens is
+    # asked again once first. Every criterion met, or an answer still unreadable, keeps it; unmet
+    # criteria rerun it once with their evidence, and that rerun is never evaluated: it is kept
+    # when it passes the checks, else the evaluated plan is.
     try:
         review = review_plan(client, ledger, document_id, document_text, checked, limits)
     except ModelResponseInvalid:

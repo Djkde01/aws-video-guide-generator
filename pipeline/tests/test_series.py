@@ -5,13 +5,13 @@ from pathlib import Path
 
 import pytest
 from conftest import PLAN_PASSED as PASSED
-from conftest import plan_review
+from conftest import Cut, plan_review
 
 from video_guide import config
 from video_guide.cost import CostLedger, SpendLimitExceeded
 from video_guide.limits import Limits
 from video_guide.model_call import ModelResponseInvalid
-from video_guide.prompts import fill, load_prompt
+from video_guide.prompts import fill, load_prompt, with_model_rules
 from video_guide.schemas import PLAN_CRITERIA, PLAN_REVIEW_SCHEMA, SERIES_SCHEMA
 from video_guide.series import plan_series
 from video_guide.stage import StageError
@@ -123,8 +123,19 @@ def test_a_response_outside_the_schema_is_rejected(fake_bedrock, response):
 def test_a_response_cut_at_the_token_limit_is_rejected(fake_bedrock):
     client = fake_bedrock(videos(5), stop_reason="max_tokens")
 
-    with pytest.raises(ModelResponseInvalid, match="max_tokens"):
+    with pytest.raises(ModelResponseInvalid, match="max_tokens") as cut:
         plan_series(client, ledger(), "doc", "Text", config.DEFAULT_LIMITS)
+
+    # The cause is typed, and only an evaluator's answer is asked again: the plan's is not.
+    assert cut.value.stop_reason == "max_tokens"
+    assert len(client.requests) == 1
+
+
+def test_a_response_outside_the_schema_names_no_cut(fake_bedrock):
+    with pytest.raises(ModelResponseInvalid) as invalid:
+        plan(fake_bedrock, "not json")
+
+    assert invalid.value.stop_reason == "end_turn"
 
 
 def test_the_request_states_the_limits_and_uses_the_series_schema(fake_bedrock):
@@ -192,8 +203,8 @@ def test_a_plan_that_passes_its_checks_goes_to_the_evaluator_once(fake_bedrock):
     evaluator = client.requests[1]
     assert schema_of(evaluator) == PLAN_REVIEW_SCHEMA
     # The evaluator is told the limits the planner was given, so it never asks past them.
-    assert evaluator["system"][0]["text"] == fill(
-        load_prompt("plan-evaluator"), max_videos=5, min_minutes=3, max_minutes=10
+    assert evaluator["system"][0]["text"] == with_model_rules(
+        fill(load_prompt("plan-evaluator"), max_videos=5, min_minutes=3, max_minutes=10)
     )
     # The evaluator reads the document and the plan, each as data.
     sent = last_message(evaluator)
@@ -300,15 +311,42 @@ def test_one_round_an_invalid_evaluator_answer_keeps_the_plan(fake_bedrock):
     assert (result.passed, result.rounds, unmet_of(result)) == (False, 1, [])
 
 
-def test_one_round_a_plan_makes_at_most_4_plan_calls_and_1_evaluator_call(fake_bedrock):
-    # Two reruns for its code checks, the evaluator on the plan that passes them, one rerun.
+def test_one_round_a_review_cut_at_max_tokens_is_asked_once_more_and_read(fake_bedrock):
+    client = fake_bedrock(videos(4), Cut('{"rubric": {'), PASSED)
+    spent = ledger()
+
+    result = plan_series(client, spent, "doc", "Text", config.DEFAULT_LIMITS)
+
+    assert [schema_of(request) for request in client.requests] == [
+        SERIES_SCHEMA, PLAN_REVIEW_SCHEMA, PLAN_REVIEW_SCHEMA,
+    ]  # fmt: skip
+    # The same request again, and every attempt is spend.
+    assert client.requests[2] == client.requests[1]
+    assert spent.video_total("doc") == 3 * spent.tokens_usd(1_000, 500)
+    assert (result.passed, result.score, result.rounds) == (True, {"met": 4, "total": 4}, 1)
+
+
+def test_one_round_a_review_cut_twice_keeps_the_plan_with_no_score(fake_bedrock):
+    client = fake_bedrock(videos(4), Cut("{"), Cut("{"))
+
+    result = plan_series(client, ledger(), "doc", "Text", config.DEFAULT_LIMITS)
+
+    assert len(client.requests) == 3
+    assert [video.minutes for video in result.videos] == [4]
+    assert (result.passed, result.score, result.criteria) == (False, None, [])
+
+
+def test_one_round_a_plan_makes_at_most_4_plan_calls_and_2_evaluator_calls(fake_bedrock):
+    # Two reruns for its code checks, the evaluator on the plan that passes them, asked once more
+    # when its answer is cut at max_tokens, then one rerun.
     empty = json.dumps({"videos": []})
-    client = fake_bedrock(empty, empty, videos(4), review(REMARK), videos(5), PASSED)
+    client = fake_bedrock(empty, empty, videos(4), Cut("{"), review(REMARK), videos(5), PASSED)
 
     result = plan_series(client, ledger(), "doc", "Text", config.DEFAULT_LIMITS)
 
     assert [schema_of(request) for request in client.requests] == [
-        SERIES_SCHEMA, SERIES_SCHEMA, SERIES_SCHEMA, PLAN_REVIEW_SCHEMA, SERIES_SCHEMA,
+        SERIES_SCHEMA, SERIES_SCHEMA, SERIES_SCHEMA, PLAN_REVIEW_SCHEMA, PLAN_REVIEW_SCHEMA,
+        SERIES_SCHEMA,
     ]  # fmt: skip
     assert [video.minutes for video in result.videos] == [5]
     assert (result.rounds, result.revised) == (4, True)

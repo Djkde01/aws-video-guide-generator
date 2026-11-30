@@ -33,6 +33,10 @@ PLAN_PASSED = plan_review()
 SCRIPT_PASSED = script_review()
 
 
+class Cut(str):
+    """An answer the fake model stops at max_tokens, whatever the client's stop reason."""
+
+
 def schema_name(request: dict) -> str:
     return request["outputConfig"]["textFormat"]["structure"]["jsonSchema"]["name"]
 
@@ -64,7 +68,7 @@ class FakeBedrockClient:
             text = self.texts.pop(0)
         return {
             "output": {"message": {"role": "assistant", "content": [{"text": text}]}},
-            "stopReason": self.stop_reason,
+            "stopReason": "max_tokens" if isinstance(text, Cut) else self.stop_reason,
             "usage": {"inputTokens": self.input_tokens, "outputTokens": self.output_tokens},
         }
 

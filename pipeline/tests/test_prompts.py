@@ -29,6 +29,9 @@ ONE_VIDEO = json.dumps({"videos": [{"title": "T", "summary": "S", "minutes": 4}]
 HEADER_FIELDS = ("name", "description", "inputs", "outputs", "version")
 # Names of model families and their makers, which only a file under prompts/models/ may hold.
 MODEL_NAMES = re.compile(r"\b(mistral|claude|anthropic|gpt|openai|llama|nova|gemini)\b", re.I)
+COMPACT_RULE = (
+    "Write the JSON compact, on one line: no spaces, tabs or line breaks between its parts."
+)
 
 
 def headed(prompt: str, body: str, **fields: str) -> str:
@@ -202,10 +205,11 @@ def test_the_plan_request_sends_the_prompt_file_as_written(edited, fake_bedrock)
 
     plan_series(client, CostLedger(Decimal(50)), "doc", "Text", config.DEMO_LIMITS)
 
-    assert client.requests[0]["system"][0]["text"] == (
+    # The file as written, then the configured model family's rules.
+    assert client.requests[0]["system"][0]["text"] == prompts.with_model_rules(
         f"Plan at most 1, 3 to 4.\n{catalog.setting_lines()}\n{', '.join(catalog.PROTAGONISTS)}"
     )
-    assert client.requests[1]["system"][0]["text"] == "Check 1, 3 to 4."
+    assert client.requests[1]["system"][0]["text"] == prompts.with_model_rules("Check 1, 3 to 4.")
 
 
 def test_the_image_copies_the_prompts_where_the_loader_looks():
@@ -393,7 +397,8 @@ def test_the_script_requests_send_the_prompt_files_as_written(edited, fake_bedro
     assert sent.startswith("You are a scriptwriter of narrated explainer videos in Spanish.")
     assert "{" + "min_cycles}" not in sent and "{" + "max_cycles}" not in sent
     assert client.review_requests
-    assert all(r["system"][0]["text"] == "Check the script." for r in client.review_requests)
+    checked = prompts.with_model_rules("Check the script.")
+    assert all(r["system"][0]["text"] == checked for r in client.review_requests)
 
 
 @pytest.mark.parametrize("total", [1, 3])
@@ -496,20 +501,17 @@ def test_model_rules_of_a_family_with_no_file_add_nothing(edited, fake_bedrock, 
     assert all("Answer in JSON only." not in r["system"][0]["text"] for r in client.requests)
 
 
-def test_model_rules_empty_for_mistral_leave_every_system_prompt_as_it_was(
-    fake_bedrock, monkeypatch
-):
-    # The Mistral rules file holds no rule yet, so Mistral reads what a family with no file reads.
-    def systems() -> list[str]:
-        client = fake_bedrock(ONE_VIDEO, PASSED)
-        plan_series(client, CostLedger(Decimal(50)), "doc", "Text", config.DEMO_LIMITS)
-        return [request["system"][0]["text"] for request in client.requests]
+def test_model_rules_for_mistral_ask_compact_json_after_every_system_prompt(fake_bedrock):
+    # On 2026-11-29 an evaluator answer cut at max_tokens was whitespace after its first entry:
+    # 11 of 20 calls were cut without this rule, 3 of 20 with it.
+    client = fake_bedrock(ONE_VIDEO, PASSED)
 
-    assert prompts.model_rules() == ""
-    with_mistral = systems()
-    monkeypatch.setattr(config, "SCRIPT_MODEL_ID", "no-such-family.model")
+    plan_series(client, CostLedger(Decimal(50)), "doc", "Text", config.DEMO_LIMITS)
 
-    assert systems() == with_mistral
+    assert prompts.model_rules() == COMPACT_RULE
+    assert prompts.prompt_header("models/mistral")["version"] == "1.1.0"
+    for request in client.requests:
+        assert request["system"][0]["text"].endswith(f"\n\n{COMPACT_RULE}")
 
 
 def test_model_rules_base_prompts_name_no_model():

@@ -10,10 +10,12 @@ One loop: generate and run the code checks; a blocking finding asks a rewrite, a
 MAX_REWRITES times. The first script that passes the blocking checks goes to the evaluator, once,
 which answers each rubric criterion with 1 or 0 and its evidence; code computes the score, and
 the unmet criteria ask at most one more rewrite, which is never evaluated. Every rewrite carries
-every finding in one feedback message. At most MAX_REWRITES + 2 script calls and one evaluator
-call. Only a blocking check still failing rejects the script; term findings and the evaluator's
-score and criteria stay in the result. The script stays a plain validated dict, because it travels
-as JSON between pipeline steps.
+every finding in one feedback message. At most MAX_REWRITES + 2 script calls and one evaluation,
+whose answer, when cut at max_tokens, is asked again at most EVALUATOR_RETRIES times
+(model_call.call_evaluator): an unreadable answer retried, not a second evaluation, so at most
+two evaluator calls. Only a blocking check still failing rejects the script; term findings and
+the evaluator's score and criteria stay in the result. The script stays a plain validated dict,
+because it travels as JSON between pipeline steps.
 """
 
 import copy
@@ -44,6 +46,7 @@ from video_guide.maps import (
 )
 from video_guide.model_call import (
     ModelResponseInvalid,
+    call_evaluator,
     call_structured,
     data_block,
     document_block,
@@ -122,7 +125,7 @@ MAX_DETAIL_WORDS = 15
 # The concepts a summary card lists, as many rows as steps and tables show.
 MAX_SUMMARY_CONCEPTS = 6
 MAX_REWRITES = 2
-EVALUATOR_MAX_TOKENS = 2_000
+EVALUATOR_MAX_TOKENS = 800
 # What each feedback line asks, in prompts/script-findings.md; the facts before it stay in code.
 FINDING_KEYS = ("quote_missing", "term_unexplained")
 # What the script prompt asks of one kind of setting sits between tags, kept only in the prompt
@@ -317,7 +320,8 @@ def _evaluated_once(
 ) -> WrittenScript:
     """The script to keep after one evaluation of an answer that passes the blocking checks.
 
-    Every criterion met, or an evaluator answer outside its schema, keeps it. Unmet criteria ask
+    Every criterion met, or an evaluator answer outside its schema, keeps it; an answer cut at
+    max_tokens is asked again once first (model_call.call_evaluator). Unmet criteria ask
     one rewrite with their evidence, with the code findings still open, which is never
     evaluated: it is kept when it passes the blocking checks, else the evaluated script is.
     A script the evaluator passed is so never replaced. In the bench of 2026-11-26 the evaluator
@@ -443,7 +447,7 @@ def review_script(
         ],
         "closing": {key: script["closing"][key] for key in ("summary", "kind", "cta")},
     }
-    return call_structured(
+    return call_evaluator(
         client,
         ledger,
         video_id,

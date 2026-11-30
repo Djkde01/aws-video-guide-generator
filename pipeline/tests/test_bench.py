@@ -6,7 +6,7 @@ from decimal import Decimal
 from pathlib import Path
 
 import pytest
-from conftest import SCRIPT_PASSED, FakeBedrockClient, schema_name, script_review
+from conftest import SCRIPT_PASSED, Cut, FakeBedrockClient, schema_name, script_review
 from test_script import DOCUMENT, video, with_words
 
 from video_guide import config, script
@@ -188,6 +188,27 @@ def test_the_bench_reports_the_evaluator_output_tokens_next_to_its_ceiling(recor
         f"Evaluator output tokens: min 300, mean 600, max 900 over 3 calls, "
         f"ceiling {script.EVALUATOR_MAX_TOKENS}." in report_markdown(report)
     )
+
+
+def test_the_bench_counts_the_reviews_asked_again_and_the_tokens_of_every_attempt(recorded):
+    good, _ = scripts(recorded)
+    # Run 1's review is cut at max_tokens, then read; run 2's is read at once.
+    client = SizedReviews(
+        *[json.dumps(good)] * 2,
+        reviews=[Cut("{"), SCRIPT_PASSED, SCRIPT_PASSED],
+        review_tokens=[800, 300, 400],
+    )
+    case = BenchCase(name="guide", document_text=DOCUMENT, video=video(5))
+
+    report = bench_script(client, new_ledger, [case], runs=2)
+
+    [document] = report["documents"]
+    assert document["evaluator_retried"] == 1
+    assert document["evaluator_output_tokens"] == {
+        "calls": 3, "min": 300, "mean": 500, "max": 800,
+    }  # fmt: skip
+    assert report["evaluator_retried"] == 1
+    assert "1 review(s) were cut at max_tokens and asked again." in report_markdown(report)
 
 
 def test_a_report_from_before_the_score_still_reads_and_checks():

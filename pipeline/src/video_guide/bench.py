@@ -97,8 +97,12 @@ def _bench_case(
     unread: Counter = Counter()
     # Each criterion's answers over the accepted scripts whose review could be read.
     answers: dict[str, Counter] = {name: Counter() for name in script.SCRIPT_CRITERIA}
-    # The output tokens of every evaluator call, read or not, to judge its max_tokens by.
+    # The output tokens of every evaluator call, read or not, retries included, to judge its
+    # max_tokens by.
     review_tokens: list[int] = []
+    # Runs whose review was cut at max_tokens and asked again: a script is evaluated once, so a
+    # second evaluator call in one run is that retry (model_call.call_evaluator).
+    retried = 0
     stopped = None
 
     def report() -> dict:
@@ -127,6 +131,7 @@ def _bench_case(
             "evaluator_passed": passed,
             "evaluator_score": dict(score),
             "evaluator_unread": dict(sorted(unread.items())),
+            "evaluator_retried": retried,
             "evaluator_criteria": {
                 name: {kind: count[kind] for kind in ("met", "unmet")}
                 for name, count in answers.items()
@@ -171,6 +176,7 @@ def _bench_case(
             first.update(rejections.rules)
             calls.append(counting.calls)
             review_tokens.extend(counting.review_tokens)
+            retried += len(counting.review_tokens) > 1
             if written is not None:
                 dropped += len(written.quotes_dropped)
                 passed += written.passed
@@ -220,6 +226,7 @@ def _total(documents: list[dict], max_usd: Decimal, stopped: str | None) -> dict
         "evaluator_unread": sum(
             sum(document.get("evaluator_unread", {}).values()) for document in documents
         ),
+        "evaluator_retried": sum(d.get("evaluator_retried", 0) for d in documents),
         "rounds_per_script": rounds / accepted if accepted else None,
         "evaluator_output_tokens": _total_tokens(documents),
         "evaluator_max_tokens": script.EVALUATOR_MAX_TOKENS,
@@ -300,6 +307,10 @@ def report_markdown(report: dict) -> str:
                 f"\nEvaluator output tokens: min {tokens['min']}, mean {tokens['mean']:.0f}, "
                 f"max {tokens['max']} over {tokens['calls']} calls, "
                 f"ceiling {report['evaluator_max_tokens']}."
+            )
+        if report.get("evaluator_retried"):
+            evaluated += (
+                f" {report['evaluator_retried']} review(s) were cut at max_tokens and asked again."
             )
         # The reasons, each said once with how many reviews gave it, name what to fix.
         for document in report["documents"]:
