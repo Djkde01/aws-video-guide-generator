@@ -4,7 +4,8 @@
 // frames across the start of the second scene, where the coil stays, the power supply leaves and the
 // tank comes in; setting-<id>.png has each setting with every place filled, and settings-montage.png all
 // six; companion-<id>.png has each setting with a companion and three props, companions-montage.png all
-// six. The first scene of the fixture is only there to be the one before the second.
+// six, and puzzled-montage.png the same scenes with both figures puzzled. The first scene of the
+// fixture is only there to be the one before the second.
 // Usage: pnpm --filter video exec node scripts/scene-strip.mjs [output folder]
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -66,22 +67,30 @@ const pick = (setting) => {
   const firsts = [...new Set(setting.props.map((prop) => prop.placement))].map((kind) => setting.props.find((prop) => prop.placement === kind));
   return [...firsts, ...setting.props.filter((prop) => !firsts.includes(prop))].slice(0, 3);
 };
-const pairs = catalog.settings.map((setting, n) => ({
-  kind: "scene",
-  from: n * SHOT,
-  frames: SHOT,
-  scene: { setting: setting.id, protagonist: "female", companion: "male", mood: "focused", panel: null, props: pick(setting).map((prop) => ({ id: prop.id, state: prop.states[1], label: "Etiqueta de veinticuatro" })) },
-}));
-const paired = { ...props, durationInFrames: pairs.length * SHOT, shots: pairs, audio: [] };
-const pairedOf = await selectComposition({ serveUrl, id: "Video", inputProps: paired });
-const companions = [];
-for (const shot of pairs) {
-  const file = join(output, `companion-${shot.scene.setting}.png`);
-  await renderStill({ composition: pairedOf, serveUrl, inputProps: paired, frame: shot.from + SHOT / 2, output: file });
-  console.log(file);
-  companions.push(file);
-}
-sheet(companions, join(output, "companions-montage.png"));
+/** One scene per setting, in this mood, rendered at its middle frame to <folder>/<name>-<setting>.png. */
+const perSetting = async (folder, name, mood) => {
+  const shots = catalog.settings.map((setting, n) => ({
+    kind: "scene",
+    from: n * SHOT,
+    frames: SHOT,
+    scene: { setting: setting.id, protagonist: "female", companion: "male", mood, panel: null, props: pick(setting).map((prop) => ({ id: prop.id, state: prop.states[1], label: "Etiqueta de veinticuatro" })) },
+  }));
+  const value = { ...props, durationInFrames: shots.length * SHOT, shots, audio: [] };
+  const of = await selectComposition({ serveUrl, id: "Video", inputProps: value });
+  const files = [];
+  for (const shot of shots) {
+    const file = join(folder, `${name}-${shot.scene.setting}.png`);
+    await renderStill({ composition: of, serveUrl, inputProps: value, frame: shot.from + SHOT / 2, output: file });
+    console.log(file);
+    files.push(file);
+  }
+  return files;
+};
+sheet(await perSetting(output, "companion", "focused"), join(output, "companions-montage.png"));
+// The same scenes puzzled: both figures with their question bubbles, every label clear of them.
+const work2 = mkdtempSync(join(tmpdir(), "scene-puzzled-"));
+sheet(await perSetting(work2, "puzzled", "puzzled"), join(output, "puzzled-montage.png"));
+rmSync(work2, { recursive: true, force: true });
 
 const first = shown[0].from;
 const last = shown.at(-1).from + shown.at(-1).frames - 1;

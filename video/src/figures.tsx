@@ -57,12 +57,16 @@ export const Face = ({ who, mood, frame }: { who: Who; mood: Mood; frame: number
   );
 };
 
+// The question mark's bubble and the dot that joins it to the head, in head coordinates, outlined
+// STROKE wide, bobbing BOB up and down.
+const WONDER = { bubble: { cx: 690, cy: 250, rx: 62, ry: 56 }, dot: { cx: 640, cy: 320, r: 12 }, stroke: 4, bob: 6 };
+
 /** The question mark that floats beside a puzzled head. */
 export const Wonder = ({ frame, flip = false }: { frame: number; flip?: boolean }) => (
-  <g opacity={interpolate(frame, [20, 32], [0, 1], clamp)} transform={`translate(0 ${Math.sin(frame / 10) * 6})`}>
-    <ellipse cx="690" cy="250" rx="62" ry="56" fill={C.panel} stroke={C.deskEdge} strokeWidth="4" />
-    <circle cx="640" cy="320" r="12" fill={C.panel} stroke={C.deskEdge} strokeWidth="4" />
-    <text x="690" y="280" transform={flip ? "translate(1380 0) scale(-1 1)" : undefined} fontSize="80" textAnchor="middle" fill={C.accent} fontFamily={FONT} fontWeight="700">
+  <g data-wonder opacity={interpolate(frame, [20, 32], [0, 1], clamp)} transform={`translate(0 ${Math.sin(frame / 10) * WONDER.bob})`}>
+    <ellipse {...WONDER.bubble} fill={C.panel} stroke={C.deskEdge} strokeWidth={WONDER.stroke} />
+    <circle {...WONDER.dot} fill={C.panel} stroke={C.deskEdge} strokeWidth={WONDER.stroke} />
+    <text x={WONDER.bubble.cx} y="280" transform={flip ? "translate(1380 0) scale(-1 1)" : undefined} fontSize="80" textAnchor="middle" fill={C.accent} fontFamily={FONT} fontWeight="700">
       ?
     </text>
   </g>
@@ -114,14 +118,39 @@ const jointsOf = (side: -1 | 1, arm: Arm) => {
 const BODY = { half: 110, top: -660 };
 // One cycle of the arms' slowest wave, sampled, so a reach holds at every frame of a shot.
 const SWAY = Array.from({ length: 24 }, (_, n) => n * 4);
-const REACH = new Map<Pose, { left: number; right: number; top: number }>();
+const REACH = new Map<string, { left: number; right: number; top: number }>();
+
+/**
+ * Where a puzzled person's question bubble and its dot reach, in the body's coordinates, at any tilt of
+ * the head, bob of the bubble, breath and bounce: points along their outlines, through the head's place.
+ */
+const wonderPoints = (pose: Pose) => {
+  const { bubble, dot, stroke, bob } = WONDER;
+  const outline = [
+    [bubble.cx, bubble.cy, bubble.rx + stroke / 2, bubble.ry + stroke / 2],
+    [dot.cx, dot.cy, dot.r + stroke / 2, dot.r + stroke / 2],
+  ].flatMap(([cx, cy, rx, ry]) => Array.from({ length: 72 }, (_, n) => (n * Math.PI) / 36).map((a) => [cx + rx * Math.cos(a), cy + ry * Math.sin(a)]));
+  const lift = BREATH + (pose === "cheer" ? BOUNCE : 0);
+  return Array.from({ length: TILT + 1 }, (_, k) => (-k * Math.PI) / 180).flatMap((turn) =>
+    outline.flatMap(([x, y]) =>
+      [-bob, bob].flatMap((shift) => {
+        const [dx, dy] = [x - HEAD_AT.cx, y + shift - HEAD_AT.cy];
+        const [tx, ty] = [dx * Math.cos(turn) - dy * Math.sin(turn), dx * Math.sin(turn) + dy * Math.cos(turn)];
+        const [bx, by] = [HEAD_AT.x + tx * HEAD_AT.scale, HEAD_AT.y + ty * HEAD_AT.scale];
+        return [[bx, by - lift, 0], [bx, by + BREATH, 0]];
+      }),
+    ),
+  );
+};
 
 /**
  * How far a person facing right reaches in a pose, at any frame: the box of its body and both arms,
- * hands and sleeves included, relative to its feet. The stage keeps this box clear of what it must not hide.
+ * hands and sleeves included, and a puzzled person's question bubble, relative to its feet. The stage
+ * keeps this box clear of what it must not hide.
  */
-export const reachOf = (pose: Pose) => {
-  const known = REACH.get(pose);
+export const reachOf = (pose: Pose, mood?: Mood) => {
+  const key = `${pose}${mood === "puzzled" ? ":puzzled" : ""}`;
+  const known = REACH.get(key);
   if (known) return known;
   const points = SWAY.flatMap((frame) => {
     const [left, right] = ARMS[pose](frame);
@@ -129,13 +158,13 @@ export const reachOf = (pose: Pose) => {
       const { ex, ey, hx, hy } = jointsOf(side, arm);
       return [[ex, ey, SLEEVE / 2], [hx, hy, HAND]];
     });
-  });
+  }).concat(mood === "puzzled" ? wonderPoints(pose) : []);
   const reach = {
     left: Math.min(-BODY.half, ...points.map(([x, , pad]) => x - pad)),
     right: Math.max(BODY.half, ...points.map(([x, , pad]) => x + pad)),
     top: Math.min(BODY.top, ...points.map(([, y, pad]) => y - pad)),
   };
-  REACH.set(pose, reach);
+  REACH.set(key, reach);
   return reach;
 };
 
@@ -149,8 +178,14 @@ const ArmView = ({ side, arm, sleeve, skin }: { side: -1 | 1; arm: Arm; sleeve: 
   );
 };
 
-// The head sits on the body at this place and size, in the body's coordinates (feet at 0 0).
-const HEAD = "translate(0 -545) scale(0.78) translate(-520 -420)";
+// The head sits on the body at this place and size, in the body's coordinates (feet at 0 0); its
+// center is at 520 420 in head coordinates. A puzzled head tilts up to TILT degrees, and the body
+// breathes BREATH up and down.
+const HEAD_AT = { x: 0, y: -545, scale: 0.78, cx: 520, cy: 420 };
+const HEAD = `translate(${HEAD_AT.x} ${HEAD_AT.y}) scale(${HEAD_AT.scale}) translate(${-HEAD_AT.cx} ${-HEAD_AT.cy})`;
+const TILT = 7;
+const BREATH = 3;
+const BOUNCE = 10;
 
 /**
  * A standing person, feet at 0 0 and about 640 tall, dressed for the setting, in a pose and a mood,
@@ -161,10 +196,10 @@ type PersonProps = { who: Who; mood: Mood; pose: Pose; outfit: Outfit; frame: nu
 export const Person = ({ who, mood, pose, outfit, frame, facing = 1 }: PersonProps) => {
   const look = LOOKS[who];
   const top = outfit.top ?? look.shirt;
-  const breath = wave(frame, 18, 3);
-  const bounce = pose === "cheer" || mood === "happy" ? -Math.abs(Math.sin(frame / 8)) * 10 : 0;
+  const breath = wave(frame, 18, BREATH);
+  const bounce = pose === "cheer" || mood === "happy" ? -Math.abs(Math.sin(frame / 8)) * BOUNCE : 0;
   const stride = pose === "walk" ? wave(frame, 7, 16) : 0;
-  const tilt = mood === "puzzled" ? interpolate(frame, [10, 40], [0, -7], clamp) : 0;
+  const tilt = mood === "puzzled" ? interpolate(frame, [10, 40], [0, -TILT], clamp) : 0;
   const [left, right] = ARMS[pose](frame);
   const sleeve = outfit.coat ?? top;
   return (
@@ -200,7 +235,7 @@ export const Person = ({ who, mood, pose, outfit, frame, facing = 1 }: PersonPro
         )}
         <ArmView side={-1} arm={left} sleeve={sleeve} skin={look.skin} />
         <ArmView side={1} arm={right} sleeve={sleeve} skin={look.skin} />
-        <g transform={`${HEAD} rotate(${tilt} 520 420)`}>
+        <g transform={`${HEAD} rotate(${tilt} ${HEAD_AT.cx} ${HEAD_AT.cy})`}>
           <Face who={who} mood={mood} frame={frame} />
           {outfit.hat && (
             <>

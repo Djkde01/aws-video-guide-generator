@@ -6,7 +6,7 @@ import settingsFixture from "../fixtures/settings.props.json";
 import type { Character, Mood, Panel, RenderProps, Scene, SceneProp, SceneShot } from "../src/props";
 import { CharacterView, SceneView } from "../src/scenes";
 import { layoutOf, type Slot } from "../src/backdrops";
-import { driftOf, travelOf } from "../src/stage";
+import { driftOf, stagesOf, travelOf } from "../src/stage";
 import { CATALOG, placementOf } from "../src/catalog";
 import { drawingOf } from "../src/drawings";
 import { LOOKS, outfitOf, Person, POSES, reachOf, type Pose } from "../src/figures";
@@ -416,6 +416,70 @@ describe("settings", () => {
     }
   });
 
+  // Where a point of an element drawn in the markup lands, through every transform around it.
+  const transformed = (markup: string, marker: RegExp) => {
+    type M = [number, number, number, number, number, number];
+    const times = ([a, b, c, d, e, f]: M, [g, h, i, j, k, l]: M): M => [a * g + c * h, b * g + d * h, a * i + c * j, b * i + d * j, a * k + c * l + e, b * k + d * l + f];
+    const parse = (value = "") =>
+      [...value.matchAll(/(translate|scale|rotate)\(([^)]*)\)/g)].reduce<M>((m, [, kind, args]) => {
+        const [x, y, z] = args.trim().split(/[\s,]+/).map(Number);
+        if (kind === "translate") return times(m, [1, 0, 0, 1, x, y ?? 0]);
+        if (kind === "scale") return times(m, [x, 0, 0, y ?? x, 0, 0]);
+        const r = (x * Math.PI) / 180;
+        const [cx, cy] = [y ?? 0, z ?? 0];
+        return times(times(times(m, [1, 0, 0, 1, cx, cy]), [Math.cos(r), Math.sin(r), -Math.sin(r), Math.cos(r), 0, 0]), [1, 0, 0, 1, -cx, -cy]);
+      }, [1, 0, 0, 1, 0, 0]);
+    const stack: M[] = [[1, 0, 0, 1, 0, 0]];
+    const points: [number, number][] = [];
+    let inside = 0;
+    for (const [, close, tag, attrs, self] of markup.matchAll(/<(\/?)(\w+)([^>]*?)(\/?)>/g)) {
+      if (tag !== "g" && !(inside && !close && (tag === "ellipse" || tag === "circle"))) continue;
+      if (tag === "g" && close) {
+        stack.pop();
+        if (inside) inside -= 1;
+        continue;
+      }
+      const m = times(stack.at(-1)!, parse(attrs.match(/transform="([^"]*)"/)?.[1]));
+      if (tag === "g") {
+        if (!self) stack.push(m);
+        if (inside || marker.test(attrs)) inside += self ? 0 : 1;
+        continue;
+      }
+      const num = (name: string) => Number(attrs.match(new RegExp(` ${name}="([-\\d.]+)"`))?.[1] ?? 0);
+      const stroke = num("stroke-width") / 2;
+      const [rx, ry] = tag === "circle" ? [num("r"), num("r")] : [num("rx"), num("ry")];
+      for (let a = 0; a < 360; a += 10) {
+        const [x, y] = [num("cx") + (rx + stroke) * Math.cos((a * Math.PI) / 180), num("cy") + (ry + stroke) * Math.sin((a * Math.PI) / 180)];
+        points.push([m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]]);
+      }
+    }
+    return points;
+  };
+
+  it("keeps a puzzled person's question bubble inside its reach, in every pose, facing either way", () => {
+    for (const pose of POSES) {
+      for (const facing of [1, -1] as const) {
+        const reach = reachOf(pose, "puzzled");
+        const [left, right] = facing > 0 ? [reach.left, reach.right] : [-reach.right, -reach.left];
+        for (const frame of [0, 20, 33, 47, 60, 80, 95, 120, 160]) {
+          const markup = renderToStaticMarkup(
+            <svg>
+              <Person who="female" mood="puzzled" pose={pose} outfit={outfitOf("generic")} frame={frame} facing={facing} />
+            </svg>,
+          );
+          const points = transformed(markup, /data-wonder/);
+          expect(points.length, `${pose} ${facing} frame ${frame}`).toBeGreaterThan(0);
+          for (const [x, y] of points) {
+            const here = `${pose} facing ${facing} frame ${frame} bubble at ${x.toFixed(1)} ${y.toFixed(1)}`;
+            expect(x, here).toBeGreaterThanOrEqual(left);
+            expect(x, here).toBeLessThanOrEqual(right);
+            expect(y, here).toBeGreaterThanOrEqual(reach.top);
+          }
+        }
+      }
+    }
+  });
+
   it("dresses the figure for each setting, and draws more than one person in each", () => {
     const dressed = CATALOG.settings.map((setting) =>
       renderToStaticMarkup(
@@ -577,8 +641,8 @@ describe("motion", () => {
   const boxesOf = (markup: string, value: Scene) => {
     const layout = layoutOf(CATALOG.settings.find((s) => s.id === value.setting)?.id ?? "generic");
     const x = Number(figureOf(markup, value.protagonist));
-    const [, pose, mirrored] = markup.match(new RegExp(`data-character="${value.protagonist}"[^>]*data-pose="(\\w+)" transform="[^"]*?( scale\\(-1 1\\))?"`))!;
-    const reach = reachOf(pose as Pose);
+    const [, mood, pose, mirrored] = markup.match(new RegExp(`data-character="${value.protagonist}" data-mood="(\\w+)" data-pose="(\\w+)" transform="[^"]*?( scale\\(-1 1\\))?"`))!;
+    const reach = reachOf(pose as Pose, mood as Mood);
     const [left, right] = mirrored ? [-reach.right, -reach.left] : [reach.left, reach.right];
     const figure = { x: x + left, y: layout.figure.y + reach.top, width: right - left, height: -reach.top };
     const props = [...markup.matchAll(/data-prop="([^"]+)" data-state="[^"]+" transform="translate\(([-\d.]+) ([-\d.]+)\)"/g)].map(([, id, px, py]) => {
@@ -720,10 +784,10 @@ describe("motion", () => {
 
   // The companion's whole reach where it stands, from its group's place, pose and facing.
   const companionBoxOf = (markup: string): (Box & { at: number }) | null => {
-    const found = markup.match(/data-companion="\w+" data-pose="(\w+)" data-facing="(-?1)" transform="translate\(([-\d.]+) ([-\d.]+)\)"><g transform="scale\(([\d.]+)\)"/);
+    const found = markup.match(/data-companion="\w+" data-pose="(\w+)" data-facing="(-?1)" transform="translate\(([-\d.]+) ([-\d.]+)\)"><g transform="scale\(([\d.]+)\)"><g data-character="\w+" data-mood="(\w+)"/);
     if (!found) return null;
-    const [, pose, facing, px, py, scale] = found;
-    const reach = reachOf(pose as Pose);
+    const [, pose, facing, px, py, scale, mood] = found;
+    const reach = reachOf(pose as Pose, mood as Mood);
     const [left, right] = facing === "1" ? [reach.left, reach.right] : [-reach.right, -reach.left];
     const [x, y, s] = [Number(px), Number(py), Number(scale)];
     return { x: x + left * s, y: y + reach.top * s, width: (right - left) * s, height: -reach.top * s, at: x };
@@ -796,7 +860,7 @@ describe("motion", () => {
   it("never lets a label cross a figure, another label or the frame's margin, at any frame, in every setting", () => {
     for (const setting of CATALOG.settings) {
       const count = setting.props.length;
-      for (const companion of ["", "male"] as const) {
+      for (const [companion, mood] of [["", "neutral"], ["male", "neutral"], ["", "puzzled"], ["male", "puzzled"]] as const) {
         for (const n of [1, 2, 3]) {
           for (const [i, focus] of setting.props.entries()) {
             const others = [1, 2, 3, 4].map((d) => setting.props[(i + d) % count]);
@@ -805,12 +869,12 @@ describe("motion", () => {
             const first = [focus, ...others.slice(0, n - 1)];
             const swapped = [focus, ...others.slice(1, n)];
             const list = [shown(first, focus.states[0]), shown(first, focus.states[1]), shown(swapped, focus.states[2] ?? focus.states[0])].map((props) =>
-              placed(setting.id, props, { companion }),
+              placed(setting.id, props, { companion, mood }),
             );
             for (let k = 0; k < list.length; k += 1) {
               const length = strip[k]?.frames ?? 120;
               for (const frame of [...Array.from({ length: Math.ceil(length / 6) }, (_, m) => m * 6), Math.round(length / 2)]) {
-                const here = `${setting.id} ${companion || "alone"} ${n} props, ${focus.id} in focus, scene ${k + 1} frame ${frame}`;
+                const here = `${setting.id} ${companion || "alone"} ${mood} ${n} props, ${focus.id} in focus, scene ${k + 1} frame ${frame}`;
                 const markup = at(k, frame, list);
                 const mid = shiftOf(markup, "mid");
                 const moved = (box: Box) => ({ ...box, x: box.x + mid });
@@ -849,8 +913,45 @@ describe("motion", () => {
         }
       }
     }
-    // Some 11000 frames are drawn.
-  }, 120_000);
+    // Some 22000 frames are drawn.
+  }, 240_000);
+
+  it("stages the office scene after one drawn with its panel as a first scene: every prop comes in, the figure from its home", () => {
+    const home = layoutOf("office").figure.x;
+    const props = [
+      { id: "computer", state: "off", label: "Equipo" },
+      { id: "chart", state: "up", label: "Ventas" },
+    ];
+    const plain = placed("office", props, { companion: "male" });
+    const changed = placed("office", [{ ...props[0], state: "on" }, props[1]], { companion: "male" });
+    const desk = scene({ setting: "office", props, companion: "male" });
+    expect(desk.panel).not.toBeNull();
+    for (const [list, after] of [[[desk, plain], 1], [[plain, desk, changed], 2]] as const) {
+      const stage = stagesOf([...list])[after];
+      const here = `${list.length} scenes, scene ${after + 1}`;
+      expect([...stage.stays], `${here} stays`).toEqual([]);
+      expect(stage.exits, `${here} exits`).toEqual([]);
+      expect([...stage.was], `${here} changed`).toEqual([]);
+      expect(stage.from, `${here} walks from`).toBe(home);
+      // Drawn: both props come in from the first frames, none shows as it was in a scene never drawn.
+      const markup = at(after, 0, [...list]);
+      const arrival = (id: string) => markup.match(new RegExp(`data-prop="${id}"[^>]*><g opacity="[\\d.]+" transform="([^"]+)"`))?.[1];
+      for (const prop of props) expect(arrival(prop.id), `${here} ${prop.id} comes in`).not.toMatch(/^translate\(0 0\)$/);
+    }
+  });
+
+  it("stages a list of scenes as it stages them one more at a time, staging each shorter list once", () => {
+    const sequence = sequenceOf(CATALOG.settings.find((setting) => setting.id === "site")!);
+    // The same scenes under another key, so this staging starts from nothing.
+    const whole = stagesOf(sequence.map((value) => ({ ...value, cold: true }) as Scene));
+    const grown = sequence.map((_, k) => stagesOf(sequence.slice(0, k + 1)));
+    const plain = (stages: unknown) => JSON.stringify(stages, (_, value) => (value instanceof Set || value instanceof Map ? [...value] : value));
+    expect(plain(whole)).toBe(plain(grown.at(-1)));
+    // Each longer list reuses the stages of the one before it: the same objects, staged once.
+    for (let k = 1; k < grown.length; k += 1) {
+      for (let j = 0; j < k; j += 1) expect(grown[k][j], `list of ${k + 1}, scene ${j + 1}`).toBe(grown[k - 1][j]);
+    }
+  });
 
   it("keeps every place, its prop with its glow and a longest label, inside the frame at both ends of the camera's drift", () => {
     for (const setting of CATALOG.settings) {

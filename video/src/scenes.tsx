@@ -3,7 +3,7 @@ import { interpolate } from "remotion";
 import { settingOf } from "./catalog";
 import { Face, LOOKS, Robot, Wonder, type Who } from "./figures";
 import type { Character, Mood, Panel, Scene } from "./props";
-import { StageView } from "./stage";
+import { atDesk, StageView } from "./stage";
 import { entered, FONT, SCENE_COLORS as C } from "./theme";
 
 // Presentational, like the cards: every part draws from the frame it is given.
@@ -259,7 +259,7 @@ const PanelView = ({ panel, frame, fps, frames }: Omit<PanelProps, "stagger"> & 
  */
 export const SceneView = ({ scene, before, frame, fps, frames }: { scene: Scene; before?: Scene[]; frame: number; fps: number; frames?: number }) => {
   const setting = settingOf(scene.setting);
-  if (setting.id !== "office" || !scene.panel) return <StageView scene={scene} before={before} setting={setting} frame={frame} fps={fps} frames={frames} />;
+  if (!atDesk(scene)) return <StageView scene={scene} before={before} setting={setting} frame={frame} fps={fps} frames={frames} />;
   return (
     <div data-setting={setting.id} style={{ position: "relative", width: 1920, height: 1080, overflow: "hidden", fontFamily: FONT, color: C.ink }}>
       <svg viewBox="0 0 1920 1080" width="1920" height="1080" style={{ position: "absolute", left: 0, top: 0 }}>
