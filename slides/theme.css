@@ -1,0 +1,342 @@
+/* @theme video-guide */
+/*
+ * Look taken from the reference deck the organizers shared: black ground, white text,
+ * orange and amber accents, small monospace labels in capitals, rounded panels.
+ * Only its colours and proportions are used here: no logo, image or font file comes from it.
+ * Its typefaces are not installed, so the stacks below fall back to the system sans and to a
+ * monospace for labels.
+ */
+@import "default";
+
+:root {
+  --ground: #000000;
+  --surface: #171717;
+  --surface-2: #232f3e;
+  --ink: #ffffff;
+  --muted: #b9bec7;
+  --line: #3a3f47;
+  --orange: #ff6200;
+  --amber: #fbae40;
+  --yellow: #f3c300;
+  --pink: #ff4d8b;
+  --purple: #b052ff;
+  --blue: #0578ff;
+  --green: #6ee750;
+  --sans: "Ember Modern Text", "Amazon Ember", "Inter", "Noto Sans", "Helvetica Neue", Arial, sans-serif;
+  --display: "Ember Modern Display", "Amazon Ember Display", "Inter", "Noto Sans", "Helvetica Neue", Arial, sans-serif;
+  --mono: "Ember Modern SemiMono", "JetBrainsMono Nerd Font", "JetBrains Mono", "DejaVu Sans Mono", monospace;
+}
+
+section {
+  background: var(--ground);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 30px;
+  padding: 64px 80px;
+  line-height: 1.35;
+}
+
+h1 {
+  font-family: var(--display);
+  font-size: 58px;
+  font-weight: 600;
+  line-height: 1.1;
+  color: var(--ink);
+  margin: 0 0 24px;
+}
+
+/* The small label above a title: monospace capitals in amber, as in the reference. */
+h2 {
+  font-family: var(--mono);
+  font-size: 22px;
+  font-weight: 500;
+  color: var(--amber);
+  margin: 0 0 14px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+h3 {
+  font-family: var(--display);
+  font-size: 32px;
+  color: var(--amber);
+  margin: 0 0 8px;
+}
+
+strong {
+  color: var(--amber);
+  font-weight: 600;
+}
+
+a {
+  color: var(--amber);
+}
+
+li::marker {
+  color: var(--orange);
+}
+
+section.lead {
+  justify-content: center;
+  background:
+    radial-gradient(1100px 620px at 88% 12%, rgba(176, 82, 255, 0.55), transparent 62%),
+    radial-gradient(900px 560px at 8% 96%, rgba(255, 98, 0, 0.6), transparent 60%),
+    var(--ground);
+}
+
+section.lead h1 {
+  font-size: 80px;
+}
+
+section.demo {
+  justify-content: center;
+  background: linear-gradient(120deg, var(--orange) 0%, var(--pink) 55%, var(--purple) 100%);
+}
+
+section.demo h2,
+section.demo strong {
+  color: #fff;
+}
+
+section.demo h1 {
+  font-size: 84px;
+}
+
+footer,
+section::after {
+  font-family: var(--mono);
+  color: var(--muted);
+  font-size: 15px;
+  letter-spacing: 0.06em;
+}
+
+table {
+  font-size: 25px;
+  border-collapse: collapse;
+  width: 100%;
+}
+
+/* The default theme stripes rows with a light fill; on black every row takes the surface. */
+tr,
+tr:nth-child(2n) {
+  background: var(--surface);
+}
+
+th {
+  background: var(--surface-2);
+  color: var(--amber);
+  font-family: var(--mono);
+  font-size: 19px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  text-align: left;
+}
+
+th,
+td {
+  border: 1px solid var(--line);
+  padding: 11px 16px;
+}
+
+/* The base theme paints cells light; on black they take the surface and the slide's ink. */
+td {
+  background: var(--surface);
+  color: var(--ink);
+}
+
+video {
+  background: var(--surface);
+}
+
+.big {
+  font-family: var(--display);
+  font-size: 118px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--orange);
+}
+
+.row {
+  display: flex;
+  gap: 32px;
+  align-items: stretch;
+}
+
+.row > div {
+  flex: 1;
+}
+
+.box {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  padding: 24px 28px;
+}
+
+.flow {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+  font-family: var(--mono);
+  font-size: 21px;
+}
+
+.flow span {
+  background: var(--surface);
+  border: 1.5px solid var(--muted);
+  border-radius: 12px;
+  padding: 11px 15px;
+}
+
+.flow span.par {
+  border-color: var(--orange);
+  background: rgba(255, 98, 0, 0.16);
+  color: var(--amber);
+}
+
+.flow i {
+  font-style: normal;
+  color: var(--muted);
+}
+
+.muted {
+  color: var(--muted);
+  font-size: 23px;
+}
+
+.ok {
+  color: var(--green);
+  font-weight: 700;
+}
+
+.bad {
+  color: var(--pink);
+  font-weight: 700;
+}
+
+img {
+  border-radius: 16px;
+}
+
+video {
+  width: 100%;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+}
+
+code {
+  font-family: var(--mono);
+  background: var(--surface-2);
+  color: var(--amber);
+  border-radius: 6px;
+  padding: 2px 8px;
+}
+
+pre {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  font-size: 22px;
+}
+
+pre code {
+  background: none;
+  color: var(--ink);
+  padding: 0;
+}
+
+/* A QR code needs dark modules on a light quiet zone, so it sits on its own white card. */
+.qr {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+
+.qr img {
+  background: #fff;
+  padding: 14px;
+  border-radius: 20px;
+}
+
+/* Diagrams are drawn for a black slide and fill its width. */
+img.diagram,
+p > img[alt="diagram"] {
+  width: 100%;
+}
+
+section.diagram {
+  padding: 40px 48px;
+}
+
+section.diagram h2 {
+  margin-bottom: 6px;
+}
+
+section.tight {
+  font-size: 26px;
+}
+
+/* A diagram fits the slide whole: height decides, never the width. */
+section.diagram img {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  height: 590px;
+  margin: 0 auto;
+  border-radius: 14px;
+}
+
+/* The base theme colours code for a light ground; on black every token takes the slide's ink,
+   and only strings and keywords keep an accent. */
+pre code,
+pre code span {
+  color: var(--ink) !important;
+}
+
+pre code .hljs-string,
+pre code .hljs-attr,
+pre code .hljs-keyword,
+pre code .hljs-section {
+  color: var(--amber) !important;
+}
+
+pre code .hljs-comment {
+  color: var(--muted) !important;
+}
+
+/* The speaker's photo: assets/speaker.png covers the initials when the file is there. */
+.speaker {
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  margin-bottom: 26px;
+}
+
+.speaker h1 {
+  margin-bottom: 8px;
+}
+
+.photo {
+  flex: none;
+  width: 190px;
+  height: 190px;
+  border-radius: 50%;
+  border: 4px solid var(--orange);
+  background: var(--surface-2) url("assets/speaker.png") center / cover no-repeat;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.photo span {
+  font-family: var(--display);
+  font-size: 64px;
+  font-weight: 700;
+  color: var(--muted);
+  /* Hidden behind the photo once it loads; shown while there is none. */
+  z-index: -1;
+}
