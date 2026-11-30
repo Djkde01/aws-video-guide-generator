@@ -27,7 +27,7 @@ from video_guide.model_call import (
     data_block,
     document_block,
 )
-from video_guide.prompts import fill, load_prompt
+from video_guide.prompts import WRITER, fill, load_prompt
 from video_guide.schemas import (
     PLAN_CRITERIA,
     PlanReview,
@@ -144,6 +144,7 @@ def plan_series(
         "model": series_model(),
         "schema_name": "series_plan",
         "max_tokens": MAX_OUTPUT_TOKENS,
+        "role": WRITER,
     }
 
     # Every rerun holds every plan before it, each followed by its feedback.

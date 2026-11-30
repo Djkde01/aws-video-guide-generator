@@ -10,7 +10,7 @@ import json
 
 from video_guide import config, script, series
 from video_guide.catalog import CATALOG, setting_lines
-from video_guide.prompts import load_prompt, model_rules, prompt_versions
+from video_guide.prompts import ROLES, load_prompt, model_rules, prompt_versions
 
 PLAN_PROMPTS = ("plan", "plan-feedback", "plan-evaluator")
 
@@ -29,8 +29,13 @@ def _sha256(*texts: str) -> str:
 
 
 def _rules() -> tuple[str, ...]:
-    # Empty rules change nothing sent, so they leave the hash as it was before rules existed.
-    return tuple(filter(None, [model_rules()]))
+    """The model rules each role of a step receives, labeled with the role, for its hash.
+
+    Both the plan and the script step make writer and evaluator calls. A role that receives no
+    text adds nothing, so empty rules leave the hash as it was before rules existed; the label
+    makes a rule moved from one role to another a new hash.
+    """
+    return tuple(f"{role}: {rules}" for role in ROLES if (rules := model_rules(role)))
 
 
 def step_config() -> dict:

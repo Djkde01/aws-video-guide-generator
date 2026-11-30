@@ -205,11 +205,13 @@ def test_the_plan_request_sends_the_prompt_file_as_written(edited, fake_bedrock)
 
     plan_series(client, CostLedger(Decimal(50)), "doc", "Text", config.DEMO_LIMITS)
 
-    # The file as written, then the configured model family's rules.
-    assert client.requests[0]["system"][0]["text"] == prompts.with_model_rules(
+    # The file as written; the evaluator's then followed by the family's rules for evaluators.
+    assert client.requests[0]["system"][0]["text"] == (
         f"Plan at most 1, 3 to 4.\n{catalog.setting_lines()}\n{', '.join(catalog.PROTAGONISTS)}"
     )
-    assert client.requests[1]["system"][0]["text"] == prompts.with_model_rules("Check 1, 3 to 4.")
+    assert client.requests[1]["system"][0]["text"] == prompts.with_model_rules(
+        "Check 1, 3 to 4.", prompts.EVALUATOR
+    )
 
 
 def test_the_image_copies_the_prompts_where_the_loader_looks():
@@ -397,7 +399,7 @@ def test_the_script_requests_send_the_prompt_files_as_written(edited, fake_bedro
     assert sent.startswith("You are a scriptwriter of narrated explainer videos in Spanish.")
     assert "{" + "min_cycles}" not in sent and "{" + "max_cycles}" not in sent
     assert client.review_requests
-    checked = prompts.with_model_rules("Check the script.")
+    checked = prompts.with_model_rules("Check the script.", prompts.EVALUATOR)
     assert all(r["system"][0]["text"] == checked for r in client.review_requests)
 
 
@@ -501,17 +503,61 @@ def test_model_rules_of_a_family_with_no_file_add_nothing(edited, fake_bedrock, 
     assert all("Answer in JSON only." not in r["system"][0]["text"] for r in client.requests)
 
 
-def test_model_rules_for_mistral_ask_compact_json_after_every_system_prompt(fake_bedrock):
-    # On 2026-11-29 an evaluator answer cut at max_tokens was whitespace after its first entry:
-    # 11 of 20 calls were cut without this rule, 3 of 20 with it.
-    client = fake_bedrock(ONE_VIDEO, PASSED)
+def test_model_rules_for_mistral_ask_only_the_evaluators_for_compact_json(fake_bedrock, recorded):
+    # On 2026-11-29 the rule cut evaluator answers from 11 of 20 to 3 of 20, but with it the
+    # script writer's answer was cut at its ceiling in 2 of 7 calls, and in 0 of 10 without it.
+    plan = fake_bedrock(ONE_VIDEO, PASSED)
+    plan_series(plan, CostLedger(Decimal(50)), "doc", "Text", config.DEMO_LIMITS)
+    answer = json.loads(recorded("script_cycles"))
+    document = " ".join(cycle["concept"]["quote"] for cycle in answer["cycles"])
+    written = fake_bedrock(*[json.dumps(answer)] * 3)
+    video = PlannedVideo(title="T", summary="S", minutes=5)
+    with contextlib.suppress(StageError):
+        write_script(written, CostLedger(Decimal(50)), "v", document, video, position=1, total=1)
 
-    plan_series(client, CostLedger(Decimal(50)), "doc", "Text", config.DEMO_LIMITS)
-
-    assert prompts.model_rules() == COMPACT_RULE
-    assert prompts.prompt_header("models/mistral")["version"] == "1.1.0"
-    for request in client.requests:
+    assert prompts.model_rules(prompts.EVALUATOR) == COMPACT_RULE
+    assert prompts.model_rules(prompts.WRITER) == ""
+    assert prompts.prompt_header("models/mistral")["version"] == "1.2.0"
+    writers = [plan.requests[0], *written.requests]
+    evaluators = [plan.requests[1], *written.review_requests]
+    assert written.review_requests
+    for request in writers:
+        assert COMPACT_RULE not in request["system"][0]["text"]
+    for request in evaluators:
         assert request["system"][0]["text"].endswith(f"\n\n{COMPACT_RULE}")
+    for request in writers + evaluators:
+        assert not re.search(r"</?(writer|evaluator)>", request["system"][0]["text"])
+
+
+def test_model_rules_keep_each_tagged_block_for_its_role_and_untagged_text_for_all(edited):
+    rules = "All.\n<writer>\nW.\n</writer>\n<evaluator>\nE.\n</evaluator>\n"
+    (edited / "models" / "mistral.md").write_text(headed("models/mistral", rules))
+
+    assert prompts.with_model_rules("S", prompts.WRITER) == "S\n\nAll.\nW."
+    assert prompts.with_model_rules("S", prompts.EVALUATOR) == "S\n\nAll.\nE."
+
+
+def test_model_rules_a_role_with_no_text_adds_nothing(edited):
+    (edited / "models" / "mistral.md").write_text(
+        headed("models/mistral", "<evaluator>\nE.\n</evaluator>\n")
+    )
+
+    assert prompts.with_model_rules("S", prompts.WRITER) == "S"
+
+
+def test_model_rules_an_unknown_role_fails(edited):
+    with pytest.raises(ValueError, match="narrator"):
+        prompts.with_model_rules("S", "narrator")
+
+
+def test_model_rules_moved_to_another_role_change_both_prompt_hashes(edited):
+    before = step_config()
+
+    (edited / "models" / "mistral.md").write_text(headed("models/mistral", COMPACT_RULE))
+    after = step_config()
+
+    assert after["plan"]["prompt_sha256"] != before["plan"]["prompt_sha256"]
+    assert after["script"]["prompt_sha256"] != before["script"]["prompt_sha256"]
 
 
 def test_model_rules_base_prompts_name_no_model():

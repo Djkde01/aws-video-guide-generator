@@ -14,6 +14,7 @@ from conftest import FIXTURES, FakeBedrockClient, script_review
 from video_guide import schemas
 from video_guide.cost import CostLedger
 from video_guide.model_call import ModelResponseInvalid, call_structured
+from video_guide.prompts import WRITER
 
 BEFORE = json.loads((FIXTURES / "schemas_before.json").read_text())
 CATALOG = BEFORE["catalog"]
@@ -64,6 +65,7 @@ def call(model, text):
         model=model,
         schema_name="test",
         max_tokens=100,
+        role=WRITER,
     )
 
 

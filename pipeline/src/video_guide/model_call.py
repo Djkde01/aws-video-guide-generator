@@ -8,7 +8,7 @@ from pydantic import BaseModel, ValidationError
 
 from video_guide import config
 from video_guide.cost import CostLedger
-from video_guide.prompts import with_model_rules
+from video_guide.prompts import EVALUATOR, with_model_rules
 from video_guide.schemas import bedrock_schema
 
 # Tokens are estimated at this many characters each, on the cautious side, for the spend guard.
@@ -53,15 +53,18 @@ def call_structured(
     model: type[BaseModel],
     schema_name: str,
     max_tokens: int,
+    role: str,
     history: tuple[tuple[str, str], ...] = (),
 ) -> dict:
     """Ask once. Each history entry is an earlier answer and the reply to it, sent after user.
 
-    The configured model family's rules follow the system prompt, here, where every call passes.
+    The configured model family's rules for the call's role (prompts.ROLES) follow the system
+    prompt, here, where every call passes; the role has no default, so no call gets them by
+    accident.
     The model's schema is sent, and the model validates the answer, which comes back as written.
     """
     schema = bedrock_schema(model)
-    system = with_model_rules(system)
+    system = with_model_rules(system, role)
     messages = [{"role": "user", "content": [{"text": user}]}]
     for answer, reply in history:
         messages.append({"role": "assistant", "content": [{"text": answer}]})
@@ -111,11 +114,11 @@ def call_evaluator(client: Any, ledger: CostLedger, cost_key: str, **request: An
     """
     for _ in range(EVALUATOR_RETRIES):
         try:
-            return call_structured(client, ledger, cost_key, **request)
+            return call_structured(client, ledger, cost_key, **request, role=EVALUATOR)
         except ModelResponseInvalid as error:
             if error.stop_reason != "max_tokens":
                 raise
-    return call_structured(client, ledger, cost_key, **request)
+    return call_structured(client, ledger, cost_key, **request, role=EVALUATOR)
 
 
 def _problems(error: ValidationError) -> str:

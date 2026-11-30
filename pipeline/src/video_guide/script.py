@@ -52,7 +52,7 @@ from video_guide.model_call import (
     document_block,
 )
 from video_guide.narration import MAX_ZONE_WORDS, anchor_at, sentences, spoken, zones
-from video_guide.prompts import fill, load_keyed, load_prompt
+from video_guide.prompts import WRITER, fill, load_keyed, load_prompt
 from video_guide.quotes import MIN_QUOTE_WORDS, quote_in_document
 from video_guide.scenes import (
     MAX_CODE_CHARS,
@@ -252,6 +252,7 @@ def write_script(
         model=model,
         schema_name="video_script",
         max_tokens=MAX_OUTPUT_TOKENS,
+        role=WRITER,
     )
     target = video.minutes * WORDS_PER_MINUTE
 

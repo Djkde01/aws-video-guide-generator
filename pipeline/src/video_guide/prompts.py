@@ -3,7 +3,9 @@
 Each file opens with a header between two `---` lines, one `field: value` per line: name,
 description, inputs, outputs and version. The loader checks it and never sends it to the model.
 The rules of one model family live apart, in prompts/models/<family>.md, and follow every system
-prompt sent to that family, so a base prompt never names a model.
+prompt sent to that family, so a base prompt never names a model. Each call names its role: text
+in a <writer> or <evaluator> block reaches only that role's calls, text outside any block every
+call.
 
 The loader looks two levels above this package: pipeline/prompts/ in the repository, and
 /prompts/ in the Lambda image, where the package sits at /app/video_guide.
@@ -19,6 +21,9 @@ MODELS = PROMPTS / "models"
 HEADER_FIELDS = ("name", "description", "inputs", "outputs", "version")
 # A cross-region inference profile names its region before the model's maker.
 REGION_PREFIXES = {"us", "eu", "apac", "global"}
+# Who a model call is: a writer of a plan or script, or an evaluator of one.
+WRITER, EVALUATOR = "writer", "evaluator"
+ROLES = (WRITER, EVALUATOR)
 
 
 def _read(name: str) -> tuple[dict[str, str], str]:
@@ -57,14 +62,22 @@ def model_rules_name() -> str:
     return f"models/{model_family(config.SCRIPT_MODEL_ID)}"
 
 
-def model_rules() -> str:
-    """The rules of the configured model's family, or nothing when it has no file."""
+def model_rules(role: str) -> str:
+    """The rules of the configured model's family for this role, or nothing when it has none."""
+    if role not in ROLES:
+        raise ValueError(f"No model call has the role {role}")
     name = model_rules_name()
-    return load_prompt(name) if (PROMPTS / f"{name}.md").is_file() else ""
+    if not (PROMPTS / f"{name}.md").is_file():
+        return ""
+    rules = load_prompt(name)
+    for tag in ROLES:
+        keep = r"\1" if tag == role else ""
+        rules = re.sub(rf"<{tag}>\n?(.*?)</{tag}>\n?", keep, rules, flags=re.DOTALL)
+    return rules.strip()
 
 
-def with_model_rules(system: str) -> str:
-    rules = model_rules()
+def with_model_rules(system: str, role: str) -> str:
+    rules = model_rules(role)
     return f"{system}\n\n{rules}" if rules else system
 
 
