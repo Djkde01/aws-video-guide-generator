@@ -104,10 +104,11 @@ def series_model(catalog: dict = CATALOG) -> type[Closed]:
 
 
 # An evaluator answers each numbered problem of its rubric (prompts/plan-evaluator.md and
-# script-evaluator.md) by an id named here, in the rubric's order: met is 1 when no part clearly
-# has that problem, else 0, with one line of evidence. It writes no total and no verdict: code
-# computes both (verdict). Each entry says where its evidence points, so an unmet criterion asks a
-# rewrite of that part only; the location comes before the evidence, and the evidence before met.
+# script-evaluator.md) in a property named by its id, in the rubric's order: met is 1 when no part
+# clearly has that problem, else 0, with one line of evidence. It writes no total and no verdict:
+# code computes both (verdict). Each answer says where its evidence points, so an unmet criterion
+# asks a rewrite of that part only; the location comes before the evidence, and the evidence before
+# met.
 PLAN_CRITERIA = [
     "topic_in_document",
     "distinct_topics",
@@ -128,34 +129,25 @@ Evidence = Annotated[str, Field(min_length=1)]
 
 # video is the position of the video the evidence concerns, or 0 for the series as a whole.
 class PlanCriterion(Closed):
-    id: _one_of(PLAN_CRITERIA)
     video: Integer = Field(ge=0)
     evidence: Evidence
     met: Met
 
 
-# At most one entry per criterion: unbounded, the evaluator wrote entries until max_tokens in 7 of
-# 9 reviews of the bench of 2026-11-29, and a cut answer has no score. Fewer stay valid, since a
-# criterion left out counts as skipped (verdict).
-class PlanReview(Closed):
-    criteria: list[PlanCriterion] = Field(max_length=len(PLAN_CRITERIA))
+def _review_model(name: str, criteria: list[str], answer: type[Closed]) -> type[Closed]:
+    """One required property per criterion, so the model answers each exactly once.
+
+    A list of entries keyed by a free id let it answer per part instead: unbounded, it wrote
+    entries until max_tokens in 7 of 9 reviews of the bench of 2026-11-29, and capped at one per
+    criterion, it spent all 5 on one criterion in 1 of 2 runs.
+    """
+    return create_model(name, __base__=Closed, **{c: (answer, ...) for c in criteria})
 
 
 def verdict(review: dict, criteria: list[str]) -> dict:
-    """passed, score and each criterion's result, in the rubric's order, from a review.
-
-    A criterion answered twice is met only when every answer says so, and keeps an unmet answer's
-    evidence. One never answered counts as not met and says it was skipped.
-    """
-    results = []
-    for criterion in criteria:
-        answers = [entry for entry in review["criteria"] if entry["id"] == criterion]
-        if not answers:
-            results.append({"id": criterion, "met": 0, "skipped": True})
-            continue
-        unmet = [entry for entry in answers if entry["met"] != 1]
-        # met as a plain 0 or 1: the model's JSON may say true, which its model takes as 1.
-        results.append({**(unmet or answers)[0], "met": 0 if unmet else 1})
+    """passed, score and each criterion's result, in the rubric's order, from a review."""
+    # met as a plain 0 or 1: the model's JSON may say true, which its model takes as 1.
+    results = [{"id": c, **review[c], "met": int(review[c]["met"])} for c in criteria]
     met = sum(result["met"] for result in results)
     return {
         "passed": met == len(criteria),
@@ -165,8 +157,8 @@ def verdict(review: dict, criteria: list[str]) -> dict:
 
 
 def unmet_with_evidence(results: list[dict]) -> list[dict]:
-    """The unmet criteria a rewrite can act on: a skipped one has no evidence to follow."""
-    return [result for result in results if not result["met"] and not result.get("skipped")]
+    """The unmet criteria, each with the evidence a rewrite acts on."""
+    return [result for result in results if not result["met"]]
 
 
 # The map of a concept that names two or more parts. Every field is required, so the model always
@@ -328,15 +320,14 @@ REVIEW_BEATS = ["opener", "situation", "concept", "consequence", "closing"]
 # cycle is the number of the cycle the evidence concerns, or 0 for the opener or the closing;
 # beat names the part it concerns.
 class ScriptCriterion(Closed):
-    id: _one_of(SCRIPT_CRITERIA)
     cycle: Integer = Field(ge=0)
     beat: _one_of(REVIEW_BEATS)
     evidence: Evidence
     met: Met
 
 
-class ScriptReview(Closed):
-    criteria: list[ScriptCriterion] = Field(max_length=len(SCRIPT_CRITERIA))
+PlanReview = _review_model("PlanReview", PLAN_CRITERIA, PlanCriterion)
+ScriptReview = _review_model("ScriptReview", SCRIPT_CRITERIA, ScriptCriterion)
 
 
 SERIES_SCHEMA = bedrock_schema(series_model())

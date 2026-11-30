@@ -12,29 +12,20 @@ PLAN_WHERE = {"video": 0}
 SCRIPT_WHERE = {"cycle": 0, "beat": "opener"}
 
 
-def review_of(criteria, where, unmet=None, skip=()):
+def review_of(criteria, where, unmet=None):
     """An evaluator's answer: every criterion met, except each id unmet maps to its location and
-    evidence, and those in skip, left out."""
+    evidence."""
     unmet = unmet or {}
-    return json.dumps(
-        {
-            "criteria": [
-                {"id": c, **unmet[c], "met": 0}
-                if c in unmet
-                else {"id": c, **where, "evidence": "Se cumple.", "met": 1}
-                for c in criteria
-                if c not in skip
-            ]
-        }
-    )
+    met = {**where, "evidence": "Se cumple.", "met": 1}
+    return json.dumps({c: {**unmet[c], "met": 0} if c in unmet else met for c in criteria})
 
 
-def plan_review(unmet=None, skip=()):
-    return review_of(PLAN_CRITERIA, PLAN_WHERE, unmet, skip)
+def plan_review(unmet=None):
+    return review_of(PLAN_CRITERIA, PLAN_WHERE, unmet)
 
 
-def script_review(unmet=None, skip=()):
-    return review_of(SCRIPT_CRITERIA, SCRIPT_WHERE, unmet, skip)
+def script_review(unmet=None):
+    return review_of(SCRIPT_CRITERIA, SCRIPT_WHERE, unmet)
 
 
 # The evaluators' answers when they have nothing to change.

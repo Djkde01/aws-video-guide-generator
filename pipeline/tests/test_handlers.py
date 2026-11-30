@@ -234,7 +234,7 @@ def test_plan_stores_the_plan_and_returns_its_key_and_the_video_ids(aws, monkeyp
 def test_binary_score_the_plan_fragment_records_the_score_and_each_criterion(aws):
     unmet = {"video": 1, "evidence": "El título no dice de qué trata."}
     one = json.dumps({"videos": [{"title": "Uno", "summary": "S", "minutes": 5}]})
-    review = conftest.plan_review({"title_names_topic": unmet}, skip=("distinct_topics",))
+    review = conftest.plan_review({"title_names_topic": unmet})
     aws["bedrock-runtime"].texts = [one, review, one]
     aws["s3"].objects["documents/doc1/text.txt"] = DOCUMENT.encode()
 
@@ -247,12 +247,12 @@ def test_binary_score_the_plan_fragment_records_the_score_and_each_criterion(aws
         # The rerun the unmet criterion asked is kept unevaluated, with what the evaluator said.
         "evaluator": {
             "passed": False,
-            "score": {"met": 2, "total": 4},
+            "score": {"met": 3, "total": 4},
             "rounds": 2,
             "revised": True,
             "criteria": [
                 {"id": "topic_in_document", **met},
-                {"id": "distinct_topics", "met": 0, "skipped": True},
+                {"id": "distinct_topics", **met},
                 {"id": "length_fits_material", **met},
                 {"id": "title_names_topic", **unmet, "met": 0},
             ],
@@ -262,7 +262,7 @@ def test_binary_score_the_plan_fragment_records_the_score_and_each_criterion(aws
     # The status API reads the verdict and the score, never the evidence.
     assert progress._evaluator(fragment["data"]) == {
         "passed": False,
-        "score": {"met": 2, "total": 4},
+        "score": {"met": 3, "total": 4},
     }
 
 
@@ -301,9 +301,10 @@ def test_script_fragment_records_the_prompt_version_of_each_prompt_it_used(aws):
     )
 
 
-def test_plan_records_a_fail_the_evaluator_gave_no_reason_for(aws):
+def test_plan_records_a_review_it_could_not_read_with_no_score(aws):
     one = json.dumps({"videos": [{"title": "Uno", "summary": "S", "minutes": 5}]})
-    aws["bedrock-runtime"].texts = [one, json.dumps({"criteria": []})]
+    # A review leaving out a criterion does not match its schema, so it gives no score.
+    aws["bedrock-runtime"].texts = [one, json.dumps({"distinct_topics": {}})]
     aws["s3"].objects["documents/doc1/text.txt"] = DOCUMENT.encode()
 
     steps.plan(PLAN_STATE, None)
@@ -311,12 +312,10 @@ def test_plan_records_a_fail_the_evaluator_gave_no_reason_for(aws):
     fragment = json.loads(aws["s3"].objects["documents/doc1/meta/plan.json"])
     assert fragment["data"]["evaluator"] == {
         "passed": False,
-        "score": {"met": 0, "total": 4},
+        "score": None,
         "rounds": 1,
         "revised": False,
-        "criteria": [
-            {"id": criterion, "met": 0, "skipped": True} for criterion in conftest.PLAN_CRITERIA
-        ],
+        "criteria": [],
     }
     assert aws["bedrock-runtime"].calls == 2
 

@@ -2,8 +2,8 @@
 name: plan-evaluator
 description: System prompt of the Plan evaluator: answers each rubric criterion 1 or 0, failing a plan only for a problem a viewer would notice.
 inputs: max_videos, min_minutes, max_minutes; the user message holds the document and the plan
-outputs: plan_review JSON: one entry per criterion with id, video, evidence and met (1 or 0)
-version: 2.1.0
+outputs: plan_review JSON: one entry per criterion, named by its id, with video, evidence and met (1 or 0)
+version: 3.0.0
 ---
 You are a reviewer of plans for series of narrated explainer videos. Your task is to answer each
 criterion below with 1 (met) or 0 (not met) for one plan, against the document it comes from.

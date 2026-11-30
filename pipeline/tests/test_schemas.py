@@ -9,7 +9,7 @@ import json
 from decimal import Decimal
 
 import pytest
-from conftest import FIXTURES, FakeBedrockClient
+from conftest import FIXTURES, FakeBedrockClient, script_review
 
 from video_guide import schemas
 from video_guide.cost import CostLedger
@@ -127,15 +127,15 @@ def test_pydantic_source_an_extra_field_is_refused():
 
 def test_pydantic_source_an_extra_key_is_named_by_where_it_sits_never_by_its_text():
     # A key is model text too, and may quote the document.
-    answer = {"criteria": [], "SECRET DOC TEXT": 1}
+    answer = {**json.loads(script_review()), "SECRET DOC TEXT": 1}
     with pytest.raises(ModelResponseInvalid, match=r"test: <extra> \(") as raised:
         call(schemas.ScriptReview, json.dumps(answer))
     assert "SECRET" not in str(raised.value)
     # Nor through the error it was raised from, which a traceback prints with its input.
     assert raised.value.__cause__ is None and raised.value.__suppress_context__
-    entry = {"id": "natural_spanish", "cycle": 0, "beat": "opener", "evidence": "x", "met": 1}
-    nested = {"criteria": [{**entry, "SECRET": 1}]}
-    with pytest.raises(ModelResponseInvalid, match="criteria/0/<extra>") as raised:
+    nested = json.loads(script_review())
+    nested["natural_spanish"]["SECRET"] = 1
+    with pytest.raises(ModelResponseInvalid, match="natural_spanish/<extra>") as raised:
         call(schemas.ScriptReview, json.dumps(nested))
     assert "SECRET" not in str(raised.value)
 
@@ -189,12 +189,12 @@ def test_bedrock_limits_a_limit_bedrock_refuses_is_left_out_of_the_schema_and_st
     # human reads to know what failed is never empty.
     sent = json.dumps(schemas.SCRIPT_REVIEW_SCHEMA)
     assert "minimum" not in sent and "minLength" not in sent
-    entry = {"id": "natural_spanish", "cycle": 0, "beat": "opener", "evidence": "x", "met": 1}
-    call(schemas.ScriptReview, json.dumps({"criteria": [entry]}))
+    review = json.loads(script_review())
+    call(schemas.ScriptReview, json.dumps(review))
     for limit, where in (({"cycle": -1}, "cycle"), ({"evidence": ""}, "evidence")):
-        over = json.dumps({"criteria": [{**entry, **limit}]})
-        with pytest.raises(ModelResponseInvalid, match=f"criteria/0/{where}"):
-            call(schemas.ScriptReview, over)
+        over = {**review, "natural_spanish": {**review["natural_spanish"], **limit}}
+        with pytest.raises(ModelResponseInvalid, match=f"natural_spanish/{where}"):
+            call(schemas.ScriptReview, json.dumps(over))
 
 
 def test_bedrock_limits_a_cycle_count_over_the_bounds_is_refused():
@@ -217,12 +217,42 @@ def test_bedrock_limits_a_keyword_outside_the_sent_set_fails_the_generation():
         schemas.bedrock_schema(Patterned)
 
 
-def test_bedrock_limits_a_review_holds_at_most_one_entry_per_criterion():
-    # Unbounded, the evaluator kept writing entries until max_tokens in 7 of 9 reviews of the
-    # bench of 2026-11-29, and a cut answer has no score.
-    for schema, criteria in (
-        (schemas.PLAN_REVIEW_SCHEMA, schemas.PLAN_CRITERIA),
-        (schemas.SCRIPT_REVIEW_SCHEMA, schemas.SCRIPT_CRITERIA),
-    ):
-        entries = schema["properties"]["criteria"]
-        assert entries["maxItems"] == len(criteria)
+REVIEWS = [
+    ("plan_review", schemas.PLAN_REVIEW_SCHEMA, schemas.PLAN_CRITERIA, ["video"]),
+    ("script_review", schemas.SCRIPT_REVIEW_SCHEMA, schemas.SCRIPT_CRITERIA, ["cycle", "beat"]),
+]
+
+
+@pytest.mark.parametrize("name,schema,criteria,where", REVIEWS, ids=[r[0] for r in REVIEWS])
+def test_bedrock_limits_a_review_answers_each_criterion_once_by_its_id(
+    name, schema, criteria, where
+):
+    # A list keyed by a free id let the evaluator spend its entries on one criterion in a bench of
+    # 2026-11-29. One required property per criterion, in the rubric's order, holds one answer each.
+    assert list(schema["properties"]) == criteria
+    assert schema["required"] == criteria
+    assert schema["additionalProperties"] is False
+    for criterion in criteria:
+        answer = schema["properties"][criterion]
+        # The location first, then the evidence, then met: a field after a string ends it.
+        assert list(answer["properties"]) == [*where, "evidence", "met"], criterion
+        assert answer["required"] == list(answer["properties"]), criterion
+        assert answer["additionalProperties"] is False, criterion
+        assert answer["properties"]["met"] == {"type": "integer", "enum": [0, 1]}, criterion
+
+
+@pytest.mark.parametrize("name,schema,criteria,where", REVIEWS, ids=[r[0] for r in REVIEWS])
+def test_bedrock_limits_a_review_has_no_optional_property(name, schema, criteria, where):
+    for node in walk(schema):
+        if "properties" in node:
+            assert node["required"] == list(node["properties"]), name
+
+
+def test_bedrock_limits_a_review_leaving_out_a_criterion_or_naming_its_id_is_refused():
+    review = json.loads(script_review())
+    left_out = {key: value for key, value in review.items() if key != "natural_spanish"}
+    with pytest.raises(ModelResponseInvalid, match="natural_spanish"):
+        call(schemas.ScriptReview, json.dumps(left_out))
+    named = {**review, "natural_spanish": {"id": "natural_spanish", **review["natural_spanish"]}}
+    with pytest.raises(ModelResponseInvalid, match="natural_spanish/<extra>"):
+        call(schemas.ScriptReview, json.dumps(named))

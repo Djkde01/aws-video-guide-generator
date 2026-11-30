@@ -45,7 +45,7 @@ def unmet_of(result):
     return [
         {"video": c["video"], "evidence": c["evidence"]}
         for c in result.criteria
-        if not c["met"] and not c.get("skipped")
+        if not c["met"]
     ]
 
 
@@ -234,19 +234,6 @@ def test_a_failed_code_check_reruns_with_its_reason_and_skips_the_evaluator(fake
     assert result.rounds == 2
 
 
-def test_a_fail_without_remarks_keeps_the_plan_and_records_the_fail(fake_bedrock):
-    client = fake_bedrock(videos(4), json.dumps({"criteria": []}))
-
-    result = plan_series(client, ledger(), "doc", "Text", config.DEFAULT_LIMITS)
-
-    # Nothing to act on, so no rerun: the plan stands and the fail is recorded.
-    assert len(client.requests) == 2
-    assert [video.minutes for video in result.videos] == [4]
-    assert result.passed is False
-    assert unmet_of(result) == []
-    assert result.rounds == 1
-
-
 # AC-evaluator-one-round: the evaluator reads one plan, and its remarks rerun it once, unevaluated.
 
 REMARK = {"video": 1, "evidence": "Acota el tema."}
@@ -301,15 +288,6 @@ def test_one_round_an_invalid_rerun_answer_keeps_the_evaluated_plan(fake_bedrock
     assert len(client.requests) == 3
     assert [video.minutes for video in result.videos] == [4]
     assert (result.passed, result.rounds, result.revised) == (False, 1, False)
-
-
-def test_one_round_a_fail_with_no_remarks_asks_nothing_more(fake_bedrock):
-    client = fake_bedrock(videos(4), json.dumps({"criteria": []}))
-
-    result = plan_series(client, ledger(), "doc", "Text", config.DEFAULT_LIMITS)
-
-    assert len(client.requests) == 2
-    assert (result.passed, result.rounds, result.revised, unmet_of(result)) == (False, 1, False, [])
 
 
 def test_one_round_an_invalid_evaluator_answer_keeps_the_plan(fake_bedrock):
@@ -372,55 +350,34 @@ def test_binary_score_an_unmet_criterion_reruns_once_with_its_evidence(fake_bedr
     }
 
 
-def test_binary_score_a_skipped_criterion_counts_as_not_met_and_says_so(fake_bedrock):
-    client = fake_bedrock(videos(4), plan_review(skip=("title_names_topic",)))
-
-    result = plan_series(client, ledger(), "doc", "Text", config.DEFAULT_LIMITS)
-
-    assert (result.passed, result.score) == (False, {"met": 3, "total": 4})
-    assert result.criteria[3] == {"id": "title_names_topic", "met": 0, "skipped": True}
-    # A skipped criterion has no evidence to act on, so it asks no rerun.
-    assert (len(client.requests), result.revised) == (2, False)
-
-
-def test_binary_score_a_criterion_answered_twice_is_met_only_when_both_answers_say_so(fake_bedrock):
-    # A review holds at most one entry per criterion, so a second answer takes another's place.
-    answer = json.loads(plan_review(skip=("title_names_topic",)))
-    answer["criteria"].append(
-        {"id": "topic_in_document", "video": 1, "evidence": "No está en el documento.", "met": 0}
-    )
-    client = fake_bedrock(videos(4), json.dumps(answer), videos(4))
-
-    result = plan_series(client, ledger(), "doc", "Text", config.DEFAULT_LIMITS)
-
-    assert result.score == {"met": 2, "total": 4}
-    assert result.criteria[0]["evidence"] == "No está en el documento."
-
-
-def test_binary_score_the_review_names_the_rubric_criteria_and_writes_no_total():
-    entry = PLAN_REVIEW_SCHEMA["properties"]["criteria"]["items"]
-    assert list(PLAN_REVIEW_SCHEMA["properties"]) == ["criteria"]
-    assert entry["properties"]["id"]["enum"] == PLAN_CRITERIA
-    assert entry["properties"]["met"] == {"type": "integer", "enum": [0, 1]}
-    assert list(entry["properties"]) == ["id", "video", "evidence", "met"]
+def test_binary_score_the_review_answers_each_rubric_criterion_by_its_id_and_writes_no_total():
+    assert list(PLAN_REVIEW_SCHEMA["properties"]) == PLAN_CRITERIA
+    for answer in PLAN_REVIEW_SCHEMA["properties"].values():
+        assert answer["properties"]["met"] == {"type": "integer", "enum": [0, 1]}
+        assert list(answer["properties"]) == ["video", "evidence", "met"]
     # The rubric holds one section per id, in the schema's order.
     assert re.findall(r"^### (\w+)$", load_prompt("plan-evaluator"), re.M) == PLAN_CRITERIA
 
 
-def test_binary_score_an_invalid_review_keeps_the_plan_with_no_score(fake_bedrock):
-    client = fake_bedrock(videos(4), json.dumps({"criteria": [{"id": "x", "met": 1}]}))
+def test_binary_score_a_review_leaving_out_a_criterion_keeps_the_plan_with_no_score(fake_bedrock):
+    answer = json.loads(plan_review())
+    del answer["title_names_topic"]
+    client = fake_bedrock(videos(4), json.dumps(answer))
 
     result = plan_series(client, ledger(), "doc", "Text", config.DEFAULT_LIMITS)
 
+    assert len(client.requests) == 2
+    assert [video.minutes for video in result.videos] == [4]
     assert (result.passed, result.score, result.criteria) == (False, None, [])
+    assert result.revised is False
 
 
 def test_the_evaluator_schema_closes_its_objects():
     assert PLAN_REVIEW_SCHEMA["additionalProperties"] is False
-    assert PLAN_REVIEW_SCHEMA["required"] == ["criteria"]
-    entry = PLAN_REVIEW_SCHEMA["properties"]["criteria"]["items"]
-    assert entry["additionalProperties"] is False
-    assert entry["required"] == ["id", "video", "evidence", "met"]
+    assert PLAN_REVIEW_SCHEMA["required"] == PLAN_CRITERIA
+    for answer in PLAN_REVIEW_SCHEMA["properties"].values():
+        assert answer["additionalProperties"] is False
+        assert answer["required"] == ["video", "evidence", "met"]
 
 
 # The catalog of settings the video package draws, read here apart from the pipeline's own reader.

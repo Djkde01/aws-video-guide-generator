@@ -317,9 +317,9 @@ def _evaluated_once(
 ) -> WrittenScript:
     """The script to keep after one evaluation of an answer that passes the blocking checks.
 
-    Every criterion met, unmet ones only skipped, or an evaluator answer outside its schema keeps
-    it. Unmet criteria with evidence ask one rewrite, with the code findings still open, which is
-    never evaluated: it is kept when it passes the blocking checks, else the evaluated script is.
+    Every criterion met, or an evaluator answer outside its schema, keeps it. Unmet criteria ask
+    one rewrite with their evidence, with the code findings still open, which is never
+    evaluated: it is kept when it passes the blocking checks, else the evaluated script is.
     A script the evaluator passed is so never replaced. In the bench of 2026-11-26 the evaluator
     passed 0 of 10 scripts in 3 rounds, each round finding new small remarks; the owner cut it to
     one round on 2026-11-27.

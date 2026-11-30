@@ -163,10 +163,9 @@ def plan_series(
         rounds += 1
     if isinstance(checked, str):
         raise StageError("plan", checked)
-    # The evaluator reads the plan that passes the checks once. Every criterion met, unmet ones
-    # only skipped, or an answer outside its schema keeps it; unmet criteria with evidence rerun
-    # it once, and that rerun is never evaluated: it is kept when it passes the checks, else the
-    # evaluated plan is.
+    # The evaluator reads the plan that passes the checks once. Every criterion met, or an answer
+    # outside its schema, keeps it; unmet criteria rerun it once with their evidence, and that
+    # rerun is never evaluated: it is kept when it passes the checks, else the evaluated plan is.
     try:
         review = review_plan(client, ledger, document_id, document_text, checked, limits)
     except ModelResponseInvalid:

@@ -751,7 +751,7 @@ def unmet_of(result):
     return [
         {key: c[key] for key in ("cycle", "beat", "evidence")}
         for c in result.criteria
-        if not c["met"] and not c.get("skipped")
+        if not c["met"]
     ]
 
 
@@ -964,17 +964,6 @@ def test_one_round_a_rewrite_that_breaks_a_blocking_check_keeps_the_evaluated_sc
     assert (result.passed, unmet_of(result)) == (False, [FAILED_REMARK])
 
 
-def test_one_round_a_fail_with_no_remarks_asks_nothing_more(fake_bedrock, script):
-    # Every criterion skipped: each counts as not met, and none has evidence to act on.
-    silent = json.dumps({"criteria": []})
-
-    client, result = looped(fake_bedrock, script, reviews=[silent])
-
-    assert (len(client.requests), len(client.review_requests)) == (1, 1)
-    assert (result.passed, unmet_of(result), result.rounds, result.revised) == (False, [], 1, False)
-    assert result.score == {"met": 0, "total": len(SCRIPT_CRITERIA)}
-
-
 def test_one_round_an_invalid_evaluator_answer_keeps_the_script_and_records_it(
     fake_bedrock, script
 ):
@@ -1059,23 +1048,26 @@ def test_binary_score_an_unmet_criterion_asks_one_rewrite_with_its_id_and_eviden
     assert result.criteria[3] == {"id": "cycles_connect", **unmet["cycles_connect"], "met": 0}
 
 
-def test_binary_score_a_skipped_criterion_counts_as_not_met_and_says_so(fake_bedrock, script):
-    client, result = looped(
-        fake_bedrock, script, reviews=[script_review(skip=("natural_spanish",))]
-    )
+def test_binary_score_a_review_leaving_out_a_criterion_keeps_the_script_with_no_score(
+    fake_bedrock, script
+):
+    answer = json.loads(script_review())
+    del answer["natural_spanish"]
 
-    assert (result.passed, result.score) == (False, {"met": 4, "total": 5})
-    assert result.criteria[4] == {"id": "natural_spanish", "met": 0, "skipped": True}
-    # Nothing to act on: the script stands, and no rewrite is asked.
+    client, result = looped(fake_bedrock, script, reviews=[json.dumps(answer)])
+
+    # Nothing to act on: the script stands, no rewrite is asked, and the unread review is recorded.
     assert (len(client.requests), result.revised) == (1, False)
+    assert (result.passed, result.score, result.criteria) == (False, None, [])
+    assert [finding["rule"] for finding in result.findings] == ["evaluator_invalid"]
 
 
-def test_binary_score_the_review_names_the_rubric_criteria_and_writes_no_total():
+def test_binary_score_the_review_answers_each_rubric_criterion_by_its_id_and_writes_no_total():
     schema = schemas.SCRIPT_REVIEW_SCHEMA
-    entry = schema["properties"]["criteria"]["items"]
-    assert list(schema["properties"]) == ["criteria"]
-    assert entry["properties"]["id"]["enum"] == SCRIPT_CRITERIA
-    assert list(entry["properties"]) == ["id", "cycle", "beat", "evidence", "met"]
+    assert list(schema["properties"]) == SCRIPT_CRITERIA
+    for answer in schema["properties"].values():
+        assert answer["properties"]["met"] == {"type": "integer", "enum": [0, 1]}
+        assert list(answer["properties"]) == ["cycle", "beat", "evidence", "met"]
     # The rubric holds one section per id, in the schema's order.
     assert re.findall(r"^### (\w+)$", load_prompt("script-evaluator"), re.M) == SCRIPT_CRITERIA
 

@@ -41,15 +41,33 @@ class _Rejections(logging.Handler):
 
 
 class _CountingClient:
-    """Counts the model calls of one run."""
+    """Counts the model calls of one run, and the output tokens of its evaluator calls."""
 
     def __init__(self, client: Any) -> None:
         self.client = client
         self.calls = 0
+        self.review_tokens: list[int] = []
 
     def converse(self, **request: Any) -> Any:
         self.calls += 1
-        return self.client.converse(**request)
+        response = self.client.converse(**request)
+        # The schema name script.review_script sends; the usage call_structured records as cost.
+        if request["outputConfig"]["textFormat"]["structure"]["jsonSchema"]["name"] == (
+            "script_review"
+        ):
+            self.review_tokens.append(response["usage"]["outputTokens"])
+        return response
+
+
+def _tokens(counts: list[int]) -> dict | None:
+    if not counts:
+        return None
+    return {
+        "calls": len(counts),
+        "min": min(counts),
+        "mean": sum(counts) / len(counts),
+        "max": max(counts),
+    }
 
 
 def _rates(counts: Counter, runs: int) -> dict[str, float]:
@@ -79,6 +97,8 @@ def _bench_case(
     unread: Counter = Counter()
     # Each criterion's answers over the accepted scripts whose review could be read.
     answers: dict[str, Counter] = {name: Counter() for name in script.SCRIPT_CRITERIA}
+    # The output tokens of every evaluator call, read or not, to judge its max_tokens by.
+    review_tokens: list[int] = []
     stopped = None
 
     def report() -> dict:
@@ -108,9 +128,10 @@ def _bench_case(
             "evaluator_score": dict(score),
             "evaluator_unread": dict(sorted(unread.items())),
             "evaluator_criteria": {
-                name: {kind: count[kind] for kind in ("met", "unmet", "skipped")}
+                name: {kind: count[kind] for kind in ("met", "unmet")}
                 for name, count in answers.items()
             },
+            "evaluator_output_tokens": _tokens(review_tokens),
             "rounds_per_script": sum(rounds) / len(rounds) if rounds else None,
             "cost_usd": str(cost),
         }
@@ -149,14 +170,14 @@ def _bench_case(
             done += 1
             first.update(rejections.rules)
             calls.append(counting.calls)
+            review_tokens.extend(counting.review_tokens)
             if written is not None:
                 dropped += len(written.quotes_dropped)
                 passed += written.passed
                 for key in score:
                     score[key] += written.score[key] if written.score else 0
                 for result in written.criteria:
-                    kind = "met" if result["met"] else "unmet"
-                    answers[result["id"]]["skipped" if result.get("skipped") else kind] += 1
+                    answers[result["id"]]["met" if result["met"] else "unmet"] += 1
                 unread.update(
                     finding["message"]
                     for finding in written.findings
@@ -170,6 +191,19 @@ def _bench_case(
     finally:
         script.LOGGER.removeHandler(rejections)
     return (report() if done else None), stopped
+
+
+def _total_tokens(documents: list[dict]) -> dict | None:
+    sized = [d["evaluator_output_tokens"] for d in documents if d.get("evaluator_output_tokens")]
+    if not sized:
+        return None
+    calls = sum(tokens["calls"] for tokens in sized)
+    return {
+        "calls": calls,
+        "min": min(tokens["min"] for tokens in sized),
+        "mean": sum(tokens["mean"] * tokens["calls"] for tokens in sized) / calls,
+        "max": max(tokens["max"] for tokens in sized),
+    }
 
 
 def _total(documents: list[dict], max_usd: Decimal, stopped: str | None) -> dict:
@@ -187,6 +221,8 @@ def _total(documents: list[dict], max_usd: Decimal, stopped: str | None) -> dict
             sum(document.get("evaluator_unread", {}).values()) for document in documents
         ),
         "rounds_per_script": rounds / accepted if accepted else None,
+        "evaluator_output_tokens": _total_tokens(documents),
+        "evaluator_max_tokens": script.EVALUATOR_MAX_TOKENS,
         "max_usd": str(max_usd),
         "stopped": stopped,
         "documents": documents,
@@ -257,12 +293,19 @@ def report_markdown(report: dict) -> str:
         # A report from before the score says nothing of it.
         score = report.get("evaluator_score")
         evaluated += f", {score['met']} of {score['total']} criteria met." if score else "."
+        # A report from before the output tokens says nothing of them.
+        tokens = report.get("evaluator_output_tokens")
+        if tokens:
+            evaluated += (
+                f"\nEvaluator output tokens: min {tokens['min']}, mean {tokens['mean']:.0f}, "
+                f"max {tokens['max']} over {tokens['calls']} calls, "
+                f"ceiling {report['evaluator_max_tokens']}."
+            )
         # The reasons, each said once with how many reviews gave it, name what to fix.
         for document in report["documents"]:
             for name, count in document.get("evaluator_criteria", {}).items():
                 evaluated += (
-                    f"\n- {document['name']}, {name}: {count['met']} met, "
-                    f"{count['unmet']} unmet, {count['skipped']} skipped"
+                    f"\n- {document['name']}, {name}: {count['met']} met, {count['unmet']} unmet"
                 )
         if report.get("evaluator_unread"):
             evaluated += f" {report['evaluator_unread']} review(s) could not be read:"

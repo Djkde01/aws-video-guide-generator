@@ -6,10 +6,10 @@ from decimal import Decimal
 from pathlib import Path
 
 import pytest
-from conftest import SCRIPT_PASSED, script_review
+from conftest import SCRIPT_PASSED, FakeBedrockClient, schema_name, script_review
 from test_script import DOCUMENT, video, with_words
 
-from video_guide import config
+from video_guide import config, script
 from video_guide.bench import BenchCase, bench_script, check_report, report_markdown
 from video_guide.cost import CostLedger
 
@@ -129,8 +129,8 @@ def test_the_bench_reports_how_many_scripts_the_evaluator_passed_and_their_round
     assert guide["accepted"] == 2
     assert guide["evaluator_passed"] == 1
     # Each criterion's answers over the accepted scripts, so a reader sees which one fails.
-    assert guide["evaluator_criteria"]["situation_pictured"] == {"met": 1, "unmet": 1, "skipped": 0}
-    assert guide["evaluator_criteria"]["natural_spanish"] == {"met": 2, "unmet": 0, "skipped": 0}
+    assert guide["evaluator_criteria"]["situation_pictured"] == {"met": 1, "unmet": 1}
+    assert guide["evaluator_criteria"]["natural_spanish"] == {"met": 2, "unmet": 0}
     assert guide["rounds_per_script"] == 1.5
     # The criteria met over every criterion of the accepted scripts' reviews.
     assert guide["evaluator_score"] == {"met": 9, "total": 10}
@@ -152,6 +152,42 @@ def test_the_bench_reports_how_many_scripts_the_evaluator_passed_and_their_round
     assert "| Evaluator passed | Rounds per script | Criteria met | Cost USD |" in table
     assert "| 1/2 | 1.5 | 9/10 |" in table
     assert "| 0/1 | 2.0 | 4/5 |" in table
+
+
+class SizedReviews(FakeBedrockClient):
+    """Answers each evaluator call with the next of these output token counts."""
+
+    def __init__(self, *texts, review_tokens, **options):
+        super().__init__(*texts, **options)
+        self.review_tokens = list(review_tokens)
+
+    def converse(self, **request):
+        response = super().converse(**request)
+        if schema_name(request) == "script_review":
+            response["usage"]["outputTokens"] = self.review_tokens.pop(0)
+        return response
+
+
+def test_the_bench_reports_the_evaluator_output_tokens_next_to_its_ceiling(recorded):
+    good, _ = scripts(recorded)
+    client = SizedReviews(*[json.dumps(good)] * 3, review_tokens=[300, 600, 900])
+    cases = [
+        BenchCase(name="guide", document_text=DOCUMENT, video=video(5)),
+        BenchCase(name="other", document_text=DOCUMENT, video=video(5)),
+    ]
+
+    report = bench_script(client, new_ledger, cases, runs=2)
+
+    guide, other = report["documents"]
+    # From the usage each evaluator response returns, never the script calls' 500.
+    assert guide["evaluator_output_tokens"] == {"calls": 2, "min": 300, "mean": 450, "max": 600}
+    assert other["evaluator_output_tokens"] == {"calls": 1, "min": 900, "mean": 900, "max": 900}
+    assert report["evaluator_output_tokens"] == {"calls": 3, "min": 300, "mean": 600, "max": 900}
+    assert report["evaluator_max_tokens"] == script.EVALUATOR_MAX_TOKENS
+    assert (
+        f"Evaluator output tokens: min 300, mean 600, max 900 over 3 calls, "
+        f"ceiling {script.EVALUATOR_MAX_TOKENS}." in report_markdown(report)
+    )
 
 
 def test_a_report_from_before_the_score_still_reads_and_checks():
