@@ -32,3 +32,8 @@ cdk.out/
 test-results/
 playwright-report/
 *.mp4
+
+# Talk slides: built output and media (generated videos are never committed)
+slides/media/
+slides/dist/
+slides/charla.html
