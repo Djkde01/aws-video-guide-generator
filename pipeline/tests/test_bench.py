@@ -451,3 +451,18 @@ def test_the_bench_check_command_fails_a_report_with_too_few_accepted(tmp_path):
     assert failed.returncode == 1
     assert "The bench accepted 1 scripts, fewer than 6" in failed.stderr
     assert passed.returncode == 0
+
+
+def test_the_bench_says_why_a_script_answer_was_invalid(fake_bedrock, recorded):
+    # The script answer is not a script at all, so the run fails with its reason kept.
+    client = fake_bedrock(json.dumps({"opener": "x"}))
+    case = BenchCase(name="guide", document_text=DOCUMENT, video=video(5))
+
+    report = bench_script(client, new_ledger, [case], runs=1)
+
+    [document] = report["documents"]
+    assert document["failed"] == {"invalid_response": 1}
+    [(reason, count)] = document["invalid_reasons"].items()
+    assert count == 1
+    assert "(stop: " in reason
+    assert "invalid script answer" in report_markdown(report)

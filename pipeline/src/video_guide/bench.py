@@ -95,6 +95,8 @@ def _bench_case(
     score = {"met": 0, "total": 0}
     # Accepted scripts whose review did not match its schema, by the reason it gave.
     unread: Counter = Counter()
+    # Script answers outside their schema, by the reason given (where and why, never the text).
+    invalid: Counter = Counter()
     # Each criterion's answers over the accepted scripts whose review could be read.
     answers: dict[str, Counter] = {name: Counter() for name in script.SCRIPT_CRITERIA}
     # The output tokens of every evaluator call, read or not, retries included, to judge its
@@ -131,6 +133,7 @@ def _bench_case(
             "evaluator_passed": passed,
             "evaluator_score": dict(score),
             "evaluator_unread": dict(sorted(unread.items())),
+            "invalid_reasons": dict(sorted(invalid.items())),
             "evaluator_retried": retried,
             "evaluator_criteria": {
                 name: {kind: count[kind] for kind in ("met", "unmet")}
@@ -164,8 +167,9 @@ def _bench_case(
                 except script.ScriptRejected as rejection:
                     failed[rejection.rule] += 1
                     written = None
-                except ModelResponseInvalid:
+                except ModelResponseInvalid as error:
                     failed["invalid_response"] += 1
+                    invalid[f"{error} (stop: {error.stop_reason})"] += 1
                     written = None
                 except Exception as error:  # noqa: BLE001 - keep the runs already paid for
                     stopped = f"{case.name} run {run}: {type(error).__name__}: {error}"
@@ -323,6 +327,9 @@ def report_markdown(report: dict) -> str:
             for document in report["documents"]:
                 for reason, count in document.get("evaluator_unread", {}).items():
                     evaluated += f"\n- {document['name']}, {count}: {reason}"
+    for document in report["documents"]:
+        for reason, count in document.get("invalid_reasons", {}).items():
+            evaluated += f"\n- {document['name']}, {count} invalid script answer(s): {reason}"
     lines = [
         f"Runs: {report['runs']}. Cost: {report['cost_usd']} USD.",
         evaluated,
