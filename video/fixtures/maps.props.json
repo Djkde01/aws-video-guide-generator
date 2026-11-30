@@ -1,0 +1,284 @@
+{
+  "fps": 30,
+  "width": 1920,
+  "height": 1080,
+  "durationInFrames": 1292,
+  "shots": [
+    {
+      "kind": "map",
+      "from": 0,
+      "frames": 704,
+      "map": {
+        "kind": "graph",
+        "nodes": [
+          {
+            "id": "n1",
+            "label": "Prueba que falla",
+            "stage": 1,
+            "anchor": "una prueba que falla"
+          },
+          {
+            "id": "n2",
+            "label": "Código mínimo",
+            "stage": 2,
+            "anchor": "el código mínimo"
+          },
+          {
+            "id": "n3",
+            "label": "Mejora segura",
+            "stage": 3,
+            "anchor": "mejoras ese código"
+          }
+        ],
+        "edges": [
+          {
+            "source": "n1",
+            "target": "n2"
+          },
+          {
+            "source": "n2",
+            "target": "n3"
+          }
+        ],
+        "columns": [],
+        "rows": []
+      },
+      "caption": "Tests come first in this guide",
+      "layout": {
+        "nodes": [
+          {
+            "x": 360.05,
+            "y": 488.76,
+            "width": 570.3,
+            "height": 152.02,
+            "lines": [
+              {
+                "x": 360.05,
+                "y": 505.98,
+                "text": "Prueba que falla",
+                "size": 66.59
+              }
+            ]
+          },
+          {
+            "x": 989.64,
+            "y": 488.76,
+            "width": 539.07,
+            "height": 152.02,
+            "lines": [
+              {
+                "x": 989.64,
+                "y": 505.98,
+                "text": "Código mínimo",
+                "size": 66.59
+              }
+            ]
+          },
+          {
+            "x": 1589.61,
+            "y": 488.76,
+            "width": 510.98,
+            "height": 152.02,
+            "lines": [
+              {
+                "x": 1589.61,
+                "y": 505.98,
+                "text": "Mejora segura",
+                "size": 66.59
+              }
+            ]
+          }
+        ],
+        "edges": [
+          {
+            "source": 0,
+            "target": 1,
+            "path": [
+              [
+                645.58,
+                488.75
+              ],
+              [
+                662.27,
+                488.75
+              ],
+              [
+                679.08,
+                488.75
+              ],
+              [
+                695.81,
+                488.75
+              ]
+            ],
+            "arrow": [
+              [
+                695.42,
+                481.46
+              ],
+              [
+                716.23,
+                488.75
+              ],
+              [
+                695.42,
+                496.03
+              ]
+            ]
+          },
+          {
+            "source": 1,
+            "target": 2,
+            "path": [
+              [
+                1260.0,
+                488.75
+              ],
+              [
+                1276.59,
+                488.75
+              ],
+              [
+                1293.3,
+                488.75
+              ],
+              [
+                1309.9,
+                488.75
+              ]
+            ],
+            "arrow": [
+              [
+                1309.38,
+                481.46
+              ],
+              [
+                1330.19,
+                488.75
+              ],
+              [
+                1309.38,
+                496.03
+              ]
+            ]
+          }
+        ],
+        "caption": [
+          {
+            "x": 959.99,
+            "y": 632.39,
+            "text": "“Tests come first in this guide”",
+            "size": 62.43
+          }
+        ]
+      },
+      "reveals": [
+        168,
+        304,
+        399
+      ],
+      "highlights": [
+        {
+          "at": 578,
+          "part": 0
+        }
+      ]
+    },
+    {
+      "kind": "map",
+      "from": 704,
+      "frames": 588,
+      "map": {
+        "kind": "table",
+        "nodes": [],
+        "edges": [],
+        "columns": [
+          "Forma",
+          "Quién prueba"
+        ],
+        "rows": [
+          {
+            "cells": [
+              "A mano",
+              "Cada persona"
+            ],
+            "stage": 1,
+            "anchor": "A mano"
+          },
+          {
+            "cells": [
+              "Con CI",
+              "Una máquina"
+            ],
+            "stage": 2,
+            "anchor": "Con CI"
+          }
+        ]
+      },
+      "caption": "",
+      "layout": null,
+      "reveals": [
+        220,
+        346
+      ],
+      "highlights": [
+        {
+          "at": 493,
+          "part": 0
+        }
+      ]
+    }
+  ],
+  "audio": [
+    {
+      "src": "videos/v/audio/c1-concept-zone1.mp3",
+      "from": 0,
+      "frames": 168
+    },
+    {
+      "src": "videos/v/audio/c1-concept-zone2.mp3",
+      "from": 168,
+      "frames": 136
+    },
+    {
+      "src": "videos/v/audio/c1-concept-zone3.mp3",
+      "from": 304,
+      "frames": 95
+    },
+    {
+      "src": "videos/v/audio/c1-concept-zone4.mp3",
+      "from": 399,
+      "frames": 179
+    },
+    {
+      "src": "videos/v/audio/c1-concept-zone5.mp3",
+      "from": 578,
+      "frames": 126
+    },
+    {
+      "src": "videos/v/audio/c2-concept-zone1.mp3",
+      "from": 704,
+      "frames": 167
+    },
+    {
+      "src": "videos/v/audio/c2-concept-zone2.mp3",
+      "from": 871,
+      "frames": 53
+    },
+    {
+      "src": "videos/v/audio/c2-concept-zone3.mp3",
+      "from": 924,
+      "frames": 126
+    },
+    {
+      "src": "videos/v/audio/c2-concept-zone4.mp3",
+      "from": 1050,
+      "frames": 147
+    },
+    {
+      "src": "videos/v/audio/c2-concept-zone5.mp3",
+      "from": 1197,
+      "frames": 95
+    }
+  ]
+}

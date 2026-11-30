@@ -1,0 +1,13 @@
+{
+  "IngestText": "Reading the document",
+  "IngestPdf": "Reading the document",
+  "IngestDocx": "Reading the document",
+  "Sanitize": "Reading the document",
+  "Plan": "Planning the series",
+  "Script": "Writing the script",
+  "Narrate": "Recording the narration",
+  "Maps": "Recording the narration",
+  "RenderProps": "Assembling the scenes",
+  "Render": "Rendering the video",
+  "Concat": "Joining the video"
+}

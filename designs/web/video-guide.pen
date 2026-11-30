@@ -1,0 +1,2183 @@
+{
+  "version": "2.22",
+  "children": [
+    {
+      "type": "frame",
+      "id": "OM6Rl",
+      "x": 0,
+      "y": -200,
+      "name": "Header",
+      "reusable": true,
+      "width": 1440,
+      "fill": "$ink",
+      "padding": [
+        28,
+        64
+      ],
+      "justifyContent": "space_between",
+      "alignItems": "center",
+      "children": [
+        {
+          "type": "frame",
+          "id": "HJxgO",
+          "name": "Brand",
+          "gap": 14,
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "icon",
+              "id": "JwNSV",
+              "name": "Logo",
+              "width": 36,
+              "height": 36,
+              "icon": "clapperboard",
+              "library": "lucide",
+              "fill": "#FB923C"
+            },
+            {
+              "type": "text",
+              "id": "xjjrS",
+              "name": "App name",
+              "fill": "#FFFFFF",
+              "content": "Video Guide",
+              "fontFamily": "$font",
+              "fontSize": 30,
+              "fontWeight": "700"
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "id": "Hax5M",
+          "name": "Tagline",
+          "fill": "#C9CED6",
+          "content": "Documents into narrated videos · on AWS",
+          "fontFamily": "$font",
+          "fontSize": 20,
+          "fontWeight": "normal"
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "gWSNS",
+      "x": 0,
+      "y": 0,
+      "name": "Access code",
+      "clip": true,
+      "width": 1440,
+      "height": 1024,
+      "fill": "$bg",
+      "layout": "vertical",
+      "children": [
+        {
+          "id": "q8bGQ",
+          "type": "ref",
+          "ref": "OM6Rl",
+          "name": "Header",
+          "width": "fill_container"
+        },
+        {
+          "type": "frame",
+          "id": "Wl1gG",
+          "name": "Body",
+          "width": "fill_container",
+          "height": "fill_container",
+          "justifyContent": "center",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "frame",
+              "id": "g3ayJ",
+              "name": "Access form",
+              "width": 620,
+              "fill": "$surface",
+              "cornerRadius": 12,
+              "stroke": "$line",
+              "strokeWidth": 2,
+              "layout": "vertical",
+              "gap": 28,
+              "padding": 56,
+              "children": [
+                {
+                  "type": "text",
+                  "id": "spk0c",
+                  "name": "Title",
+                  "fill": "$ink",
+                  "content": "Enter the access code",
+                  "fontFamily": "$font",
+                  "fontSize": 44,
+                  "fontWeight": "700"
+                },
+                {
+                  "type": "text",
+                  "id": "SpGJi",
+                  "name": "Hint",
+                  "fill": "$muted",
+                  "content": "Ask the presenter for the code.",
+                  "fontFamily": "$font",
+                  "fontSize": 22,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "frame",
+                  "id": "J33Txb",
+                  "name": "Field",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 12,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "x6GN7A",
+                      "name": "Label",
+                      "fill": "$ink",
+                      "content": "Access code",
+                      "fontFamily": "$font",
+                      "fontSize": 22,
+                      "fontWeight": "600"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "I82a1H",
+                      "name": "Input",
+                      "width": "fill_container",
+                      "height": 72,
+                      "fill": "$surface",
+                      "cornerRadius": 8,
+                      "stroke": "$err",
+                      "strokeWidth": 3,
+                      "padding": [
+                        0,
+                        24
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "D7BJY4",
+                          "name": "Value",
+                          "fill": "$ink",
+                          "content": "••••••••",
+                          "fontFamily": "$font",
+                          "fontSize": 32,
+                          "fontWeight": "normal",
+                          "letterSpacing": 4
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "zCyOF",
+                      "name": "Error",
+                      "gap": 10,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "Wr4Qv",
+                          "name": "Error icon",
+                          "width": 26,
+                          "height": 26,
+                          "icon": "circle-alert",
+                          "library": "lucide",
+                          "fill": "$err"
+                        },
+                        {
+                          "type": "text",
+                          "id": "hn6zU",
+                          "name": "Error text",
+                          "fill": "$err",
+                          "content": "The access code is wrong.",
+                          "fontFamily": "$font",
+                          "fontSize": 22,
+                          "fontWeight": "600"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "eY0Bg",
+                  "name": "Enter button",
+                  "width": "fill_container",
+                  "fill": "$accent",
+                  "cornerRadius": 8,
+                  "gap": 12,
+                  "padding": [
+                    20,
+                    36
+                  ],
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "L3Jn2d",
+                      "name": "Label",
+                      "fill": "#FFFFFF",
+                      "content": "Enter",
+                      "fontFamily": "$font",
+                      "fontSize": 24,
+                      "fontWeight": "700"
+                    },
+                    {
+                      "type": "icon",
+                      "id": "N6EtY",
+                      "name": "Icon",
+                      "width": 26,
+                      "height": 26,
+                      "icon": "arrow-right",
+                      "library": "lucide",
+                      "fill": "#FFFFFF"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "Yhjch",
+      "x": 1540,
+      "y": 0,
+      "name": "Upload",
+      "clip": true,
+      "width": 1440,
+      "height": 1024,
+      "fill": "$bg",
+      "layout": "vertical",
+      "children": [
+        {
+          "id": "mY9VM",
+          "type": "ref",
+          "ref": "OM6Rl",
+          "name": "Header",
+          "width": "fill_container"
+        },
+        {
+          "type": "frame",
+          "id": "h7MBIc",
+          "name": "Body",
+          "width": "fill_container",
+          "height": "fill_container",
+          "layout": "vertical",
+          "gap": 40,
+          "padding": [
+            64,
+            160
+          ],
+          "children": [
+            {
+              "type": "text",
+              "id": "Ur49T",
+              "name": "Title",
+              "fill": "$ink",
+              "content": "New videos",
+              "fontFamily": "$font",
+              "fontSize": 56,
+              "fontWeight": "700"
+            },
+            {
+              "type": "text",
+              "id": "Bb3Fg",
+              "name": "Intro",
+              "fill": "$muted",
+              "content": "Upload one document. Video Guide writes 1 to 5 narrated videos in Spanish.",
+              "fontFamily": "$font",
+              "fontSize": 24,
+              "fontWeight": "normal"
+            },
+            {
+              "type": "frame",
+              "id": "hXORR",
+              "name": "File field",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": 14,
+              "children": [
+                {
+                  "type": "text",
+                  "id": "j5aB0",
+                  "name": "Label",
+                  "fill": "$ink",
+                  "content": "Document (PDF, TXT or MD)",
+                  "fontFamily": "$font",
+                  "fontSize": 24,
+                  "fontWeight": "600"
+                },
+                {
+                  "type": "frame",
+                  "id": "A0JbJY",
+                  "name": "Picker",
+                  "width": "fill_container",
+                  "fill": "$surface",
+                  "cornerRadius": 10,
+                  "stroke": "$ink",
+                  "strokeWidth": 2,
+                  "gap": 24,
+                  "padding": [
+                    28,
+                    32
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "d0a348",
+                      "name": "File icon",
+                      "width": 44,
+                      "height": 44,
+                      "icon": "file-text",
+                      "library": "lucide",
+                      "fill": "$accent"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "NST2V",
+                      "name": "File info",
+                      "width": "fill_container",
+                      "layout": "vertical",
+                      "gap": 6,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "X5GMI",
+                          "name": "File name",
+                          "fill": "$ink",
+                          "content": "mri-magnet.md",
+                          "fontFamily": "$font",
+                          "fontSize": 28,
+                          "fontWeight": "600"
+                        },
+                        {
+                          "type": "text",
+                          "id": "QB9qx",
+                          "name": "File meta",
+                          "fill": "$muted",
+                          "content": "12 KB · Markdown",
+                          "fontFamily": "$font",
+                          "fontSize": 20,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "S2usCv",
+                      "name": "Choose button",
+                      "cornerRadius": 8,
+                      "stroke": "$ink",
+                      "strokeWidth": 2,
+                      "padding": [
+                        16,
+                        28
+                      ],
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "BlXLn",
+                          "name": "Label",
+                          "fill": "$ink",
+                          "content": "Choose another file",
+                          "fontFamily": "$font",
+                          "fontSize": 22,
+                          "fontWeight": "600"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "xMGKq",
+              "name": "Actions",
+              "gap": 32,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "E1yMkL",
+                  "name": "Generate videos button",
+                  "opacity": 0.55,
+                  "fill": "$accent",
+                  "cornerRadius": 8,
+                  "gap": 12,
+                  "padding": [
+                    20,
+                    36
+                  ],
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "E3UMnB",
+                      "name": "Icon",
+                      "width": 26,
+                      "height": 26,
+                      "icon": "sparkles",
+                      "library": "lucide",
+                      "fill": "#FFFFFF"
+                    },
+                    {
+                      "type": "text",
+                      "id": "iFUXP",
+                      "name": "Label",
+                      "fill": "#FFFFFF",
+                      "content": "Generate videos",
+                      "fontFamily": "$font",
+                      "fontSize": 24,
+                      "fontWeight": "700"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "OMJ7T",
+                  "name": "Status line",
+                  "gap": 14,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "r5vdXL",
+                      "name": "Spinner",
+                      "width": 30,
+                      "height": 30,
+                      "icon": "loader-circle",
+                      "library": "lucide",
+                      "fill": "$accent"
+                    },
+                    {
+                      "type": "text",
+                      "id": "nvkqg",
+                      "name": "Status",
+                      "fill": "$ink",
+                      "content": "Uploading the document",
+                      "fontFamily": "$font",
+                      "fontSize": 26,
+                      "fontWeight": "600"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "n8p9J",
+              "name": "Status sequence",
+              "fill": "#EDE9E0",
+              "cornerRadius": 8,
+              "gap": 16,
+              "padding": [
+                16,
+                20
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "C5cpY1",
+                  "name": "Key",
+                  "fill": "$muted",
+                  "content": "Status, in order:",
+                  "fontFamily": "$font",
+                  "fontSize": 20,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "text",
+                  "id": "cH4Ro",
+                  "name": "S1",
+                  "fill": "$ink",
+                  "content": "1  Uploading the document",
+                  "fontFamily": "$font",
+                  "fontSize": 20,
+                  "fontWeight": "600"
+                },
+                {
+                  "type": "icon",
+                  "id": "g0tCx",
+                  "name": "Then",
+                  "width": 22,
+                  "height": 22,
+                  "icon": "arrow-right",
+                  "library": "lucide",
+                  "fill": "$muted"
+                },
+                {
+                  "type": "text",
+                  "id": "Q8YIM7",
+                  "name": "S2",
+                  "fill": "$ink",
+                  "content": "2  Starting the generation",
+                  "fontFamily": "$font",
+                  "fontSize": 20,
+                  "fontWeight": "600"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "djtb7",
+      "x": 3080,
+      "y": 0,
+      "name": "Progress",
+      "clip": true,
+      "width": 1440,
+      "height": 1180,
+      "fill": "$bg",
+      "layout": "vertical",
+      "children": [
+        {
+          "id": "uLe2A",
+          "type": "ref",
+          "ref": "OM6Rl",
+          "name": "Header",
+          "width": "fill_container"
+        },
+        {
+          "type": "frame",
+          "id": "JJtUu",
+          "name": "Body",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": 40,
+          "padding": [
+            48,
+            120
+          ],
+          "children": [
+            {
+              "type": "frame",
+              "id": "VapQa",
+              "name": "Overall",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": 18,
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "RSdUa",
+                  "name": "Top",
+                  "width": "fill_container",
+                  "justifyContent": "space_between",
+                  "alignItems": "end",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "i1DFo",
+                      "name": "Percent",
+                      "gap": 16,
+                      "alignItems": "end",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "cd63U",
+                          "name": "Value",
+                          "fill": "$ink",
+                          "content": "About 44%",
+                          "fontFamily": "$font",
+                          "fontSize": 72,
+                          "fontWeight": "800"
+                        },
+                        {
+                          "type": "text",
+                          "id": "YGVmK",
+                          "name": "Estimate tag",
+                          "fill": "$muted",
+                          "content": "estimated",
+                          "fontFamily": "$font",
+                          "fontSize": 28,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "tUn8l",
+                      "name": "Elapsed",
+                      "gap": 12,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "W0Sf7j",
+                          "name": "Icon",
+                          "width": 32,
+                          "height": 32,
+                          "icon": "timer",
+                          "library": "lucide",
+                          "fill": "$muted"
+                        },
+                        {
+                          "type": "text",
+                          "id": "yxxGn",
+                          "name": "Elapsed text",
+                          "fill": "$ink",
+                          "content": "Elapsed 2:27",
+                          "fontFamily": "$font",
+                          "fontSize": 32,
+                          "fontWeight": "600"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "rmWaR",
+                  "name": "Overall bar",
+                  "clip": true,
+                  "width": "fill_container",
+                  "height": 24,
+                  "fill": "#E2DDD2",
+                  "cornerRadius": 12,
+                  "layout": "none",
+                  "children": [
+                    {
+                      "type": "rectangle",
+                      "id": "tyDme",
+                      "x": 0,
+                      "y": 0,
+                      "name": "Fill",
+                      "fill": "$accent",
+                      "width": 528,
+                      "height": 24
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "NBQAz",
+                  "name": "Current message",
+                  "gap": 14,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "BQQlG",
+                      "name": "Icon",
+                      "width": 32,
+                      "height": 32,
+                      "icon": "mic",
+                      "library": "lucide",
+                      "fill": "$accent"
+                    },
+                    {
+                      "type": "text",
+                      "id": "ZpUsD",
+                      "name": "Message",
+                      "fill": "$ink",
+                      "content": "Recording the narration, video 2 of 2",
+                      "fontFamily": "$font",
+                      "fontSize": 32,
+                      "fontWeight": "600"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "uuh2q",
+              "name": "Columns",
+              "width": "fill_container",
+              "gap": 48,
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "JqHEq",
+                  "name": "Steps",
+                  "width": "fill_container",
+                  "fill": "$surface",
+                  "cornerRadius": 12,
+                  "stroke": "$line",
+                  "strokeWidth": 2,
+                  "layout": "vertical",
+                  "padding": [
+                    12,
+                    32
+                  ],
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "oLNB2",
+                      "name": "Reading the document",
+                      "width": "fill_container",
+                      "stroke": "$line",
+                      "strokeWidth": {
+                        "bottom": 1
+                      },
+                      "gap": 20,
+                      "padding": [
+                        20,
+                        0
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "g83ma",
+                          "name": "State icon",
+                          "width": 36,
+                          "height": 36,
+                          "icon": "circle-check",
+                          "library": "lucide",
+                          "fill": "$ok"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "CaDF5",
+                          "name": "Text",
+                          "width": "fill_container",
+                          "layout": "vertical",
+                          "gap": 4,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "dpamY",
+                              "name": "Step",
+                              "fill": "$ink",
+                              "content": "Reading the document",
+                              "fontFamily": "$font",
+                              "fontSize": 26,
+                              "fontWeight": "600"
+                            },
+                            {
+                              "type": "text",
+                              "id": "rw1qm",
+                              "name": "Step message",
+                              "fill": "$muted",
+                              "content": "Done · Read 12 KB of text",
+                              "fontFamily": "$font",
+                              "fontSize": 20,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "n2VoZC",
+                      "name": "Planning the series",
+                      "width": "fill_container",
+                      "stroke": "$line",
+                      "strokeWidth": {
+                        "bottom": 1
+                      },
+                      "gap": 20,
+                      "padding": [
+                        20,
+                        0
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "IkSkr",
+                          "name": "State icon",
+                          "width": 36,
+                          "height": 36,
+                          "icon": "circle-check",
+                          "library": "lucide",
+                          "fill": "$ok"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "TD3aj",
+                          "name": "Text",
+                          "width": "fill_container",
+                          "layout": "vertical",
+                          "gap": 4,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "I2fnX",
+                              "name": "Step",
+                              "fill": "$ink",
+                              "content": "Planning the series",
+                              "fontFamily": "$font",
+                              "fontSize": 26,
+                              "fontWeight": "600"
+                            },
+                            {
+                              "type": "text",
+                              "id": "KFPMc",
+                              "name": "Step message",
+                              "fill": "$muted",
+                              "content": "Done · 2 videos planned",
+                              "fontFamily": "$font",
+                              "fontSize": 20,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "K1GMYO",
+                          "name": "Score",
+                          "fill": "#EDE9E0",
+                          "cornerRadius": 6,
+                          "padding": [
+                            8,
+                            16
+                          ],
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "qLUxA",
+                              "name": "Score text",
+                              "fill": "$ink",
+                              "content": "Plan 3/4",
+                              "fontFamily": "$font",
+                              "fontSize": 22,
+                              "fontWeight": "700"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "cO6gq",
+                      "name": "Writing the script",
+                      "width": "fill_container",
+                      "stroke": "$line",
+                      "strokeWidth": {
+                        "bottom": 1
+                      },
+                      "gap": 20,
+                      "padding": [
+                        20,
+                        0
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "f9Dtrd",
+                          "name": "State icon",
+                          "width": 36,
+                          "height": 36,
+                          "icon": "circle-check",
+                          "library": "lucide",
+                          "fill": "$ok"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "WOmCR",
+                          "name": "Text",
+                          "width": "fill_container",
+                          "layout": "vertical",
+                          "gap": 4,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "faNNL",
+                              "name": "Step",
+                              "fill": "$ink",
+                              "content": "Writing the script",
+                              "fontFamily": "$font",
+                              "fontSize": 26,
+                              "fontWeight": "600"
+                            },
+                            {
+                              "type": "text",
+                              "id": "BImlI",
+                              "name": "Step message",
+                              "fill": "$muted",
+                              "content": "Done · Both scripts written",
+                              "fontFamily": "$font",
+                              "fontSize": 20,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "e8oaW",
+                          "name": "Score",
+                          "fill": "#EDE9E0",
+                          "cornerRadius": 6,
+                          "padding": [
+                            8,
+                            16
+                          ],
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "NPJ5f",
+                              "name": "Score text",
+                              "fill": "$ink",
+                              "content": "Script 2/4",
+                              "fontFamily": "$font",
+                              "fontSize": 22,
+                              "fontWeight": "700"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "OZNXm",
+                      "name": "Recording the narration",
+                      "width": "fill_container",
+                      "stroke": "$line",
+                      "strokeWidth": {
+                        "bottom": 1
+                      },
+                      "gap": 20,
+                      "padding": [
+                        20,
+                        0
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "R6PjDw",
+                          "name": "State icon",
+                          "width": 36,
+                          "height": 36,
+                          "icon": "loader-circle",
+                          "library": "lucide",
+                          "fill": "$accent"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "Q4pBp",
+                          "name": "Text",
+                          "width": "fill_container",
+                          "layout": "vertical",
+                          "gap": 4,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "jQ8Di",
+                              "name": "Step",
+                              "fill": "$ink",
+                              "content": "Recording the narration",
+                              "fontFamily": "$font",
+                              "fontSize": 26,
+                              "fontWeight": "600"
+                            },
+                            {
+                              "type": "text",
+                              "id": "woKS9",
+                              "name": "Step message",
+                              "fill": "$muted",
+                              "content": "Running · Video 2 of 2",
+                              "fontFamily": "$font",
+                              "fontSize": 20,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "GguVo",
+                      "name": "Assembling the scenes",
+                      "width": "fill_container",
+                      "stroke": "$line",
+                      "strokeWidth": {
+                        "bottom": 1
+                      },
+                      "gap": 20,
+                      "padding": [
+                        20,
+                        0
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "lLpyj",
+                          "name": "State icon",
+                          "width": 36,
+                          "height": 36,
+                          "icon": "circle-check",
+                          "library": "lucide",
+                          "fill": "$ok"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "z3cbb",
+                          "name": "Text",
+                          "width": "fill_container",
+                          "layout": "vertical",
+                          "gap": 4,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "cmM9M",
+                              "name": "Step",
+                              "fill": "$ink",
+                              "content": "Assembling the scenes",
+                              "fontFamily": "$font",
+                              "fontSize": 26,
+                              "fontWeight": "600"
+                            },
+                            {
+                              "type": "text",
+                              "id": "lCoIF",
+                              "name": "Step message",
+                              "fill": "$muted",
+                              "content": "Done · Video 1 assembled",
+                              "fontFamily": "$font",
+                              "fontSize": 20,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "T2x6Fh",
+                      "name": "Rendering the video",
+                      "width": "fill_container",
+                      "stroke": "$line",
+                      "strokeWidth": {
+                        "bottom": 1
+                      },
+                      "gap": 20,
+                      "padding": [
+                        20,
+                        0
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "TC4vQ",
+                          "name": "State icon",
+                          "width": 36,
+                          "height": 36,
+                          "icon": "loader-circle",
+                          "library": "lucide",
+                          "fill": "$accent"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "H0miHd",
+                          "name": "Text",
+                          "width": "fill_container",
+                          "layout": "vertical",
+                          "gap": 4,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "ZfM2z",
+                              "name": "Step",
+                              "fill": "$ink",
+                              "content": "Rendering the video",
+                              "fontFamily": "$font",
+                              "fontSize": 26,
+                              "fontWeight": "600"
+                            },
+                            {
+                              "type": "text",
+                              "id": "t0AVY",
+                              "name": "Step message",
+                              "fill": "$muted",
+                              "content": "Running · 2 of 4 chunks done",
+                              "fontFamily": "$font",
+                              "fontSize": 20,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "v5W6Wo",
+                      "name": "Joining the video",
+                      "width": "fill_container",
+                      "gap": 20,
+                      "padding": [
+                        20,
+                        0
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "lcbvG",
+                          "name": "State icon",
+                          "width": 36,
+                          "height": 36,
+                          "icon": "circle-dashed",
+                          "library": "lucide",
+                          "fill": "#8A919C"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "AREre",
+                          "name": "Text",
+                          "width": "fill_container",
+                          "layout": "vertical",
+                          "gap": 4,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "g7ctAn",
+                              "name": "Step",
+                              "fill": "$muted",
+                              "content": "Joining the video",
+                              "fontFamily": "$font",
+                              "fontSize": 26,
+                              "fontWeight": "600"
+                            },
+                            {
+                              "type": "text",
+                              "id": "RpPjq",
+                              "name": "Step message",
+                              "fill": "$muted",
+                              "content": "Pending · Waiting for 4 chunks",
+                              "fontFamily": "$font",
+                              "fontSize": 20,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "onMeH",
+                  "name": "Videos",
+                  "width": 520,
+                  "layout": "vertical",
+                  "gap": 20,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "v2CLv",
+                      "name": "Videos title",
+                      "fill": "$ink",
+                      "content": "Videos",
+                      "fontFamily": "$font",
+                      "fontSize": 32,
+                      "fontWeight": "700"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "vfHNy",
+                      "name": "Video 1",
+                      "width": "fill_container",
+                      "fill": "$surface",
+                      "cornerRadius": 12,
+                      "stroke": "$ok",
+                      "strokeWidth": 2,
+                      "layout": "vertical",
+                      "gap": 14,
+                      "padding": 24,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "E3acl",
+                          "name": "Index",
+                          "fill": "$muted",
+                          "content": "Video 1 of 2",
+                          "fontFamily": "$font",
+                          "fontSize": 18,
+                          "fontWeight": "600"
+                        },
+                        {
+                          "type": "text",
+                          "id": "nLAoD",
+                          "name": "Title",
+                          "fill": "$ink",
+                          "textGrowth": "fixed-width",
+                          "width": "fill_container",
+                          "content": "Cómo funciona el imán de una resonancia",
+                          "lineHeight": 1.25,
+                          "fontFamily": "$font",
+                          "fontSize": 26,
+                          "fontWeight": "700"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "f7nZi5",
+                          "name": "Bar",
+                          "clip": true,
+                          "width": "fill_container",
+                          "height": 12,
+                          "fill": "#E2DDD2",
+                          "cornerRadius": 6,
+                          "layout": "none",
+                          "children": [
+                            {
+                              "type": "rectangle",
+                              "id": "Gql9w",
+                              "x": 0,
+                              "y": 0,
+                              "name": "Fill",
+                              "fill": "$accent",
+                              "width": 472,
+                              "height": 12
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "o6t0vb",
+                          "name": "Meta",
+                          "width": "fill_container",
+                          "justifyContent": "space_between",
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "l5J60G",
+                              "name": "Status",
+                              "fill": "$muted",
+                              "content": "100% · Ready",
+                              "fontFamily": "$font",
+                              "fontSize": 20,
+                              "fontWeight": "normal"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "nX6yT",
+                              "name": "Watch link",
+                              "gap": 8,
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "aiwgs",
+                                  "name": "Link",
+                                  "fill": "$accent",
+                                  "content": "Watch",
+                                  "fontFamily": "$font",
+                                  "fontSize": 22,
+                                  "fontWeight": "700"
+                                },
+                                {
+                                  "type": "icon",
+                                  "id": "PV01S",
+                                  "name": "Icon",
+                                  "width": 22,
+                                  "height": 22,
+                                  "icon": "play",
+                                  "library": "lucide",
+                                  "fill": "$accent"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "eJ2lI",
+                      "name": "Video 2",
+                      "width": "fill_container",
+                      "fill": "$surface",
+                      "cornerRadius": 12,
+                      "stroke": "$line",
+                      "strokeWidth": 2,
+                      "layout": "vertical",
+                      "gap": 14,
+                      "padding": 24,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "oBUXz",
+                          "name": "Index",
+                          "fill": "$muted",
+                          "content": "Video 2 of 2",
+                          "fontFamily": "$font",
+                          "fontSize": 18,
+                          "fontWeight": "600"
+                        },
+                        {
+                          "type": "text",
+                          "id": "XHJge",
+                          "name": "Title",
+                          "fill": "$ink",
+                          "textGrowth": "fixed-width",
+                          "width": "fill_container",
+                          "content": "Por qué el helio debe estar tan frío",
+                          "lineHeight": 1.25,
+                          "fontFamily": "$font",
+                          "fontSize": 26,
+                          "fontWeight": "700"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "h5xPW",
+                          "name": "Bar",
+                          "clip": true,
+                          "width": "fill_container",
+                          "height": 12,
+                          "fill": "#E2DDD2",
+                          "cornerRadius": 6,
+                          "layout": "none",
+                          "children": [
+                            {
+                              "type": "rectangle",
+                              "id": "OLYJI",
+                              "x": 0,
+                              "y": 0,
+                              "name": "Fill",
+                              "fill": "$accent",
+                              "width": 179,
+                              "height": 12
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "x3zUu2",
+                          "name": "Meta",
+                          "width": "fill_container",
+                          "justifyContent": "space_between",
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "pQFnQ",
+                              "name": "Status",
+                              "fill": "$muted",
+                              "content": "38% · Recording the narration",
+                              "fontFamily": "$font",
+                              "fontSize": 20,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "c9Jye",
+      "x": 4620,
+      "y": 0,
+      "name": "Home",
+      "clip": true,
+      "width": 1440,
+      "height": 1180,
+      "fill": "$bg",
+      "layout": "vertical",
+      "children": [
+        {
+          "id": "L5wBLa",
+          "type": "ref",
+          "ref": "OM6Rl",
+          "name": "Header",
+          "width": "fill_container"
+        },
+        {
+          "type": "frame",
+          "id": "GbOms",
+          "name": "Body",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": 44,
+          "padding": [
+            56,
+            120
+          ],
+          "children": [
+            {
+              "type": "frame",
+              "id": "lydDk",
+              "name": "Title row",
+              "width": "fill_container",
+              "justifyContent": "space_between",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "e3LXZN",
+                  "name": "Title",
+                  "fill": "$ink",
+                  "content": "Your videos",
+                  "fontFamily": "$font",
+                  "fontSize": 56,
+                  "fontWeight": "700"
+                },
+                {
+                  "type": "frame",
+                  "id": "GrC8h",
+                  "name": "New videos button",
+                  "fill": "$accent",
+                  "cornerRadius": 8,
+                  "gap": 12,
+                  "padding": [
+                    20,
+                    36
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "PuA8f",
+                      "name": "Icon",
+                      "width": 26,
+                      "height": 26,
+                      "icon": "plus",
+                      "library": "lucide",
+                      "fill": "#FFFFFF"
+                    },
+                    {
+                      "type": "text",
+                      "id": "HMx2o",
+                      "name": "Label",
+                      "fill": "#FFFFFF",
+                      "content": "New videos",
+                      "fontFamily": "$font",
+                      "fontSize": 24,
+                      "fontWeight": "700"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "TsqK5",
+              "name": "Group mri-magnet.md",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": 16,
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "Gg5H5",
+                  "name": "Document",
+                  "gap": 12,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "wlKFZ",
+                      "name": "Icon",
+                      "width": 30,
+                      "height": 30,
+                      "icon": "file-text",
+                      "library": "lucide",
+                      "fill": "$muted"
+                    },
+                    {
+                      "type": "text",
+                      "id": "usSOd",
+                      "name": "Document name",
+                      "fill": "$muted",
+                      "content": "mri-magnet.md",
+                      "fontFamily": "$font",
+                      "fontSize": 26,
+                      "fontWeight": "600"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "KH3aX",
+                  "name": "Videos",
+                  "width": "fill_container",
+                  "fill": "$surface",
+                  "cornerRadius": 12,
+                  "stroke": "$line",
+                  "strokeWidth": 2,
+                  "layout": "vertical",
+                  "padding": [
+                    0,
+                    32
+                  ],
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "tH58a",
+                      "name": "Video 1",
+                      "width": "fill_container",
+                      "stroke": "$line",
+                      "strokeWidth": {
+                        "bottom": 1
+                      },
+                      "gap": 24,
+                      "padding": [
+                        26,
+                        0
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "m6WTzd",
+                          "name": "Thumb",
+                          "width": 72,
+                          "height": 72,
+                          "fill": "$ink",
+                          "cornerRadius": 8,
+                          "justifyContent": "center",
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "icon",
+                              "id": "UAlGM",
+                              "name": "Icon",
+                              "width": 30,
+                              "height": 30,
+                              "icon": "play",
+                              "library": "lucide",
+                              "fill": "#FFFFFF"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "FlBBA",
+                          "name": "Text",
+                          "width": "fill_container",
+                          "layout": "vertical",
+                          "gap": 6,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "etHv8",
+                              "name": "Video title",
+                              "fill": "$ink",
+                              "content": "Cómo funciona el imán de una resonancia",
+                              "fontFamily": "$font",
+                              "fontSize": 28,
+                              "fontWeight": "700"
+                            },
+                            {
+                              "type": "text",
+                              "id": "uMS1a",
+                              "name": "Part",
+                              "fill": "$muted",
+                              "content": "Part 1 of 2",
+                              "fontFamily": "$font",
+                              "fontSize": 20,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "text",
+                          "id": "uVztl",
+                          "name": "Duration and cost",
+                          "fill": "$ink",
+                          "content": "3:35 · 0.16 USD",
+                          "fontFamily": "$font",
+                          "fontSize": 26,
+                          "fontWeight": "600"
+                        },
+                        {
+                          "type": "icon",
+                          "id": "GYm3b",
+                          "name": "Icon",
+                          "width": 30,
+                          "height": 30,
+                          "icon": "chevron-right",
+                          "library": "lucide",
+                          "fill": "$muted"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "WWjOL",
+                      "name": "Video 2",
+                      "width": "fill_container",
+                      "gap": 24,
+                      "padding": [
+                        26,
+                        0
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "bl37E",
+                          "name": "Thumb",
+                          "width": 72,
+                          "height": 72,
+                          "fill": "$ink",
+                          "cornerRadius": 8,
+                          "justifyContent": "center",
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "icon",
+                              "id": "eAaZ2",
+                              "name": "Icon",
+                              "width": 30,
+                              "height": 30,
+                              "icon": "play",
+                              "library": "lucide",
+                              "fill": "#FFFFFF"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "J544KN",
+                          "name": "Text",
+                          "width": "fill_container",
+                          "layout": "vertical",
+                          "gap": 6,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "ri2nk",
+                              "name": "Video title",
+                              "fill": "$ink",
+                              "content": "Por qué el helio debe estar tan frío",
+                              "fontFamily": "$font",
+                              "fontSize": 28,
+                              "fontWeight": "700"
+                            },
+                            {
+                              "type": "text",
+                              "id": "BBu5t",
+                              "name": "Part",
+                              "fill": "$muted",
+                              "content": "Part 2 of 2",
+                              "fontFamily": "$font",
+                              "fontSize": 20,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "text",
+                          "id": "lbbwk",
+                          "name": "Duration and cost",
+                          "fill": "$ink",
+                          "content": "2:58 · 0.14 USD",
+                          "fontFamily": "$font",
+                          "fontSize": 26,
+                          "fontWeight": "600"
+                        },
+                        {
+                          "type": "icon",
+                          "id": "srMS0",
+                          "name": "Icon",
+                          "width": 30,
+                          "height": 30,
+                          "icon": "chevron-right",
+                          "library": "lucide",
+                          "fill": "$muted"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "tEucK",
+              "name": "Group aws-lambda-intro.pdf",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": 16,
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "cgpJN",
+                  "name": "Document",
+                  "gap": 12,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "J3BBZd",
+                      "name": "Icon",
+                      "width": 30,
+                      "height": 30,
+                      "icon": "file-text",
+                      "library": "lucide",
+                      "fill": "$muted"
+                    },
+                    {
+                      "type": "text",
+                      "id": "cJVMB",
+                      "name": "Document name",
+                      "fill": "$muted",
+                      "content": "aws-lambda-intro.pdf",
+                      "fontFamily": "$font",
+                      "fontSize": 26,
+                      "fontWeight": "600"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "C0Qm4P",
+                  "name": "Videos",
+                  "width": "fill_container",
+                  "fill": "$surface",
+                  "cornerRadius": 12,
+                  "stroke": "$line",
+                  "strokeWidth": 2,
+                  "layout": "vertical",
+                  "padding": [
+                    0,
+                    32
+                  ],
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "aOMV3",
+                      "name": "Video 1",
+                      "width": "fill_container",
+                      "gap": 24,
+                      "padding": [
+                        26,
+                        0
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "eWv0X",
+                          "name": "Thumb",
+                          "width": 72,
+                          "height": 72,
+                          "fill": "$ink",
+                          "cornerRadius": 8,
+                          "justifyContent": "center",
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "icon",
+                              "id": "g8JMX",
+                              "name": "Icon",
+                              "width": 30,
+                              "height": 30,
+                              "icon": "play",
+                              "library": "lucide",
+                              "fill": "#FFFFFF"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "uhXpS",
+                          "name": "Text",
+                          "width": "fill_container",
+                          "layout": "vertical",
+                          "gap": 6,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "M2Shtu",
+                              "name": "Video title",
+                              "fill": "$ink",
+                              "content": "Qué pasa cuando llamas a una función Lambda",
+                              "fontFamily": "$font",
+                              "fontSize": 28,
+                              "fontWeight": "700"
+                            },
+                            {
+                              "type": "text",
+                              "id": "bJhIo",
+                              "name": "Part",
+                              "fill": "$muted",
+                              "content": "Part 1 of 1",
+                              "fontFamily": "$font",
+                              "fontSize": 20,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "text",
+                          "id": "Yqmx7",
+                          "name": "Duration and cost",
+                          "fill": "$ink",
+                          "content": "4:02 · 0.19 USD",
+                          "fontFamily": "$font",
+                          "fontSize": 26,
+                          "fontWeight": "600"
+                        },
+                        {
+                          "type": "icon",
+                          "id": "n6if2U",
+                          "name": "Icon",
+                          "width": 30,
+                          "height": 30,
+                          "icon": "chevron-right",
+                          "library": "lucide",
+                          "fill": "$muted"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "fJziT",
+              "name": "Empty state (when no videos)",
+              "width": "fill_container",
+              "cornerRadius": 12,
+              "stroke": "$line",
+              "strokeWidth": 2,
+              "layout": "vertical",
+              "gap": 16,
+              "padding": 40,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "qshAb",
+                  "name": "Tag",
+                  "fill": "$muted",
+                  "content": "Empty state",
+                  "fontFamily": "$font",
+                  "fontSize": 18,
+                  "fontWeight": "600",
+                  "letterSpacing": 1
+                },
+                {
+                  "type": "text",
+                  "id": "Kw0vD",
+                  "name": "Empty text",
+                  "fill": "$ink",
+                  "content": "No videos yet.",
+                  "fontFamily": "$font",
+                  "fontSize": 36,
+                  "fontWeight": "700"
+                },
+                {
+                  "type": "text",
+                  "id": "MUQf6",
+                  "name": "Empty hint",
+                  "fill": "$muted",
+                  "content": "Upload a document with New videos to start.",
+                  "fontFamily": "$font",
+                  "fontSize": 22,
+                  "fontWeight": "normal"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "O4dfw",
+      "x": 6160,
+      "y": 0,
+      "name": "Player",
+      "clip": true,
+      "width": 1440,
+      "height": 1320,
+      "fill": "$bg",
+      "layout": "vertical",
+      "children": [
+        {
+          "id": "AIIw8",
+          "type": "ref",
+          "ref": "OM6Rl",
+          "name": "Header",
+          "width": "fill_container"
+        },
+        {
+          "type": "frame",
+          "id": "cEEUV",
+          "name": "Body",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": 28,
+          "padding": [
+            48,
+            200
+          ],
+          "children": [
+            {
+              "type": "frame",
+              "id": "KJtNi",
+              "name": "Back link",
+              "gap": 8,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "ZT8u5",
+                  "name": "Icon",
+                  "width": 24,
+                  "height": 24,
+                  "icon": "arrow-left",
+                  "library": "lucide",
+                  "fill": "$accent"
+                },
+                {
+                  "type": "text",
+                  "id": "p9t0nb",
+                  "name": "Back",
+                  "fill": "$accent",
+                  "content": "All videos",
+                  "fontFamily": "$font",
+                  "fontSize": 22,
+                  "fontWeight": "600"
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "id": "h1aBU",
+              "name": "Video title",
+              "fill": "$ink",
+              "textGrowth": "fixed-width",
+              "width": "fill_container",
+              "content": "Cómo funciona el imán de una resonancia",
+              "lineHeight": 1.15,
+              "fontFamily": "$font",
+              "fontSize": 52,
+              "fontWeight": "800"
+            },
+            {
+              "type": "text",
+              "id": "z99Ld",
+              "name": "Meta",
+              "fill": "$muted",
+              "content": "Part 1 of 2 · mri-magnet.md · 3:35 · Cost 0.16 USD",
+              "fontFamily": "$font",
+              "fontSize": 26,
+              "fontWeight": "500"
+            },
+            {
+              "type": "frame",
+              "id": "t5XbJ",
+              "name": "Video player",
+              "clip": true,
+              "width": "fill_container",
+              "height": 585,
+              "fill": "#0B0D10",
+              "cornerRadius": 12,
+              "layout": "vertical",
+              "justifyContent": "end",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "VNAxw",
+                  "name": "Stage",
+                  "width": "fill_container",
+                  "height": "fill_container",
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "HWUYB",
+                      "name": "Play",
+                      "width": 120,
+                      "height": 120,
+                      "fill": "$accent",
+                      "cornerRadius": 60,
+                      "justifyContent": "center",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "G00uu",
+                          "name": "Icon",
+                          "width": 56,
+                          "height": 56,
+                          "icon": "play",
+                          "library": "lucide",
+                          "fill": "#FFFFFF"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "WUdqI",
+                  "name": "Controls",
+                  "width": "fill_container",
+                  "fill": "#00000099",
+                  "gap": 20,
+                  "padding": [
+                    18,
+                    28
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "zaWX5",
+                      "name": "Icon",
+                      "width": 28,
+                      "height": 28,
+                      "icon": "play",
+                      "library": "lucide",
+                      "fill": "#FFFFFF"
+                    },
+                    {
+                      "type": "text",
+                      "id": "SVOe0",
+                      "name": "Time",
+                      "fill": "#FFFFFF",
+                      "content": "0:00 / 3:35",
+                      "fontFamily": "$font",
+                      "fontSize": 22,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "C5ACe5",
+                      "name": "Track",
+                      "width": "fill_container",
+                      "height": 8,
+                      "fill": "#FFFFFF44",
+                      "cornerRadius": 4
+                    },
+                    {
+                      "type": "icon",
+                      "id": "qQNfV",
+                      "name": "Icon",
+                      "width": 28,
+                      "height": 28,
+                      "icon": "volume-2",
+                      "library": "lucide",
+                      "fill": "#FFFFFF"
+                    },
+                    {
+                      "type": "icon",
+                      "id": "WNFMi",
+                      "name": "Icon",
+                      "width": 28,
+                      "height": 28,
+                      "icon": "maximize",
+                      "library": "lucide",
+                      "fill": "#FFFFFF"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "t28vS",
+              "name": "Transcript",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": 18,
+              "padding": [
+                16,
+                0
+              ],
+              "children": [
+                {
+                  "type": "text",
+                  "id": "J8AdDy",
+                  "name": "Transcript title",
+                  "fill": "$ink",
+                  "content": "Transcript",
+                  "fontFamily": "$font",
+                  "fontSize": 32,
+                  "fontWeight": "700"
+                },
+                {
+                  "type": "text",
+                  "id": "h91yN",
+                  "name": "Paragraph",
+                  "fill": "$ink",
+                  "textGrowth": "fixed-width",
+                  "width": "fill_container",
+                  "content": "Imagina que entras a una sala y te piden quitarte el reloj, las llaves y hasta la tarjeta del banco. ¿Por qué tanto cuidado con un aparato que solo toma fotos?",
+                  "lineHeight": 1.55,
+                  "fontFamily": "$font",
+                  "fontSize": 24,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "text",
+                  "id": "jUXHx",
+                  "name": "Paragraph",
+                  "fill": "$ink",
+                  "textGrowth": "fixed-width",
+                  "width": "fill_container",
+                  "content": "Ese aparato es una resonancia magnética, y su corazón es un imán enorme que nunca se apaga. Su campo es miles de veces más fuerte que el de la Tierra.",
+                  "lineHeight": 1.55,
+                  "fontFamily": "$font",
+                  "fontSize": 24,
+                  "fontWeight": "normal"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "variables": {
+    "bg": {
+      "type": "color",
+      "value": "#F7F5F0"
+    },
+    "surface": {
+      "type": "color",
+      "value": "#FFFFFF"
+    },
+    "ink": {
+      "type": "color",
+      "value": "#14171C"
+    },
+    "muted": {
+      "type": "color",
+      "value": "#4A5260"
+    },
+    "line": {
+      "type": "color",
+      "value": "#C9C4B8"
+    },
+    "accent": {
+      "type": "color",
+      "value": "#C2410C"
+    },
+    "ok": {
+      "type": "color",
+      "value": "#15803D"
+    },
+    "err": {
+      "type": "color",
+      "value": "#B91C1C"
+    },
+    "font": {
+      "type": "string",
+      "value": "Inter"
+    }
+  },
+  "fileToken": "78db98ee-41c6-4785-a4aa-dbc193b0b041"
+}

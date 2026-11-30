@@ -1,0 +1,176 @@
+{
+  "fps": 30,
+  "width": 1920,
+  "height": 1080,
+  "durationInFrames": 848,
+  "shots": [
+    {
+      "kind": "scene",
+      "from": 0,
+      "frames": 110,
+      "scene": {
+        "setting": "lab",
+        "protagonist": "female",
+        "companion": "",
+        "mood": "focused",
+        "pose": "present",
+        "props": [
+          {
+            "id": "coil",
+            "state": "on",
+            "label": "Cable enrollado"
+          },
+          {
+            "id": "power_supply",
+            "state": "on",
+            "label": "Fuente de corriente"
+          }
+        ]
+      }
+    },
+    {
+      "kind": "scene",
+      "from": 110,
+      "frames": 100,
+      "scene": {
+        "setting": "lab",
+        "protagonist": "female",
+        "companion": "",
+        "mood": "focused",
+        "props": [
+          {
+            "id": "dewar",
+            "state": "cold",
+            "label": "Helio líquido"
+          },
+          {
+            "id": "coil",
+            "state": "on",
+            "label": "Cable frío"
+          }
+        ]
+      }
+    },
+    {
+      "kind": "scene",
+      "from": 210,
+      "frames": 141,
+      "scene": {
+        "setting": "lab",
+        "protagonist": "female",
+        "companion": "",
+        "mood": "focused",
+        "pose": "point",
+        "props": [
+          {
+            "id": "dewar",
+            "state": "cold",
+            "label": "Helio líquido"
+          },
+          {
+            "id": "coil",
+            "state": "on",
+            "label": ""
+          }
+        ]
+      }
+    },
+    {
+      "kind": "scene",
+      "from": 351,
+      "frames": 144,
+      "scene": {
+        "setting": "lab",
+        "protagonist": "female",
+        "companion": "",
+        "mood": "neutral",
+        "pose": "hold",
+        "props": [
+          {
+            "id": "dewar",
+            "state": "cold",
+            "label": "Recipiente aislado"
+          },
+          {
+            "id": "coil",
+            "state": "on",
+            "label": ""
+          }
+        ]
+      }
+    },
+    {
+      "kind": "scene",
+      "from": 495,
+      "frames": 120,
+      "scene": {
+        "setting": "lab",
+        "protagonist": "female",
+        "companion": "robot",
+        "mood": "happy",
+        "pose": "point",
+        "props": [
+          {
+            "id": "dewar",
+            "state": "cold",
+            "label": "Refrigerador especial"
+          },
+          {
+            "id": "coil",
+            "state": "on",
+            "label": ""
+          }
+        ]
+      }
+    },
+    {
+      "kind": "scene",
+      "from": 615,
+      "frames": 109,
+      "scene": {
+        "setting": "lab",
+        "protagonist": "female",
+        "companion": "",
+        "mood": "puzzled",
+        "pose": "think",
+        "props": [
+          {
+            "id": "coil",
+            "state": "on",
+            "label": "Zona caliente"
+          },
+          {
+            "id": "gauge",
+            "state": "high",
+            "label": "Temperatura"
+          }
+        ]
+      }
+    },
+    {
+      "kind": "scene",
+      "from": 724,
+      "frames": 124,
+      "scene": {
+        "setting": "lab",
+        "protagonist": "female",
+        "companion": "male",
+        "mood": "neutral",
+        "pose": "walk",
+        "props": [
+          {
+            "id": "dewar",
+            "state": "cold",
+            "label": "Conducto de evacuación"
+          },
+          {
+            "id": "flask",
+            "state": "full",
+            "label": ""
+          }
+        ]
+      }
+    }
+  ],
+  "audio": []
+}

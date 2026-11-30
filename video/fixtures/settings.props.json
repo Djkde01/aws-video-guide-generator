@@ -1,0 +1,186 @@
+{
+  "fps": 30,
+  "width": 1920,
+  "height": 1080,
+  "durationInFrames": 1260,
+  "shots": [
+    {
+      "kind": "scene",
+      "from": 0,
+      "frames": 210,
+      "scene": {
+        "protagonist": "male",
+        "companion": "",
+        "mood": "focused",
+        "panel": null,
+        "setting": "office",
+        "props": [
+          {
+            "id": "computer",
+            "state": "on",
+            "label": "Pantalla de pruebas"
+          },
+          {
+            "id": "papers",
+            "state": "approved",
+            "label": "Plan aprobado"
+          },
+          {
+            "id": "chart",
+            "state": "up",
+            "label": "Ventas"
+          }
+        ],
+        "pose": "point"
+      }
+    },
+    {
+      "kind": "scene",
+      "from": 210,
+      "frames": 210,
+      "scene": {
+        "protagonist": "female",
+        "companion": "robot",
+        "mood": "puzzled",
+        "panel": null,
+        "setting": "lab",
+        "props": [
+          {
+            "id": "coil",
+            "state": "on",
+            "label": "Bobina de cobre"
+          },
+          {
+            "id": "dewar",
+            "state": "cold",
+            "label": "Helio líquido"
+          },
+          {
+            "id": "power_supply",
+            "state": "on",
+            "label": "Corriente"
+          }
+        ]
+      }
+    },
+    {
+      "kind": "scene",
+      "from": 420,
+      "frames": 210,
+      "scene": {
+        "protagonist": "male",
+        "companion": "",
+        "mood": "neutral",
+        "panel": null,
+        "setting": "clinic",
+        "props": [
+          {
+            "id": "heart_monitor",
+            "state": "normal",
+            "label": "Ritmo cardiaco"
+          },
+          {
+            "id": "thermometer",
+            "state": "fever",
+            "label": "38,5 °C"
+          },
+          {
+            "id": "pills",
+            "state": "full",
+            "label": "Dosis diaria"
+          }
+        ]
+      }
+    },
+    {
+      "kind": "scene",
+      "from": 630,
+      "frames": 210,
+      "scene": {
+        "protagonist": "female",
+        "companion": "",
+        "mood": "neutral",
+        "panel": null,
+        "setting": "classroom",
+        "props": [
+          {
+            "id": "book",
+            "state": "open",
+            "label": "Historia"
+          },
+          {
+            "id": "globe",
+            "state": "spinning",
+            "label": "Mapa del mundo"
+          },
+          {
+            "id": "lightbulb",
+            "state": "on",
+            "label": "Una idea"
+          }
+        ],
+        "pose": "point"
+      }
+    },
+    {
+      "kind": "scene",
+      "from": 840,
+      "frames": 210,
+      "scene": {
+        "protagonist": "male",
+        "companion": "female",
+        "mood": "focused",
+        "panel": null,
+        "setting": "site",
+        "props": [
+          {
+            "id": "tree",
+            "state": "leafy",
+            "label": "Bosque"
+          },
+          {
+            "id": "wind_turbine",
+            "state": "spinning",
+            "label": "Parque eólico"
+          },
+          {
+            "id": "solar_panel",
+            "state": "charging",
+            "label": "Energía solar"
+          }
+        ],
+        "pose": "walk"
+      }
+    },
+    {
+      "kind": "scene",
+      "from": 1050,
+      "frames": 210,
+      "scene": {
+        "protagonist": "female",
+        "companion": "",
+        "mood": "happy",
+        "panel": null,
+        "setting": "generic",
+        "props": [
+          {
+            "id": "box",
+            "state": "open",
+            "label": "Pedido"
+          },
+          {
+            "id": "lamp",
+            "state": "on",
+            "label": "Una idea"
+          },
+          {
+            "id": "clock",
+            "state": "early",
+            "label": "Plazo"
+          }
+        ]
+      }
+    }
+  ],
+  "audio": []
+}

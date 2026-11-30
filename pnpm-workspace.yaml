@@ -1,0 +1,7 @@
+packages:
+  - infra
+  - web
+  - video
+
+allowBuilds:
+  esbuild: true

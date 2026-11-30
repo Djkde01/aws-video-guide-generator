@@ -1,0 +1,7 @@
+{
+  "name": "aws-video-guide-generator",
+  "private": true,
+  "license": "MIT",
+  "packageManager": "pnpm@11.21.0",
+  "engines": { "node": ">=24" }
+}

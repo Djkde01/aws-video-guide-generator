@@ -1,0 +1,207 @@
+{
+ "fps": 30,
+ "width": 1920,
+ "height": 1080,
+ "durationInFrames": 1277,
+ "shots": [
+  {
+   "kind": "scene",
+   "from": 0,
+   "frames": 259,
+   "scene": {
+    "protagonist": "male",
+    "companion": "",
+    "mood": "puzzled",
+    "panel": null,
+    "setting": "office",
+    "props": [
+     {
+      "id": "computer",
+      "state": "on",
+      "label": "Pantalla de pruebas"
+     },
+     {
+      "id": "papers",
+      "state": "approved",
+      "label": "Plan aprobado"
+     },
+     {
+      "id": "chart",
+      "state": "up",
+      "label": "Ventas"
+     }
+    ],
+    "pose": "point"
+   }
+  },
+  {
+   "kind": "card",
+   "from": 259,
+   "frames": 194,
+   "card": {
+    "template": "hierarchy",
+    "title": "Falta de claridad",
+    "subtitle": "",
+    "text": "Los acuerdos verbales se olvidan o malinterpretan.",
+    "bullets": [
+     "Criterios dispersos",
+     "Sin evidencia clara"
+    ],
+    "sections": [],
+    "numbers": [],
+    "source": ""
+   },
+   "reveals": [
+    0,
+    9,
+    18
+   ]
+  },
+  {
+   "kind": "card",
+   "from": 453,
+   "frames": 195,
+   "card": {
+    "template": "sections",
+    "title": "Planificar primero",
+    "subtitle": "",
+    "text": "",
+    "bullets": [],
+    "sections": [
+     {
+      "heading": "Criterios de aceptación",
+      "text": "El filtro debe mostrar resultados en menos de un segundo."
+     },
+     {
+      "heading": "Tareas específicas",
+      "text": "Crear función de búsqueda y probar con datos reales."
+     }
+    ],
+    "numbers": [],
+    "source": ""
+   },
+   "reveals": [
+    0,
+    9
+   ]
+  },
+  {
+   "kind": "scene",
+   "from": 648,
+   "frames": 158,
+   "scene": {
+    "protagonist": "male",
+    "companion": "",
+    "mood": "happy",
+    "panel": null,
+    "setting": "office",
+    "props": [
+     {
+      "id": "computer",
+      "state": "on",
+      "label": "Pantalla de pruebas"
+     },
+     {
+      "id": "papers",
+      "state": "approved",
+      "label": "Plan aprobado"
+     },
+     {
+      "id": "chart",
+      "state": "up",
+      "label": "Ventas"
+     }
+    ],
+    "pose": "point"
+   }
+  },
+  {
+   "kind": "card",
+   "from": 806,
+   "frames": 253,
+   "card": {
+    "template": "hierarchy",
+    "title": "Desarrollo guiado",
+    "subtitle": "",
+    "text": "Primero haz que funcione, luego hazlo bien.",
+    "bullets": [
+     "Prueba pasa",
+     "Refactorización"
+    ],
+    "sections": [],
+    "numbers": [],
+    "source": ""
+   },
+   "reveals": [
+    0,
+    144,
+    153
+   ]
+  },
+  {
+   "kind": "card",
+   "from": 1059,
+   "frames": 218,
+   "card": {
+    "template": "statement",
+    "title": "",
+    "subtitle": "",
+    "text": "La evidencia automática evita errores humanos en la revisión.",
+    "bullets": [],
+    "sections": [],
+    "numbers": [],
+    "source": ""
+   },
+   "reveals": [
+    0
+   ]
+  }
+ ],
+ "audio": [
+  {
+   "src": "audio/c1-anecdote-zone1.mp3",
+   "from": 0,
+   "frames": 223
+  },
+  {
+   "src": "audio/c1-anecdote-zone2.mp3",
+   "from": 223,
+   "frames": 36
+  },
+  {
+   "src": "audio/c1-anecdote-zone3.mp3",
+   "from": 259,
+   "frames": 194
+  },
+  {
+   "src": "audio/c1-anecdote-zone4.mp3",
+   "from": 453,
+   "frames": 195
+  },
+  {
+   "src": "audio/c1-anecdote-zone5.mp3",
+   "from": 648,
+   "frames": 158
+  },
+  {
+   "src": "audio/c1-anecdote-zone6.mp3",
+   "from": 806,
+   "frames": 144
+  },
+  {
+   "src": "audio/c1-anecdote-zone7.mp3",
+   "from": 950,
+   "frames": 109
+  },
+  {
+   "src": "audio/c1-anecdote-zone8.mp3",
+   "from": 1059,
+   "frames": 121
+  },
+  {
+   "src": "audio/c1-anecdote-zone9.mp3",
+   "from": 1180,
+   "frames": 97
+  }
+ ]
+}

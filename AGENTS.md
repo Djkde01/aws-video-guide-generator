@@ -1,10 +1,10 @@
 # AGENTS.md: AWS Video Guide Generator
 
-Turn a document (PDF, TXT, MD) into 1 to 5 narrated explainer videos in Spanish, using only AWS services. This repository is the MVP for a live demo at AWS User Group Pereira, due **November 16, 2026**.
+Turn a document (PDF, TXT, MD) into 1 to 5 narrated explainer videos in Spanish, using only AWS services. This repository is the MVP for a live demo at AWS User Group Pereira on **November 30, 2026**, with a code freeze after the User Group review of November 28.
 
 DWP standard: 7.0.0 (onboarded 2026-11-04; skill 7.9.0)
 
-> **State of the repository:** only documentation and the agent harness exist. There is no application code yet, so every toolchain command below marked *proposed* has not been run. M1 of the [roadmap](docs/roadmap.md) replaces proposals with verified commands.
+> **State of the repository:** the pipeline stages, the stack and the web pages are built, and the toolchain commands are verified. The stack's workflow runs the staged flow (Ingest Choice, Plan, and per video Script, Narrate beside Map layout, Assemble, Render in chunks, Concat); the active plan's real run proves it on AWS.
 
 ## Documentation index
 
@@ -14,7 +14,7 @@ DWP standard: 7.0.0 (onboarded 2026-11-04; skill 7.9.0)
 | [docs/PRODUCT_SPEC.md](docs/PRODUCT_SPEC.md) | What the product is and why it exists |
 | [docs/scope.md](docs/scope.md) | Agreed MVP scope and definition of done |
 | [docs/roadmap.md](docs/roadmap.md) | Milestones, checkpoints and account setup |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Pipeline, services and proposed layout |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Pipeline, services and layout |
 | [docs/STANDARDS.md](docs/STANDARDS.md) | Coding conventions and anti-patterns |
 | [docs/TESTING_GUIDE.md](docs/TESTING_GUIDE.md) | Validation gates, mapping and test posture |
 | [docs/DEVELOPMENT_COMMANDS.md](docs/DEVELOPMENT_COMMANDS.md) | Complete command reference |
@@ -32,6 +32,10 @@ DWP standard: 7.0.0 (onboarded 2026-11-04; skill 7.9.0)
 .
 ├── AGENTS.md                 # This file; CLAUDE.md is a symlink to it
 ├── docs/                     # Product, scope, roadmap and engineering guides
+├── pipeline/                 # Python Lambdas, managed with uv
+├── infra/                    # CDK stack in TypeScript
+├── web/                      # React with Vite; e2e/ holds the Playwright evidence
+├── scripts/                  # Evidence gate and its test
 ├── .agents/                  # Agent kit; .claude and .cursor are symlinks to it
 │   ├── agents/               # Worker personas
 │   ├── commands/             # /dwp-* delegators and /commit
@@ -43,7 +47,7 @@ DWP standard: 7.0.0 (onboarded 2026-11-04; skill 7.9.0)
 └── tmp/                      # Gitignored scratch space
 ```
 
-The proposed layout for application code (`pipeline/`, `infra/`, `web/`) is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Those directories do not exist yet.
+The layout for application code is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Mandatory rules
 
@@ -69,7 +73,7 @@ The proposed layout for application code (`pipeline/`, `infra/`, `web/`) is in [
 
 ### Commits and delivery
 
-- Use Conventional Commits, `type(scope): description`, with the scopes `pipeline`, `infra`, `web`, `docs` or `agents`.
+- Use Conventional Commits, `type(scope): description`, with the scopes `pipeline`, `infra`, `web`, `video`, `docs` or `agents`.
 - Do not add `Co-Authored-By` or any AI attribution to commits.
 - A plan contract may grant commits on a feature branch. Push, pull requests, merges and releases belong to the owner.
 - After each work-unit commit, run `gentle-ai review assess` and follow its result. When a review is due, pass the task and its criteria as `--request-context` on the preflight `gentle-ai review status`.
@@ -112,17 +116,18 @@ Work with autonomy, ownership and sound judgment. Pursue correctness, clarity, s
 |------|---------|------|--------|
 | Check harness conformance | `bash .agents/skills/deepworkplan/verify/conformance.sh --repo-only .` | full | Verified |
 | Install third-party skills | See [docs/DEVELOPMENT_COMMANDS.md](docs/DEVELOPMENT_COMMANDS.md#third-party-skills) | full | Verified |
-| Test the pipeline | `uv run --directory pipeline pytest` | full | Proposed |
-| Test one pipeline file | `uv run --directory pipeline pytest tests/test_quotes.py` | scoped | Proposed |
-| Lint the pipeline | `uv run --directory pipeline ruff check .` | full | Proposed |
-| Test infra and web | `pnpm -r test` | full | Proposed |
-| Test one package | `pnpm --filter web test` | scoped | Proposed |
-| Lint and type-check TypeScript | `pnpm -r lint && pnpm -r typecheck` | full | Proposed |
-| Validate infrastructure | `pnpm --filter infra exec cdk synth` | full | Proposed |
-| End-to-end evidence | `pnpm --filter web exec playwright test` | full | Proposed |
-| One end-to-end criterion | `pnpm --filter web exec playwright test -g "AC-3:"` | scoped | Proposed |
-
-*Proposed* means the command has never run here. The first plan task that creates each package must verify its command and update this table.
+| Test the pipeline | `uv run --directory pipeline pytest` | full | Verified |
+| Test one pipeline file | `uv run --directory pipeline pytest tests/test_smoke.py` | scoped | Verified |
+| Lint the pipeline | `uv run --directory pipeline ruff check .` | full | Verified |
+| Test infra, web and video | `pnpm --filter infra exec vitest run && pnpm --filter web exec vitest run && pnpm --filter video exec vitest run` | full | Verified |
+| Check the chunked render and its join | `pnpm --filter video run check:chunks` | scoped | Verified |
+| Test one package | `pnpm --filter web exec vitest run` | scoped | Verified |
+| Lint and type-check TypeScript | `pnpm -r lint && pnpm -r typecheck` | full | Verified |
+| Validate infrastructure | `pnpm --filter infra exec cdk synth` | full | Verified |
+| Test the workflow definition | `pnpm --filter infra exec vitest run test/workflow.test.ts test/workflow-state.test.ts` | scoped | Verified |
+| End-to-end evidence | `bash scripts/e2e-gate.sh --all` | full | Verified |
+| Every check, as CI runs it | `bash scripts/ci.sh` | full | Verified |
+| One end-to-end criterion | `bash scripts/e2e-gate.sh AC-toolchain-runs` | scoped | Verified |
 
 ## Deep Work Plans: invocation
 

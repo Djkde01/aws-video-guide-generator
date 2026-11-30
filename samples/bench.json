@@ -1,0 +1,16 @@
+[
+  {
+    "name": "way-of-working",
+    "document": "samples/way-of-working.md",
+    "title": "Trabajar con agentes de IA: DWP y RDD",
+    "summary": "Cómo un plan, las pruebas primero y la evidencia en video cierran cada tarea.",
+    "minutes": 4
+  },
+  {
+    "name": "product-spec",
+    "document": "docs/PRODUCT_SPEC.md",
+    "title": "Videos explicativos desde un documento",
+    "summary": "Qué problema resuelve el producto y por qué un video de 5 minutos cuesta menos de 1 USD.",
+    "minutes": 4
+  }
+]

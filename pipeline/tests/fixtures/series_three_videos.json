@@ -1,0 +1,7 @@
+{
+  "videos": [
+    {"title": "Quién es dueño de cada trabajo", "summary": "Las capas y por qué cada una tiene un solo responsable.", "minutes": 5},
+    {"title": "El ciclo de cada tarea", "summary": "De la prueba que falla al commit revisado.", "minutes": 6},
+    {"title": "La evidencia que cierra un criterio", "summary": "Por qué solo el gate o la firma del dueño cierran un criterio.", "minutes": 4}
+  ]
+}

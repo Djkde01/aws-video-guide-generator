@@ -1,0 +1,2889 @@
+{
+ "catalog": {
+  "limits": {
+   "props_per_scene": 3,
+   "label_chars": 24
+  },
+  "fallback": "generic",
+  "protagonists": [
+   "female",
+   "male"
+  ],
+  "placements": [
+   "floor",
+   "surface",
+   "wall"
+  ],
+  "poses": [
+   {
+    "id": "present",
+    "description": "Stands with one open hand toward the props, introducing them."
+   },
+   {
+    "id": "point",
+    "description": "Points straight at the first prop."
+   },
+   {
+    "id": "think",
+    "description": "Hand to the chin, thinking it over."
+   },
+   {
+    "id": "hold",
+    "description": "Holds a clipboard in both hands, working."
+   },
+   {
+    "id": "walk",
+    "description": "Walks toward the props."
+   },
+   {
+    "id": "cheer",
+    "description": "Both arms up, celebrating."
+   }
+  ],
+  "pose_for_mood": {
+   "neutral": "present",
+   "puzzled": "think",
+   "focused": "hold",
+   "happy": "cheer"
+  },
+  "settings": [
+   {
+    "id": "office",
+    "description": "An office desk with a computer, for software, business, data and work processes.",
+    "props": [
+     {
+      "id": "computer",
+      "description": "A desktop computer whose screen is off, on showing lines of code, or crashed: red with a cross and smoking.",
+      "states": [
+       "off",
+       "on",
+       "crashed"
+      ],
+      "placement": "surface"
+     },
+     {
+      "id": "papers",
+      "description": "A stack of papers, a draft, approved with a check stamp, or rejected with a red cross stamp.",
+      "states": [
+       "draft",
+       "approved",
+       "rejected"
+      ],
+      "placement": "surface"
+     },
+     {
+      "id": "chart",
+      "description": "A bar chart on an easel whose bars go up, go down, or soar with an arrow shooting off the top.",
+      "states": [
+       "up",
+       "down",
+       "soaring"
+      ],
+      "placement": "floor"
+     },
+     {
+      "id": "phone",
+      "description": "A desk phone, idle, ringing, or with missed calls flashing a red alert.",
+      "states": [
+       "idle",
+       "ringing",
+       "missed"
+      ],
+      "placement": "surface"
+     },
+     {
+      "id": "server",
+      "description": "A server rack whose lights are green when it works, red when it fails, or amber, hot and smoking when overloaded.",
+      "states": [
+       "ok",
+       "failed",
+       "overloaded"
+      ],
+      "placement": "floor"
+     }
+    ]
+   },
+   {
+    "id": "lab",
+    "description": "A laboratory workbench with instruments, for science, physics, engineering and how things work.",
+    "props": [
+     {
+      "id": "coil",
+      "description": "A cable coiled around a tube, with no current, with current running through it, or overheating: red hot and smoking.",
+      "states": [
+       "off",
+       "on",
+       "hot"
+      ],
+      "placement": "surface"
+     },
+     {
+      "id": "dewar",
+      "description": "An insulated tank of liquid helium or nitrogen, warm, cold with vapor, or boiling off: shaking under a cloud of escaping gas.",
+      "states": [
+       "warm",
+       "cold",
+       "boiling_off"
+      ],
+      "placement": "floor"
+     },
+     {
+      "id": "power_supply",
+      "description": "A power supply with a switch, off, on, or overloaded: red, sparking and smoking.",
+      "states": [
+       "off",
+       "on",
+       "overloaded"
+      ],
+      "placement": "surface"
+     },
+     {
+      "id": "gauge",
+      "description": "A dial gauge whose needle reads low, high, or broken: cracked glass and a loose needle.",
+      "states": [
+       "low",
+       "high",
+       "broken"
+      ],
+      "placement": "surface"
+     },
+     {
+      "id": "flask",
+      "description": "A glass flask, empty, full of bubbling liquid, or boiling over and spilling.",
+      "states": [
+       "empty",
+       "full",
+       "boiling_over"
+      ],
+      "placement": "surface"
+     }
+    ]
+   },
+   {
+    "id": "clinic",
+    "description": "A clinic examination room, for health, medicine, the human body and care.",
+    "props": [
+     {
+      "id": "heart_monitor",
+      "description": "A heart monitor whose trace is a normal beat, an alarm, or a flat line.",
+      "states": [
+       "normal",
+       "alarm",
+       "flatline"
+      ],
+      "placement": "surface"
+     },
+     {
+      "id": "thermometer",
+      "description": "A thermometer reading a normal temperature, a fever, or broken and leaking.",
+      "states": [
+       "normal",
+       "fever",
+       "broken"
+      ],
+      "placement": "surface"
+     },
+     {
+      "id": "pills",
+      "description": "A bottle of pills, full, empty, or knocked over with the pills spilled.",
+      "states": [
+       "full",
+       "empty",
+       "spilled"
+      ],
+      "placement": "surface"
+     },
+     {
+      "id": "syringe",
+      "description": "A syringe, empty, full of medicine, or snapped in two and leaking.",
+      "states": [
+       "empty",
+       "full",
+       "broken"
+      ],
+      "placement": "surface"
+     },
+     {
+      "id": "xray",
+      "description": "An X-ray lightbox, off, lit showing a bone, or lit showing the bone fractured.",
+      "states": [
+       "off",
+       "on",
+       "fracture"
+      ],
+      "placement": "wall"
+     }
+    ]
+   },
+   {
+    "id": "classroom",
+    "description": "A classroom with a board and a table, for education, concepts, history and learning.",
+    "props": [
+     {
+      "id": "book",
+      "description": "A book, closed, open, or torn with its pages flying out.",
+      "states": [
+       "closed",
+       "open",
+       "torn"
+      ],
+      "placement": "surface"
+     },
+     {
+      "id": "globe",
+      "description": "A globe on a stand, still, spinning, or fallen off its stand.",
+      "states": [
+       "still",
+       "spinning",
+       "fallen"
+      ],
+      "placement": "surface"
+     },
+     {
+      "id": "lightbulb",
+      "description": "A light bulb for an idea, off, lit, or burnt out and smoking.",
+      "states": [
+       "off",
+       "on",
+       "burnt_out"
+      ],
+      "placement": "surface"
+     },
+     {
+      "id": "scroll",
+      "description": "A historical scroll, rolled, open, or burning.",
+      "states": [
+       "rolled",
+       "open",
+       "burning"
+      ],
+      "placement": "surface"
+     },
+     {
+      "id": "hourglass",
+      "description": "An hourglass whose sand is at the start, has run out, or pours out of its broken glass.",
+      "states": [
+       "start",
+       "end",
+       "broken"
+      ],
+      "placement": "surface"
+     }
+    ]
+   },
+   {
+    "id": "site",
+    "description": "Outdoors with sky and ground, for nature, construction, agriculture and energy.",
+    "props": [
+     {
+      "id": "tree",
+      "description": "A tree, bare, leafy, or fallen with its trunk snapped.",
+      "states": [
+       "bare",
+       "leafy",
+       "fallen"
+      ],
+      "placement": "floor"
+     },
+     {
+      "id": "wind_turbine",
+      "description": "A wind turbine, still, spinning, or broken with a blade on the ground.",
+      "states": [
+       "still",
+       "spinning",
+       "broken"
+      ],
+      "placement": "floor"
+     },
+     {
+      "id": "solar_panel",
+      "description": "A solar panel, idle, charging in the sun, or cracked and sparking.",
+      "states": [
+       "idle",
+       "charging",
+       "cracked"
+      ],
+      "placement": "floor"
+     },
+     {
+      "id": "bricks",
+      "description": "A brick wall, half built, built, or collapsed into a pile.",
+      "states": [
+       "half",
+       "built",
+       "collapsed"
+      ],
+      "placement": "floor"
+     },
+     {
+      "id": "sprout",
+      "description": "A crop in the soil, a seed, grown, or wilted.",
+      "states": [
+       "seed",
+       "grown",
+       "wilted"
+      ],
+      "placement": "floor"
+     }
+    ]
+   },
+   {
+    "id": "generic",
+    "description": "A neutral room with a table, for any topic that fits none of the other settings.",
+    "props": [
+     {
+      "id": "box",
+      "description": "A cardboard box, closed, open, or crushed flat.",
+      "states": [
+       "closed",
+       "open",
+       "crushed"
+      ],
+      "placement": "floor"
+     },
+     {
+      "id": "lamp",
+      "description": "A table lamp, off, on, or knocked over and sparking.",
+      "states": [
+       "off",
+       "on",
+       "broken"
+      ],
+      "placement": "surface"
+     },
+     {
+      "id": "clock",
+      "description": "A clock showing early, late, or broken with its hands hanging.",
+      "states": [
+       "early",
+       "late",
+       "broken"
+      ],
+      "placement": "wall"
+     },
+     {
+      "id": "scale",
+      "description": "A balance scale, balanced, tipped, or overloaded under a heavy weight.",
+      "states": [
+       "balanced",
+       "tipped",
+       "overloaded"
+      ],
+      "placement": "surface"
+     },
+     {
+      "id": "sign",
+      "description": "A sign showing a green check, a red cross, or an amber warning.",
+      "states": [
+       "ok",
+       "failed",
+       "warning"
+      ],
+      "placement": "floor"
+     }
+    ]
+   }
+  ]
+ },
+ "series_plan": {
+  "type": "object",
+  "properties": {
+   "videos": {
+    "type": "array",
+    "items": {
+     "type": "object",
+     "properties": {
+      "title": {
+       "type": "string"
+      },
+      "summary": {
+       "type": "string"
+      },
+      "minutes": {
+       "type": "integer"
+      },
+      "setting": {
+       "type": "string",
+       "enum": [
+        "office",
+        "lab",
+        "clinic",
+        "classroom",
+        "site",
+        "generic"
+       ]
+      },
+      "protagonist": {
+       "type": "string",
+       "enum": [
+        "female",
+        "male"
+       ]
+      }
+     },
+     "required": [
+      "title",
+      "summary",
+      "minutes"
+     ],
+     "additionalProperties": false
+    }
+   }
+  },
+  "required": [
+   "videos"
+  ],
+  "additionalProperties": false
+ },
+ "plan_review": {
+  "type": "object",
+  "properties": {
+   "pass": {
+    "type": "boolean"
+   },
+   "remarks": {
+    "type": "array",
+    "items": {
+     "type": "object",
+     "properties": {
+      "video": {
+       "type": "integer"
+      },
+      "change": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "video",
+      "change"
+     ],
+     "additionalProperties": false
+    }
+   }
+  },
+  "required": [
+   "pass",
+   "remarks"
+  ],
+  "additionalProperties": false
+ },
+ "script_review": {
+  "type": "object",
+  "properties": {
+   "pass": {
+    "type": "boolean"
+   },
+   "remarks": {
+    "type": "array",
+    "items": {
+     "type": "object",
+     "properties": {
+      "cycle": {
+       "type": "integer"
+      },
+      "beat": {
+       "type": "string",
+       "enum": [
+        "opener",
+        "situation",
+        "concept",
+        "consequence",
+        "closing"
+       ]
+      },
+      "change": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "cycle",
+      "beat",
+      "change"
+     ],
+     "additionalProperties": false
+    }
+   }
+  },
+  "required": [
+   "pass",
+   "remarks"
+  ],
+  "additionalProperties": false
+ },
+ "visual": {
+  "type": "object",
+  "properties": {
+   "kind": {
+    "type": "string",
+    "enum": [
+     "graph",
+     "steps",
+     "table"
+    ]
+   },
+   "nodes": {
+    "type": "array",
+    "items": {
+     "type": "object",
+     "properties": {
+      "id": {
+       "type": "string"
+      },
+      "label": {
+       "type": "string"
+      },
+      "stage": {
+       "type": "integer"
+      },
+      "anchor": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "id",
+      "label",
+      "stage",
+      "anchor"
+     ],
+     "additionalProperties": false
+    }
+   },
+   "edges": {
+    "type": "array",
+    "items": {
+     "type": "object",
+     "properties": {
+      "source": {
+       "type": "string"
+      },
+      "target": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "source",
+      "target"
+     ],
+     "additionalProperties": false
+    }
+   },
+   "columns": {
+    "type": "array",
+    "items": {
+     "type": "string"
+    }
+   },
+   "rows": {
+    "type": "array",
+    "items": {
+     "type": "object",
+     "properties": {
+      "cells": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "stage": {
+       "type": "integer"
+      },
+      "anchor": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "cells",
+      "stage",
+      "anchor"
+     ],
+     "additionalProperties": false
+    }
+   }
+  },
+  "required": [
+   "kind",
+   "nodes",
+   "edges",
+   "columns",
+   "rows"
+  ],
+  "additionalProperties": false
+ },
+ "video_script": {
+  "office": {
+   "type": "object",
+   "properties": {
+    "opener": {
+     "type": "string"
+    },
+    "terms": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "cycles": {
+     "type": "array",
+     "minItems": 1,
+     "items": {
+      "type": "object",
+      "properties": {
+       "situation": {
+        "type": "object",
+        "properties": {
+         "narration": {
+          "type": "string"
+         },
+         "scene": {
+          "type": "object",
+          "properties": {
+           "mood": {
+            "type": "string",
+            "enum": [
+             "neutral",
+             "puzzled",
+             "focused",
+             "happy"
+            ]
+           },
+           "companion": {
+            "type": "string",
+            "enum": [
+             "none",
+             "robot",
+             "teammate"
+            ]
+           },
+           "pose": {
+            "type": "string",
+            "enum": [
+             "present",
+             "point",
+             "think",
+             "hold",
+             "walk",
+             "cheer"
+            ]
+           },
+           "props": {
+            "type": "array",
+            "items": {
+             "type": "object",
+             "properties": {
+              "id": {
+               "type": "string",
+               "enum": [
+                "computer",
+                "papers",
+                "chart",
+                "phone",
+                "server"
+               ]
+              },
+              "state": {
+               "type": "string",
+               "enum": [
+                "off",
+                "on",
+                "crashed",
+                "draft",
+                "approved",
+                "rejected",
+                "up",
+                "down",
+                "soaring",
+                "idle",
+                "ringing",
+                "missed",
+                "ok",
+                "failed",
+                "overloaded"
+               ]
+              },
+              "label": {
+               "type": "string"
+              }
+             },
+             "required": [
+              "id",
+              "state",
+              "label"
+             ],
+             "additionalProperties": false
+            }
+           },
+           "panel": {
+            "type": "object",
+            "properties": {
+             "kind": {
+              "type": "string",
+              "enum": [
+               "tasks",
+               "code",
+               "result",
+               "message",
+               "review"
+              ]
+             },
+             "title": {
+              "type": "string"
+             },
+             "items": {
+              "type": "array",
+              "items": {
+               "type": "object",
+               "properties": {
+                "text": {
+                 "type": "string"
+                },
+                "state": {
+                 "type": "string",
+                 "enum": [
+                  "done",
+                  "failed",
+                  "pending"
+                 ]
+                }
+               },
+               "required": [
+                "text",
+                "state"
+               ],
+               "additionalProperties": false
+              }
+             },
+             "lines": {
+              "type": "array",
+              "items": {
+               "type": "string"
+              }
+             },
+             "outcome": {
+              "type": "string",
+              "enum": [
+               "success",
+               "failure",
+               "warning"
+              ]
+             },
+             "text": {
+              "type": "string"
+             }
+            },
+            "required": [
+             "kind",
+             "title",
+             "items",
+             "lines",
+             "outcome",
+             "text"
+            ],
+            "additionalProperties": false
+           }
+          },
+          "required": [
+           "mood",
+           "companion",
+           "props"
+          ],
+          "additionalProperties": false
+         }
+        },
+        "required": [
+         "narration",
+         "scene"
+        ],
+        "additionalProperties": false
+       },
+       "concept": {
+        "type": "object",
+        "properties": {
+         "name": {
+          "type": "string"
+         },
+         "narration": {
+          "type": "string"
+         },
+         "point": {
+          "type": "string"
+         },
+         "map": {
+          "type": "object",
+          "properties": {
+           "kind": {
+            "type": "string",
+            "enum": [
+             "graph",
+             "steps",
+             "table"
+            ]
+           },
+           "nodes": {
+            "type": "array",
+            "items": {
+             "type": "object",
+             "properties": {
+              "id": {
+               "type": "string"
+              },
+              "label": {
+               "type": "string"
+              },
+              "stage": {
+               "type": "integer"
+              },
+              "anchor": {
+               "type": "string"
+              }
+             },
+             "required": [
+              "id",
+              "label",
+              "stage",
+              "anchor"
+             ],
+             "additionalProperties": false
+            }
+           },
+           "edges": {
+            "type": "array",
+            "items": {
+             "type": "object",
+             "properties": {
+              "source": {
+               "type": "string"
+              },
+              "target": {
+               "type": "string"
+              }
+             },
+             "required": [
+              "source",
+              "target"
+             ],
+             "additionalProperties": false
+            }
+           },
+           "columns": {
+            "type": "array",
+            "items": {
+             "type": "string"
+            }
+           },
+           "rows": {
+            "type": "array",
+            "items": {
+             "type": "object",
+             "properties": {
+              "cells": {
+               "type": "array",
+               "items": {
+                "type": "string"
+               }
+              },
+              "stage": {
+               "type": "integer"
+              },
+              "anchor": {
+               "type": "string"
+              }
+             },
+             "required": [
+              "cells",
+              "stage",
+              "anchor"
+             ],
+             "additionalProperties": false
+            }
+           }
+          },
+          "required": [
+           "kind",
+           "nodes",
+           "edges",
+           "columns",
+           "rows"
+          ],
+          "additionalProperties": false
+         },
+         "quote": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "name",
+         "narration",
+         "point",
+         "map",
+         "quote"
+        ],
+        "additionalProperties": false
+       },
+       "consequence": {
+        "type": "object",
+        "properties": {
+         "narration": {
+          "type": "string"
+         },
+         "statement": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "narration",
+         "statement"
+        ],
+        "additionalProperties": false
+       }
+      },
+      "required": [
+       "situation",
+       "concept",
+       "consequence"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "closing": {
+     "type": "object",
+     "properties": {
+      "summary": {
+       "type": "string"
+      },
+      "concepts": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "kind": {
+       "type": "string",
+       "enum": [
+        "action",
+        "achievement"
+       ]
+      },
+      "cta": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "summary",
+      "concepts",
+      "kind",
+      "cta"
+     ],
+     "additionalProperties": false
+    }
+   },
+   "required": [
+    "opener",
+    "terms",
+    "cycles",
+    "closing"
+   ],
+   "additionalProperties": false
+  },
+  "lab": {
+   "type": "object",
+   "properties": {
+    "opener": {
+     "type": "string"
+    },
+    "terms": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "cycles": {
+     "type": "array",
+     "minItems": 1,
+     "items": {
+      "type": "object",
+      "properties": {
+       "situation": {
+        "type": "object",
+        "properties": {
+         "narration": {
+          "type": "string"
+         },
+         "scene": {
+          "type": "object",
+          "properties": {
+           "mood": {
+            "type": "string",
+            "enum": [
+             "neutral",
+             "puzzled",
+             "focused",
+             "happy"
+            ]
+           },
+           "companion": {
+            "type": "string",
+            "enum": [
+             "none",
+             "robot",
+             "teammate"
+            ]
+           },
+           "pose": {
+            "type": "string",
+            "enum": [
+             "present",
+             "point",
+             "think",
+             "hold",
+             "walk",
+             "cheer"
+            ]
+           },
+           "props": {
+            "type": "array",
+            "items": {
+             "type": "object",
+             "properties": {
+              "id": {
+               "type": "string",
+               "enum": [
+                "coil",
+                "dewar",
+                "power_supply",
+                "gauge",
+                "flask"
+               ]
+              },
+              "state": {
+               "type": "string",
+               "enum": [
+                "off",
+                "on",
+                "hot",
+                "warm",
+                "cold",
+                "boiling_off",
+                "overloaded",
+                "low",
+                "high",
+                "broken",
+                "empty",
+                "full",
+                "boiling_over"
+               ]
+              },
+              "label": {
+               "type": "string"
+              }
+             },
+             "required": [
+              "id",
+              "state",
+              "label"
+             ],
+             "additionalProperties": false
+            }
+           }
+          },
+          "required": [
+           "mood",
+           "companion",
+           "props"
+          ],
+          "additionalProperties": false
+         }
+        },
+        "required": [
+         "narration",
+         "scene"
+        ],
+        "additionalProperties": false
+       },
+       "concept": {
+        "type": "object",
+        "properties": {
+         "name": {
+          "type": "string"
+         },
+         "narration": {
+          "type": "string"
+         },
+         "point": {
+          "type": "string"
+         },
+         "map": {
+          "type": "object",
+          "properties": {
+           "kind": {
+            "type": "string",
+            "enum": [
+             "graph",
+             "steps",
+             "table"
+            ]
+           },
+           "nodes": {
+            "type": "array",
+            "items": {
+             "type": "object",
+             "properties": {
+              "id": {
+               "type": "string"
+              },
+              "label": {
+               "type": "string"
+              },
+              "stage": {
+               "type": "integer"
+              },
+              "anchor": {
+               "type": "string"
+              }
+             },
+             "required": [
+              "id",
+              "label",
+              "stage",
+              "anchor"
+             ],
+             "additionalProperties": false
+            }
+           },
+           "edges": {
+            "type": "array",
+            "items": {
+             "type": "object",
+             "properties": {
+              "source": {
+               "type": "string"
+              },
+              "target": {
+               "type": "string"
+              }
+             },
+             "required": [
+              "source",
+              "target"
+             ],
+             "additionalProperties": false
+            }
+           },
+           "columns": {
+            "type": "array",
+            "items": {
+             "type": "string"
+            }
+           },
+           "rows": {
+            "type": "array",
+            "items": {
+             "type": "object",
+             "properties": {
+              "cells": {
+               "type": "array",
+               "items": {
+                "type": "string"
+               }
+              },
+              "stage": {
+               "type": "integer"
+              },
+              "anchor": {
+               "type": "string"
+              }
+             },
+             "required": [
+              "cells",
+              "stage",
+              "anchor"
+             ],
+             "additionalProperties": false
+            }
+           }
+          },
+          "required": [
+           "kind",
+           "nodes",
+           "edges",
+           "columns",
+           "rows"
+          ],
+          "additionalProperties": false
+         },
+         "quote": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "name",
+         "narration",
+         "point",
+         "map",
+         "quote"
+        ],
+        "additionalProperties": false
+       },
+       "consequence": {
+        "type": "object",
+        "properties": {
+         "narration": {
+          "type": "string"
+         },
+         "statement": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "narration",
+         "statement"
+        ],
+        "additionalProperties": false
+       }
+      },
+      "required": [
+       "situation",
+       "concept",
+       "consequence"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "closing": {
+     "type": "object",
+     "properties": {
+      "summary": {
+       "type": "string"
+      },
+      "concepts": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "kind": {
+       "type": "string",
+       "enum": [
+        "action",
+        "achievement"
+       ]
+      },
+      "cta": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "summary",
+      "concepts",
+      "kind",
+      "cta"
+     ],
+     "additionalProperties": false
+    }
+   },
+   "required": [
+    "opener",
+    "terms",
+    "cycles",
+    "closing"
+   ],
+   "additionalProperties": false
+  },
+  "clinic": {
+   "type": "object",
+   "properties": {
+    "opener": {
+     "type": "string"
+    },
+    "terms": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "cycles": {
+     "type": "array",
+     "minItems": 1,
+     "items": {
+      "type": "object",
+      "properties": {
+       "situation": {
+        "type": "object",
+        "properties": {
+         "narration": {
+          "type": "string"
+         },
+         "scene": {
+          "type": "object",
+          "properties": {
+           "mood": {
+            "type": "string",
+            "enum": [
+             "neutral",
+             "puzzled",
+             "focused",
+             "happy"
+            ]
+           },
+           "companion": {
+            "type": "string",
+            "enum": [
+             "none",
+             "robot",
+             "teammate"
+            ]
+           },
+           "pose": {
+            "type": "string",
+            "enum": [
+             "present",
+             "point",
+             "think",
+             "hold",
+             "walk",
+             "cheer"
+            ]
+           },
+           "props": {
+            "type": "array",
+            "items": {
+             "type": "object",
+             "properties": {
+              "id": {
+               "type": "string",
+               "enum": [
+                "heart_monitor",
+                "thermometer",
+                "pills",
+                "syringe",
+                "xray"
+               ]
+              },
+              "state": {
+               "type": "string",
+               "enum": [
+                "normal",
+                "alarm",
+                "flatline",
+                "fever",
+                "broken",
+                "full",
+                "empty",
+                "spilled",
+                "off",
+                "on",
+                "fracture"
+               ]
+              },
+              "label": {
+               "type": "string"
+              }
+             },
+             "required": [
+              "id",
+              "state",
+              "label"
+             ],
+             "additionalProperties": false
+            }
+           }
+          },
+          "required": [
+           "mood",
+           "companion",
+           "props"
+          ],
+          "additionalProperties": false
+         }
+        },
+        "required": [
+         "narration",
+         "scene"
+        ],
+        "additionalProperties": false
+       },
+       "concept": {
+        "type": "object",
+        "properties": {
+         "name": {
+          "type": "string"
+         },
+         "narration": {
+          "type": "string"
+         },
+         "point": {
+          "type": "string"
+         },
+         "map": {
+          "type": "object",
+          "properties": {
+           "kind": {
+            "type": "string",
+            "enum": [
+             "graph",
+             "steps",
+             "table"
+            ]
+           },
+           "nodes": {
+            "type": "array",
+            "items": {
+             "type": "object",
+             "properties": {
+              "id": {
+               "type": "string"
+              },
+              "label": {
+               "type": "string"
+              },
+              "stage": {
+               "type": "integer"
+              },
+              "anchor": {
+               "type": "string"
+              }
+             },
+             "required": [
+              "id",
+              "label",
+              "stage",
+              "anchor"
+             ],
+             "additionalProperties": false
+            }
+           },
+           "edges": {
+            "type": "array",
+            "items": {
+             "type": "object",
+             "properties": {
+              "source": {
+               "type": "string"
+              },
+              "target": {
+               "type": "string"
+              }
+             },
+             "required": [
+              "source",
+              "target"
+             ],
+             "additionalProperties": false
+            }
+           },
+           "columns": {
+            "type": "array",
+            "items": {
+             "type": "string"
+            }
+           },
+           "rows": {
+            "type": "array",
+            "items": {
+             "type": "object",
+             "properties": {
+              "cells": {
+               "type": "array",
+               "items": {
+                "type": "string"
+               }
+              },
+              "stage": {
+               "type": "integer"
+              },
+              "anchor": {
+               "type": "string"
+              }
+             },
+             "required": [
+              "cells",
+              "stage",
+              "anchor"
+             ],
+             "additionalProperties": false
+            }
+           }
+          },
+          "required": [
+           "kind",
+           "nodes",
+           "edges",
+           "columns",
+           "rows"
+          ],
+          "additionalProperties": false
+         },
+         "quote": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "name",
+         "narration",
+         "point",
+         "map",
+         "quote"
+        ],
+        "additionalProperties": false
+       },
+       "consequence": {
+        "type": "object",
+        "properties": {
+         "narration": {
+          "type": "string"
+         },
+         "statement": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "narration",
+         "statement"
+        ],
+        "additionalProperties": false
+       }
+      },
+      "required": [
+       "situation",
+       "concept",
+       "consequence"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "closing": {
+     "type": "object",
+     "properties": {
+      "summary": {
+       "type": "string"
+      },
+      "concepts": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "kind": {
+       "type": "string",
+       "enum": [
+        "action",
+        "achievement"
+       ]
+      },
+      "cta": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "summary",
+      "concepts",
+      "kind",
+      "cta"
+     ],
+     "additionalProperties": false
+    }
+   },
+   "required": [
+    "opener",
+    "terms",
+    "cycles",
+    "closing"
+   ],
+   "additionalProperties": false
+  },
+  "classroom": {
+   "type": "object",
+   "properties": {
+    "opener": {
+     "type": "string"
+    },
+    "terms": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "cycles": {
+     "type": "array",
+     "minItems": 1,
+     "items": {
+      "type": "object",
+      "properties": {
+       "situation": {
+        "type": "object",
+        "properties": {
+         "narration": {
+          "type": "string"
+         },
+         "scene": {
+          "type": "object",
+          "properties": {
+           "mood": {
+            "type": "string",
+            "enum": [
+             "neutral",
+             "puzzled",
+             "focused",
+             "happy"
+            ]
+           },
+           "companion": {
+            "type": "string",
+            "enum": [
+             "none",
+             "robot",
+             "teammate"
+            ]
+           },
+           "pose": {
+            "type": "string",
+            "enum": [
+             "present",
+             "point",
+             "think",
+             "hold",
+             "walk",
+             "cheer"
+            ]
+           },
+           "props": {
+            "type": "array",
+            "items": {
+             "type": "object",
+             "properties": {
+              "id": {
+               "type": "string",
+               "enum": [
+                "book",
+                "globe",
+                "lightbulb",
+                "scroll",
+                "hourglass"
+               ]
+              },
+              "state": {
+               "type": "string",
+               "enum": [
+                "closed",
+                "open",
+                "torn",
+                "still",
+                "spinning",
+                "fallen",
+                "off",
+                "on",
+                "burnt_out",
+                "rolled",
+                "burning",
+                "start",
+                "end",
+                "broken"
+               ]
+              },
+              "label": {
+               "type": "string"
+              }
+             },
+             "required": [
+              "id",
+              "state",
+              "label"
+             ],
+             "additionalProperties": false
+            }
+           }
+          },
+          "required": [
+           "mood",
+           "companion",
+           "props"
+          ],
+          "additionalProperties": false
+         }
+        },
+        "required": [
+         "narration",
+         "scene"
+        ],
+        "additionalProperties": false
+       },
+       "concept": {
+        "type": "object",
+        "properties": {
+         "name": {
+          "type": "string"
+         },
+         "narration": {
+          "type": "string"
+         },
+         "point": {
+          "type": "string"
+         },
+         "map": {
+          "type": "object",
+          "properties": {
+           "kind": {
+            "type": "string",
+            "enum": [
+             "graph",
+             "steps",
+             "table"
+            ]
+           },
+           "nodes": {
+            "type": "array",
+            "items": {
+             "type": "object",
+             "properties": {
+              "id": {
+               "type": "string"
+              },
+              "label": {
+               "type": "string"
+              },
+              "stage": {
+               "type": "integer"
+              },
+              "anchor": {
+               "type": "string"
+              }
+             },
+             "required": [
+              "id",
+              "label",
+              "stage",
+              "anchor"
+             ],
+             "additionalProperties": false
+            }
+           },
+           "edges": {
+            "type": "array",
+            "items": {
+             "type": "object",
+             "properties": {
+              "source": {
+               "type": "string"
+              },
+              "target": {
+               "type": "string"
+              }
+             },
+             "required": [
+              "source",
+              "target"
+             ],
+             "additionalProperties": false
+            }
+           },
+           "columns": {
+            "type": "array",
+            "items": {
+             "type": "string"
+            }
+           },
+           "rows": {
+            "type": "array",
+            "items": {
+             "type": "object",
+             "properties": {
+              "cells": {
+               "type": "array",
+               "items": {
+                "type": "string"
+               }
+              },
+              "stage": {
+               "type": "integer"
+              },
+              "anchor": {
+               "type": "string"
+              }
+             },
+             "required": [
+              "cells",
+              "stage",
+              "anchor"
+             ],
+             "additionalProperties": false
+            }
+           }
+          },
+          "required": [
+           "kind",
+           "nodes",
+           "edges",
+           "columns",
+           "rows"
+          ],
+          "additionalProperties": false
+         },
+         "quote": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "name",
+         "narration",
+         "point",
+         "map",
+         "quote"
+        ],
+        "additionalProperties": false
+       },
+       "consequence": {
+        "type": "object",
+        "properties": {
+         "narration": {
+          "type": "string"
+         },
+         "statement": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "narration",
+         "statement"
+        ],
+        "additionalProperties": false
+       }
+      },
+      "required": [
+       "situation",
+       "concept",
+       "consequence"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "closing": {
+     "type": "object",
+     "properties": {
+      "summary": {
+       "type": "string"
+      },
+      "concepts": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "kind": {
+       "type": "string",
+       "enum": [
+        "action",
+        "achievement"
+       ]
+      },
+      "cta": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "summary",
+      "concepts",
+      "kind",
+      "cta"
+     ],
+     "additionalProperties": false
+    }
+   },
+   "required": [
+    "opener",
+    "terms",
+    "cycles",
+    "closing"
+   ],
+   "additionalProperties": false
+  },
+  "site": {
+   "type": "object",
+   "properties": {
+    "opener": {
+     "type": "string"
+    },
+    "terms": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "cycles": {
+     "type": "array",
+     "minItems": 1,
+     "items": {
+      "type": "object",
+      "properties": {
+       "situation": {
+        "type": "object",
+        "properties": {
+         "narration": {
+          "type": "string"
+         },
+         "scene": {
+          "type": "object",
+          "properties": {
+           "mood": {
+            "type": "string",
+            "enum": [
+             "neutral",
+             "puzzled",
+             "focused",
+             "happy"
+            ]
+           },
+           "companion": {
+            "type": "string",
+            "enum": [
+             "none",
+             "robot",
+             "teammate"
+            ]
+           },
+           "pose": {
+            "type": "string",
+            "enum": [
+             "present",
+             "point",
+             "think",
+             "hold",
+             "walk",
+             "cheer"
+            ]
+           },
+           "props": {
+            "type": "array",
+            "items": {
+             "type": "object",
+             "properties": {
+              "id": {
+               "type": "string",
+               "enum": [
+                "tree",
+                "wind_turbine",
+                "solar_panel",
+                "bricks",
+                "sprout"
+               ]
+              },
+              "state": {
+               "type": "string",
+               "enum": [
+                "bare",
+                "leafy",
+                "fallen",
+                "still",
+                "spinning",
+                "broken",
+                "idle",
+                "charging",
+                "cracked",
+                "half",
+                "built",
+                "collapsed",
+                "seed",
+                "grown",
+                "wilted"
+               ]
+              },
+              "label": {
+               "type": "string"
+              }
+             },
+             "required": [
+              "id",
+              "state",
+              "label"
+             ],
+             "additionalProperties": false
+            }
+           }
+          },
+          "required": [
+           "mood",
+           "companion",
+           "props"
+          ],
+          "additionalProperties": false
+         }
+        },
+        "required": [
+         "narration",
+         "scene"
+        ],
+        "additionalProperties": false
+       },
+       "concept": {
+        "type": "object",
+        "properties": {
+         "name": {
+          "type": "string"
+         },
+         "narration": {
+          "type": "string"
+         },
+         "point": {
+          "type": "string"
+         },
+         "map": {
+          "type": "object",
+          "properties": {
+           "kind": {
+            "type": "string",
+            "enum": [
+             "graph",
+             "steps",
+             "table"
+            ]
+           },
+           "nodes": {
+            "type": "array",
+            "items": {
+             "type": "object",
+             "properties": {
+              "id": {
+               "type": "string"
+              },
+              "label": {
+               "type": "string"
+              },
+              "stage": {
+               "type": "integer"
+              },
+              "anchor": {
+               "type": "string"
+              }
+             },
+             "required": [
+              "id",
+              "label",
+              "stage",
+              "anchor"
+             ],
+             "additionalProperties": false
+            }
+           },
+           "edges": {
+            "type": "array",
+            "items": {
+             "type": "object",
+             "properties": {
+              "source": {
+               "type": "string"
+              },
+              "target": {
+               "type": "string"
+              }
+             },
+             "required": [
+              "source",
+              "target"
+             ],
+             "additionalProperties": false
+            }
+           },
+           "columns": {
+            "type": "array",
+            "items": {
+             "type": "string"
+            }
+           },
+           "rows": {
+            "type": "array",
+            "items": {
+             "type": "object",
+             "properties": {
+              "cells": {
+               "type": "array",
+               "items": {
+                "type": "string"
+               }
+              },
+              "stage": {
+               "type": "integer"
+              },
+              "anchor": {
+               "type": "string"
+              }
+             },
+             "required": [
+              "cells",
+              "stage",
+              "anchor"
+             ],
+             "additionalProperties": false
+            }
+           }
+          },
+          "required": [
+           "kind",
+           "nodes",
+           "edges",
+           "columns",
+           "rows"
+          ],
+          "additionalProperties": false
+         },
+         "quote": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "name",
+         "narration",
+         "point",
+         "map",
+         "quote"
+        ],
+        "additionalProperties": false
+       },
+       "consequence": {
+        "type": "object",
+        "properties": {
+         "narration": {
+          "type": "string"
+         },
+         "statement": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "narration",
+         "statement"
+        ],
+        "additionalProperties": false
+       }
+      },
+      "required": [
+       "situation",
+       "concept",
+       "consequence"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "closing": {
+     "type": "object",
+     "properties": {
+      "summary": {
+       "type": "string"
+      },
+      "concepts": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "kind": {
+       "type": "string",
+       "enum": [
+        "action",
+        "achievement"
+       ]
+      },
+      "cta": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "summary",
+      "concepts",
+      "kind",
+      "cta"
+     ],
+     "additionalProperties": false
+    }
+   },
+   "required": [
+    "opener",
+    "terms",
+    "cycles",
+    "closing"
+   ],
+   "additionalProperties": false
+  },
+  "generic": {
+   "type": "object",
+   "properties": {
+    "opener": {
+     "type": "string"
+    },
+    "terms": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "cycles": {
+     "type": "array",
+     "minItems": 1,
+     "items": {
+      "type": "object",
+      "properties": {
+       "situation": {
+        "type": "object",
+        "properties": {
+         "narration": {
+          "type": "string"
+         },
+         "scene": {
+          "type": "object",
+          "properties": {
+           "mood": {
+            "type": "string",
+            "enum": [
+             "neutral",
+             "puzzled",
+             "focused",
+             "happy"
+            ]
+           },
+           "companion": {
+            "type": "string",
+            "enum": [
+             "none",
+             "robot",
+             "teammate"
+            ]
+           },
+           "pose": {
+            "type": "string",
+            "enum": [
+             "present",
+             "point",
+             "think",
+             "hold",
+             "walk",
+             "cheer"
+            ]
+           },
+           "props": {
+            "type": "array",
+            "items": {
+             "type": "object",
+             "properties": {
+              "id": {
+               "type": "string",
+               "enum": [
+                "box",
+                "lamp",
+                "clock",
+                "scale",
+                "sign"
+               ]
+              },
+              "state": {
+               "type": "string",
+               "enum": [
+                "closed",
+                "open",
+                "crushed",
+                "off",
+                "on",
+                "broken",
+                "early",
+                "late",
+                "balanced",
+                "tipped",
+                "overloaded",
+                "ok",
+                "failed",
+                "warning"
+               ]
+              },
+              "label": {
+               "type": "string"
+              }
+             },
+             "required": [
+              "id",
+              "state",
+              "label"
+             ],
+             "additionalProperties": false
+            }
+           }
+          },
+          "required": [
+           "mood",
+           "companion",
+           "props"
+          ],
+          "additionalProperties": false
+         }
+        },
+        "required": [
+         "narration",
+         "scene"
+        ],
+        "additionalProperties": false
+       },
+       "concept": {
+        "type": "object",
+        "properties": {
+         "name": {
+          "type": "string"
+         },
+         "narration": {
+          "type": "string"
+         },
+         "point": {
+          "type": "string"
+         },
+         "map": {
+          "type": "object",
+          "properties": {
+           "kind": {
+            "type": "string",
+            "enum": [
+             "graph",
+             "steps",
+             "table"
+            ]
+           },
+           "nodes": {
+            "type": "array",
+            "items": {
+             "type": "object",
+             "properties": {
+              "id": {
+               "type": "string"
+              },
+              "label": {
+               "type": "string"
+              },
+              "stage": {
+               "type": "integer"
+              },
+              "anchor": {
+               "type": "string"
+              }
+             },
+             "required": [
+              "id",
+              "label",
+              "stage",
+              "anchor"
+             ],
+             "additionalProperties": false
+            }
+           },
+           "edges": {
+            "type": "array",
+            "items": {
+             "type": "object",
+             "properties": {
+              "source": {
+               "type": "string"
+              },
+              "target": {
+               "type": "string"
+              }
+             },
+             "required": [
+              "source",
+              "target"
+             ],
+             "additionalProperties": false
+            }
+           },
+           "columns": {
+            "type": "array",
+            "items": {
+             "type": "string"
+            }
+           },
+           "rows": {
+            "type": "array",
+            "items": {
+             "type": "object",
+             "properties": {
+              "cells": {
+               "type": "array",
+               "items": {
+                "type": "string"
+               }
+              },
+              "stage": {
+               "type": "integer"
+              },
+              "anchor": {
+               "type": "string"
+              }
+             },
+             "required": [
+              "cells",
+              "stage",
+              "anchor"
+             ],
+             "additionalProperties": false
+            }
+           }
+          },
+          "required": [
+           "kind",
+           "nodes",
+           "edges",
+           "columns",
+           "rows"
+          ],
+          "additionalProperties": false
+         },
+         "quote": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "name",
+         "narration",
+         "point",
+         "map",
+         "quote"
+        ],
+        "additionalProperties": false
+       },
+       "consequence": {
+        "type": "object",
+        "properties": {
+         "narration": {
+          "type": "string"
+         },
+         "statement": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "narration",
+         "statement"
+        ],
+        "additionalProperties": false
+       }
+      },
+      "required": [
+       "situation",
+       "concept",
+       "consequence"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "closing": {
+     "type": "object",
+     "properties": {
+      "summary": {
+       "type": "string"
+      },
+      "concepts": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "kind": {
+       "type": "string",
+       "enum": [
+        "action",
+        "achievement"
+       ]
+      },
+      "cta": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "summary",
+      "concepts",
+      "kind",
+      "cta"
+     ],
+     "additionalProperties": false
+    }
+   },
+   "required": [
+    "opener",
+    "terms",
+    "cycles",
+    "closing"
+   ],
+   "additionalProperties": false
+  }
+ },
+ "video_script_sent_office_4min": {
+  "min_cycles": 6,
+  "max_cycles": 21,
+  "schema": {
+   "type": "object",
+   "properties": {
+    "opener": {
+     "type": "string"
+    },
+    "terms": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "cycles": {
+     "type": "array",
+     "minItems": 6,
+     "items": {
+      "type": "object",
+      "properties": {
+       "situation": {
+        "type": "object",
+        "properties": {
+         "narration": {
+          "type": "string"
+         },
+         "scene": {
+          "type": "object",
+          "properties": {
+           "mood": {
+            "type": "string",
+            "enum": [
+             "neutral",
+             "puzzled",
+             "focused",
+             "happy"
+            ]
+           },
+           "companion": {
+            "type": "string",
+            "enum": [
+             "none",
+             "robot",
+             "teammate"
+            ]
+           },
+           "pose": {
+            "type": "string",
+            "enum": [
+             "present",
+             "point",
+             "think",
+             "hold",
+             "walk",
+             "cheer"
+            ]
+           },
+           "props": {
+            "type": "array",
+            "items": {
+             "type": "object",
+             "properties": {
+              "id": {
+               "type": "string",
+               "enum": [
+                "computer",
+                "papers",
+                "chart",
+                "phone",
+                "server"
+               ]
+              },
+              "state": {
+               "type": "string",
+               "enum": [
+                "off",
+                "on",
+                "crashed",
+                "draft",
+                "approved",
+                "rejected",
+                "up",
+                "down",
+                "soaring",
+                "idle",
+                "ringing",
+                "missed",
+                "ok",
+                "failed",
+                "overloaded"
+               ]
+              },
+              "label": {
+               "type": "string"
+              }
+             },
+             "required": [
+              "id",
+              "state",
+              "label"
+             ],
+             "additionalProperties": false
+            }
+           },
+           "panel": {
+            "type": "object",
+            "properties": {
+             "kind": {
+              "type": "string",
+              "enum": [
+               "tasks",
+               "code",
+               "result",
+               "message",
+               "review"
+              ]
+             },
+             "title": {
+              "type": "string"
+             },
+             "items": {
+              "type": "array",
+              "items": {
+               "type": "object",
+               "properties": {
+                "text": {
+                 "type": "string"
+                },
+                "state": {
+                 "type": "string",
+                 "enum": [
+                  "done",
+                  "failed",
+                  "pending"
+                 ]
+                }
+               },
+               "required": [
+                "text",
+                "state"
+               ],
+               "additionalProperties": false
+              }
+             },
+             "lines": {
+              "type": "array",
+              "items": {
+               "type": "string"
+              }
+             },
+             "outcome": {
+              "type": "string",
+              "enum": [
+               "success",
+               "failure",
+               "warning"
+              ]
+             },
+             "text": {
+              "type": "string"
+             }
+            },
+            "required": [
+             "kind",
+             "title",
+             "items",
+             "lines",
+             "outcome",
+             "text"
+            ],
+            "additionalProperties": false
+           }
+          },
+          "required": [
+           "mood",
+           "companion",
+           "props"
+          ],
+          "additionalProperties": false
+         }
+        },
+        "required": [
+         "narration",
+         "scene"
+        ],
+        "additionalProperties": false
+       },
+       "concept": {
+        "type": "object",
+        "properties": {
+         "name": {
+          "type": "string"
+         },
+         "narration": {
+          "type": "string"
+         },
+         "point": {
+          "type": "string"
+         },
+         "map": {
+          "type": "object",
+          "properties": {
+           "kind": {
+            "type": "string",
+            "enum": [
+             "graph",
+             "steps",
+             "table"
+            ]
+           },
+           "nodes": {
+            "type": "array",
+            "items": {
+             "type": "object",
+             "properties": {
+              "id": {
+               "type": "string"
+              },
+              "label": {
+               "type": "string"
+              },
+              "stage": {
+               "type": "integer"
+              },
+              "anchor": {
+               "type": "string"
+              }
+             },
+             "required": [
+              "id",
+              "label",
+              "stage",
+              "anchor"
+             ],
+             "additionalProperties": false
+            }
+           },
+           "edges": {
+            "type": "array",
+            "items": {
+             "type": "object",
+             "properties": {
+              "source": {
+               "type": "string"
+              },
+              "target": {
+               "type": "string"
+              }
+             },
+             "required": [
+              "source",
+              "target"
+             ],
+             "additionalProperties": false
+            }
+           },
+           "columns": {
+            "type": "array",
+            "items": {
+             "type": "string"
+            }
+           },
+           "rows": {
+            "type": "array",
+            "items": {
+             "type": "object",
+             "properties": {
+              "cells": {
+               "type": "array",
+               "items": {
+                "type": "string"
+               }
+              },
+              "stage": {
+               "type": "integer"
+              },
+              "anchor": {
+               "type": "string"
+              }
+             },
+             "required": [
+              "cells",
+              "stage",
+              "anchor"
+             ],
+             "additionalProperties": false
+            }
+           }
+          },
+          "required": [
+           "kind",
+           "nodes",
+           "edges",
+           "columns",
+           "rows"
+          ],
+          "additionalProperties": false
+         },
+         "quote": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "name",
+         "narration",
+         "point",
+         "map",
+         "quote"
+        ],
+        "additionalProperties": false
+       },
+       "consequence": {
+        "type": "object",
+        "properties": {
+         "narration": {
+          "type": "string"
+         },
+         "statement": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "narration",
+         "statement"
+        ],
+        "additionalProperties": false
+       }
+      },
+      "required": [
+       "situation",
+       "concept",
+       "consequence"
+      ],
+      "additionalProperties": false
+     },
+     "maxItems": 21
+    },
+    "closing": {
+     "type": "object",
+     "properties": {
+      "summary": {
+       "type": "string"
+      },
+      "concepts": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "kind": {
+       "type": "string",
+       "enum": [
+        "action",
+        "achievement"
+       ]
+      },
+      "cta": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "summary",
+      "concepts",
+      "kind",
+      "cta"
+     ],
+     "additionalProperties": false
+    }
+   },
+   "required": [
+    "opener",
+    "terms",
+    "cycles",
+    "closing"
+   ],
+   "additionalProperties": false
+  }
+ }
+}

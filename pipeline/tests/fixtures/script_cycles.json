@@ -1,0 +1,165 @@
+{
+  "opener": "¿Y si la prueba que todavía no existe fuera lo primero que escribes?",
+  "terms": ["test-first", "commit"],
+  "cycles": [
+    {
+      "situation": {
+        "narration": "Imagina que cambias una función y, para saber si funciona, abres la aplicación y la pruebas a mano cada vez.",
+        "scene": {"mood": "puzzled", "companion": "none", "pose": "think", "props": [{"id": "box", "state": "open", "label": "Tu cambio"}, {"id": "clock", "state": "late", "label": "Pruebas a mano"}]}
+      },
+      "concept": {
+        "name": "Desarrollo guiado por pruebas",
+        "narration": "Eso tiene un nombre: el desarrollo guiado por pruebas, o test-first, es decir, primero la prueba. Empiezas con una prueba que falla, porque describe lo que todavía no existe. Después escribes el código mínimo que la hace pasar. Y al final mejoras ese código sin romper la prueba, que te avisa si algo se rompe. Así cada cambio llega con su evidencia, y no con tu memoria.",
+        "point": "Primero la prueba que falla, luego el código que la pasa",
+        "map": {"kind": "graph", "nodes": [{"id": "n1", "label": "Prueba que falla", "stage": 1, "anchor": "una prueba que falla"}, {"id": "n2", "label": "Código mínimo", "stage": 2, "anchor": "el código mínimo"}, {"id": "n3", "label": "Mejora segura", "stage": 3, "anchor": "mejoras ese código"}], "edges": [{"source": "n1", "target": "n2"}, {"source": "n2", "target": "n3"}], "columns": [], "rows": []},
+        "quote": "Tests come first in this guide"
+      },
+      "consequence": {
+        "narration": "Pero si solo tú corres esas pruebas, un día alguien olvida correrlas y el error llega igual.",
+        "statement": "Si nadie corre las pruebas, el error llega igual"
+      }
+    },
+    {
+      "situation": {
+        "narration": "Entonces haces que una máquina corra todas las pruebas cada vez que alguien sube un cambio.",
+        "scene": {"mood": "focused", "companion": "robot", "props": [{"id": "sign", "state": "ok", "label": "Pruebas automáticas"}, {"id": "lamp", "state": "on", "label": "Cada cambio"}]}
+      },
+      "concept": {
+        "name": "Integración continua",
+        "narration": "Esa máquina es la integración continua, o CI, Continuous Integration, es decir, integración continua del código. Compara dos formas de trabajar. A mano, cada persona decide cuándo probar y nadie ve el resultado. Con CI, cada cambio dispara las pruebas y todo el equipo ve si pasan. El error aparece minutos después de escribirlo, no semanas.",
+        "point": "Un servidor corre las pruebas de cada cambio y avisa",
+        "map": {"kind": "table", "nodes": [], "edges": [], "columns": ["Forma", "Quién prueba"], "rows": [{"cells": ["A mano", "Cada persona"], "stage": 1, "anchor": "A mano"}, {"cells": ["Con CI", "Una máquina"], "stage": 2, "anchor": "Con CI"}]},
+        "quote": ""
+      },
+      "consequence": {
+        "narration": "Pero si las pruebas tardan media hora, dejas de esperar el resultado y subes cambios a ciegas.",
+        "statement": "Pruebas lentas, cambios a ciegas"
+      }
+    },
+    {
+      "situation": {
+        "narration": "Así que separas las pruebas rápidas de las lentas, y corres primero las que tardan segundos.",
+        "scene": {"mood": "focused", "companion": "none", "props": [{"id": "scale", "state": "tipped", "label": "Rápidas primero"}, {"id": "clock", "state": "early", "label": "Segundos"}]}
+      },
+      "concept": {
+        "name": "Pirámide de pruebas",
+        "narration": "Eso se llama la pirámide de pruebas: en la base van muchas pruebas pequeñas y rápidas, y arriba pocas pruebas grandes y lentas.",
+        "point": "Muchas pruebas pequeñas y rápidas, pocas grandes y lentas",
+        "map": {"kind": "graph", "nodes": [], "edges": [], "columns": [], "rows": []},
+        "quote": ""
+      },
+      "consequence": {
+        "narration": "Pero una prueba rápida que pasa no te dice si cerraste lo que prometiste.",
+        "statement": "Una prueba que pasa no cierra una promesa"
+      }
+    },
+    {
+      "situation": {
+        "narration": "Entonces escribes antes de empezar qué tiene que pasar para dar el trabajo por terminado.",
+        "scene": {"mood": "neutral", "companion": "teammate", "pose": "present", "props": [{"id": "box", "state": "closed", "label": "Criterios"}, {"id": "sign", "state": "ok", "label": "Terminado"}]}
+      },
+      "concept": {
+        "name": "Criterio de aceptación",
+        "narration": "Eso es un criterio de aceptación: una condición concreta y comprobable. Si la prueba del criterio pasa, el trabajo está hecho; si no, todavía no.",
+        "point": "Una condición comprobable que dice cuándo el trabajo está hecho",
+        "map": {"kind": "graph", "nodes": [], "edges": [], "columns": [], "rows": []},
+        "quote": "every change keeps its evidence"
+      },
+      "consequence": {
+        "narration": "Pero si nadie guarda esa prueba, un mes después no puedes demostrar que el criterio se cumplió.",
+        "statement": "Sin la prueba guardada, nada demuestra el criterio"
+      }
+    },
+    {
+      "situation": {
+        "narration": "Así que guardas, junto a cada cambio, la salida de la prueba que lo cerró.",
+        "scene": {"mood": "happy", "companion": "none", "props": [{"id": "box", "state": "closed", "label": "Evidencia"}, {"id": "sign", "state": "ok", "label": "Prueba pasada"}]}
+      },
+      "concept": {
+        "name": "Evidencia",
+        "narration": "Esa salida guardada es la evidencia: el registro que demuestra, sin depender de nadie, que el criterio se cumplió en ese cambio.",
+        "point": "El registro que prueba que un criterio se cumplió",
+        "map": {"kind": "graph", "nodes": [], "edges": [], "columns": [], "rows": []},
+        "quote": ""
+      },
+      "consequence": {
+        "narration": "Pero si cualquiera puede cambiar el código sin revisarlo, la evidencia llega tarde a los errores de diseño.",
+        "statement": "Sin revisión, el diseño falla antes de la evidencia"
+      }
+    },
+    {
+      "situation": {
+        "narration": "Entonces pides que otra persona lea cada cambio antes de unirlo al proyecto.",
+        "scene": {"mood": "focused", "companion": "teammate", "pose": "point", "props": [{"id": "lamp", "state": "on", "label": "Revisión"}, {"id": "sign", "state": "failed", "label": "Falta un caso de error"}]}
+      },
+      "concept": {
+        "name": "Revisión de código",
+        "narration": "Esa lectura es la revisión de código, y sigue unos pasos. Primero abres una solicitud con tu cambio. Luego alguien lo revisa y deja comentarios. Corriges lo que te pidieron. Y solo entonces el cambio se une al proyecto con un commit, es decir, el registro del cambio.",
+        "point": "Otra persona lee el cambio antes de unirlo",
+        "map": {"kind": "steps", "nodes": [{"id": "s1", "label": "Abrir la solicitud", "stage": 1, "anchor": "abres una solicitud"}, {"id": "s2", "label": "Revisar", "stage": 2, "anchor": "lo revisa"}, {"id": "s3", "label": "Corregir", "stage": 3, "anchor": "Corriges"}, {"id": "s4", "label": "Unir el cambio", "stage": 4, "anchor": "se une"}], "edges": [], "columns": [], "rows": []},
+        "quote": ""
+      },
+      "consequence": {
+        "narration": "Pero cuando una sola persona revisa todo, se vuelve el cuello de botella del equipo.",
+        "statement": "Un solo revisor frena a todo el equipo"
+      }
+    },
+    {
+      "situation": {
+        "narration": "Así que repartes el proyecto en partes y cada una tiene a alguien a cargo.",
+        "scene": {"mood": "neutral", "companion": "none", "props": [{"id": "box", "state": "open", "label": "Interfaz"}, {"id": "scale", "state": "balanced", "label": "Datos y pagos"}]}
+      },
+      "concept": {
+        "name": "Dueño único",
+        "narration": "Esa persona es el dueño único de su parte: decide sobre ella y revisa sus cambios, así nadie carga con todo.",
+        "point": "Cada parte tiene una sola persona responsable",
+        "map": {"kind": "graph", "nodes": [], "edges": [], "columns": [], "rows": []},
+        "quote": ""
+      },
+      "consequence": {
+        "narration": "Pero si el dueño se va de vacaciones, los cambios de su parte se quedan esperando.",
+        "statement": "Sin su dueño, una parte se detiene"
+      }
+    },
+    {
+      "situation": {
+        "narration": "Entonces nombras a una segunda persona que conoce esa parte y puede revisar en su lugar.",
+        "scene": {"mood": "happy", "companion": "teammate", "props": [{"id": "sign", "state": "ok", "label": "Cambio revisado"}, {"id": "lamp", "state": "on", "label": "Suplente"}]}
+      },
+      "concept": {
+        "name": "Suplente",
+        "narration": "Esa segunda persona es el suplente: conoce la parte, tiene permiso para revisar y evita que el trabajo se detenga cuando el dueño no está.",
+        "point": "Una segunda persona que revisa cuando el dueño no está",
+        "map": {"kind": "graph", "nodes": [], "edges": [], "columns": [], "rows": []},
+        "quote": ""
+      },
+      "consequence": {
+        "narration": "Pero cuantas más personas revisan, más fácil es que cada una aplique reglas distintas.",
+        "statement": "Más revisores, más reglas distintas"
+      }
+    },
+    {
+      "situation": {
+        "narration": "Así que escribes las reglas de revisión en un documento que todos leen.",
+        "scene": {"mood": "focused", "companion": "none", "pose": "hold", "props": [{"id": "box", "state": "closed", "label": "Reglas de revisión"}, {"id": "lamp", "state": "on", "label": "Guía"}]}
+      },
+      "concept": {
+        "name": "Guía de estilo",
+        "narration": "Ese documento es la guía de estilo: las reglas escritas que todo el equipo aplica igual, para que dos revisiones del mismo cambio lleguen a lo mismo.",
+        "point": "Las reglas escritas que todo el equipo aplica al revisar",
+        "map": {"kind": "graph", "nodes": [], "edges": [], "columns": [], "rows": []},
+        "quote": ""
+      },
+      "consequence": {
+        "narration": "Pero una guía que nadie actualiza termina describiendo un proyecto que ya no existe.",
+        "statement": "Una guía sin actualizar describe otro proyecto"
+      }
+    }
+  ],
+  "closing": {
+    "summary": "Empezaste con una prueba a mano y terminaste con un equipo que se cuida solo: el desarrollo guiado por pruebas, la integración continua, el criterio de aceptación, la evidencia, la revisión de código y la guía de estilo.",
+    "concepts": ["Desarrollo guiado por pruebas", "Integración continua", "Criterio de aceptación", "Evidencia", "Revisión de código", "Guía de estilo"],
+    "kind": "action",
+    "cta": "Elige hoy una función sin prueba y escribe la prueba que falla antes de tocarla."
+  }
+}
