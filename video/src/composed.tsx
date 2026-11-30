@@ -20,22 +20,31 @@ const standing = (from: number, to: number, x: number, scale = 1): Stand => ({ f
 
 const LEFT = { x: 90, y: 120, width: 770, height: 820 };
 const RIGHT = { x: 1060, y: 120, width: 770, height: 820 };
-const TOP_BAND = { x: 90, y: 150, width: 1740, height: 320 };
 const BOTTOM_BAND = { x: 90, y: 570, width: 1740, height: 360 };
+// Two or three panels side by side use the frame's width: a small outer margin and a narrow gap, so
+// the cards inside draw larger than the sketches' proportions would allow.
+const OUTER = 40;
+const columns = (count: number, gap: number) => {
+  const width = Math.floor((1920 - 2 * OUTER - (count - 1) * gap) / count);
+  return Array.from({ length: count }, (_, n) => ({ x: OUTER + n * (width + gap), y: 80, width, height: 920 }));
+};
 
 export const LAYOUTS: Record<ComposedLayout, { boxes: Box[]; stand: Stand | null }> = {
   // ponytail: the figure shrinks to 0.75 under the top band; a stage that knows the free region would replace this.
-  "band-top": { boxes: [TOP_BAND], stand: standing(0, 1920, 1010, 0.75) },
+  "band-top": { boxes: [{ x: OUTER, y: 60, width: 1920 - 2 * OUTER, height: 420 }], stand: standing(0, 1920, 1010, 0.75) },
   "band-bottom": { boxes: [BOTTOM_BAND], stand: null },
   "panel-left": { boxes: [LEFT], stand: standing(900, 1920, 1070) },
   "panel-right": { boxes: [RIGHT], stand: standing(0, 1020, 780) },
-  "columns-2": { boxes: [LEFT, RIGHT], stand: null },
+  "columns-2": { boxes: columns(2, 32), stand: null },
   full: { boxes: [{ x: 90, y: 170, width: 1740, height: 760 }], stand: null },
-  "bands-2": { boxes: [TOP_BAND, BOTTOM_BAND], stand: null },
-  "columns-3": {
-    boxes: [0, 1, 2].map((n) => ({ x: 90 + n * 640, y: 115, width: 460, height: 820 })),
+  "bands-2": {
+    boxes: [
+      { x: OUTER, y: 60, width: 1920 - 2 * OUTER, height: 440 },
+      { x: OUTER, y: 530, width: 1920 - 2 * OUTER, height: 470 },
+    ],
     stand: null,
   },
+  "columns-3": { boxes: columns(3, 28), stand: null },
 };
 
 // A panel comes into focus over this many frames, and is dimmed to this opacity before.
@@ -102,18 +111,21 @@ const Backdrop = ({ shot, frame, fps }: { shot: ComposedShot; frame: number; fps
 };
 
 // A card is fit as if it were about CARD.width x CARD.height (most cards' full-frame size), at least
-// MIN_SCALE so its text stays readable (body text 44 to 54 px becomes 20 to 24 px), never wider than
-// CARD.width, centred in a box of the panel's shape.
+// MIN_SCALE so its text stays readable (body text 50 px becomes 28 px), never wider than CARD.width,
+// centred in a box of the panel's shape.
 const CARD = { width: 1500, height: 620 };
-const MIN_SCALE = 0.45;
+export const MIN_SCALE = 0.56;
 const MAX_SCALE = 0.8;
-const PAD = 70;
+const PAD = 40;
+
+/** The share of its full-frame size a card is drawn at in this box. */
+export const cardScale = (box: Box) => Math.min(MAX_SCALE, Math.max(MIN_SCALE, Math.min(box.width / CARD.width, box.height / CARD.height)));
 
 /** One slide inside its panel box, at a contained scale. Alone it reveals by parts; with others it appears at once. */
 const Slide = ({ panel, box, alone, frame, fps }: { panel: ComposedPanel; box: Box; alone: boolean; frame: number; fps: number }) => {
   const reveals = alone ? panel.reveals : panel.reveals.map(() => 0);
   if ("card" in panel) {
-    const scale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, Math.min(box.width / CARD.width, box.height / CARD.height)));
+    const scale = cardScale(box);
     const width = box.width / scale;
     const height = box.height / scale;
     return (

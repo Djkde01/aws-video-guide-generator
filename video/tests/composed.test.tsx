@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import anecdote from "../fixtures/anecdote.props.json";
 import { CardView } from "../src/cards";
-import { focusTimes, LAYOUTS, litAt, panelsOf } from "../src/composed";
+import { cardScale, focusTimes, LAYOUTS, litAt, MIN_SCALE, panelsOf } from "../src/composed";
 import type { Card, ComposedLayout, ComposedPanel, RenderProps } from "../src/props";
 import { SceneView } from "../src/scenes";
 
@@ -40,6 +40,24 @@ describe("composed layouts", () => {
     boxes.forEach((a, i) => boxes.slice(i + 1).forEach((b) => expect(meets(a, b)).toBe(false)));
     // Where the figure stands is clear of every panel, from the panel's side or below it.
     if (stand) for (const box of boxes) expect(stand.to <= box.x || stand.from >= box.x + box.width || stand.top >= box.y + box.height).toBe(true);
+  });
+});
+
+describe("columns", () => {
+  it.each([["columns-2"], ["columns-3"]] as [ComposedLayout][])("%s spans the frame with a narrow gap, so its cards draw large", (name) => {
+    const { boxes } = LAYOUTS[name];
+    expect(boxes[0].x).toBeLessThanOrEqual(48);
+    expect(1920 - (boxes.at(-1)!.x + boxes.at(-1)!.width)).toBeLessThanOrEqual(48);
+    boxes.slice(1).forEach((box, n) => {
+      const gap = box.x - (boxes[n].x + boxes[n].width);
+      expect(gap).toBeGreaterThanOrEqual(24);
+      expect(gap).toBeLessThanOrEqual(32);
+    });
+    // Body text of 50 px at full frame draws at 28 px or more.
+    for (const box of boxes) expect(50 * cardScale(box)).toBeGreaterThanOrEqual(28);
+  });
+  it("draws every card in every layout at the smallest readable scale or more", () => {
+    for (const { boxes } of Object.values(LAYOUTS)) for (const box of boxes) expect(cardScale(box)).toBeGreaterThanOrEqual(MIN_SCALE);
   });
 });
 
