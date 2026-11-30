@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds the web app against the deployed API and uploads it to the site bucket.
-# Run after `cdk deploy`, with the authorized profile: AWS_PROFILE=video-guide scripts/deploy-web.sh
+# Run after `cdk deploy`, with the authorized profile: AWS_PROFILE="$AWS_PROFILE" scripts/deploy-web.sh
 set -euo pipefail
 
 : "${AWS_PROFILE:?set AWS_PROFILE to the profile the owner authorized}"

@@ -188,3 +188,21 @@ def test_the_status_route_hides_progress_it_cannot_read(s3, states):  # noqa: F8
 
     assert result["progress"] is None
     assert result["status"] == "RUNNING"
+
+
+def test_evidence_the_evaluator_wrote_never_reaches_the_report():
+    generation = "a" * 32
+    review = {
+        "passed": False,
+        "score": {"met": 1, "total": 4},
+        "criteria": [{"id": "topic_in_document", "video": 1, "evidence": "MODEL-TEXT", "met": 0}],
+    }
+    video = {"video_id": f"{generation}-1", "title": "T", "position": 1}
+    fragments = {
+        f"documents/{generation}/meta/plan.json": {"data": {"videos": [video], "evaluator": review}},
+        f"videos/{generation}-1/meta/script.json": {"data": {"evaluator": review}},
+    }
+
+    for status in ("RUNNING", "FAILED"):
+        said = progress.report(generation, set(fragments), fragments.__getitem__, status, "X")
+        assert "MODEL-TEXT" not in json.dumps(said)

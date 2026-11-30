@@ -49,7 +49,7 @@ Each Lambda gets its own role with only what its step needs:
 | RenderProps (Assemble) | Read `videos/*/script.json`, `timing.json` and `layout.json`, write `videos/*/render-props.json` and `videos/*/meta/assemble.json` |
 | Render (Node, Remotion) | Read `videos/*/render-props.json`, write `videos/*/chunks/*`, read and write spend records |
 | Concat (Node, Render image) | Read `videos/*/render-props.json`, `videos/*/chunks/*` and `videos/*/audio/*`, list `videos/*/chunks/`, write `videos/*/video.mp4` and `videos/*/meta/concat.json`, read and write spend records |
-| API | Write `uploads/*`; read `videos/*/metadata.json`, `videos/*/video.mp4`, `videos/*/meta/*.json` and `documents/*/meta/*.json`; list `uploads/`, `videos/` and `costs/`; start and read the workflow's executions; read the access code |
+| API | Write `uploads/*`; read `videos/*/metadata.json`, `videos/*/video.mp4`, `videos/*/meta/*.json` and `documents/*/meta/*.json`; list `uploads/`, `videos/`, `costs/` and `documents/*/meta/`; start and read the workflow's executions; read the access code |
 
 Reading spend records is listing `costs/`, because each record holds its amount in its key. A policy cannot name the video a run is for, so `*` in a key pattern stands for any document or video id: a stage's role reaches the same file of every video, never another stage's file. Concat lists any video's chunks for the same reason. Every grant, and the boundary's room for it, is asserted in `infra/test/iam-policies.test.ts`.
 
