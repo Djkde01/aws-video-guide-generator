@@ -1,7 +1,7 @@
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { GenerationStatus, Progress, ProgressStep } from "../api";
-import { elapsedSeconds, nextProgress, scoreText, stepDetail } from "./progress";
+import { afterPoll, connection, elapsedSeconds, FRESH_POLLING, nextProgress, scoreText, stepDetail, stopReason } from "./progress";
 import { ProgressView } from "./ProgressPage";
 
 const step = (fields: Partial<ProgressStep>): ProgressStep => ({
@@ -42,8 +42,15 @@ const generation = (fields: Partial<GenerationStatus>): GenerationStatus => ({
   ...fields,
 });
 
-const view = (fields: Partial<GenerationStatus>, progress: Progress | null, now = Date.parse("2026-11-28T10:02:27Z")) =>
-  renderToString(<ProgressView generation={generation(fields)} progress={progress} now={now} error="" />);
+const view = (
+  fields: Partial<GenerationStatus>,
+  progress: Progress | null,
+  now = Date.parse("2026-11-28T10:02:27Z"),
+  link: ReturnType<typeof connection> = "ok",
+) =>
+  renderToString(
+    <ProgressView generation={generation(fields)} progress={progress} now={now} connection={link} onRetry={() => {}} />,
+  );
 
 describe("elapsedSeconds", () => {
   it("counts from the start to now while running", () => {
@@ -82,9 +89,11 @@ describe("stepDetail", () => {
     expect(
       stepDetail(step({ label: "Rendering the video", message: "Rendering the video, 2 of 4 chunks done" })),
     ).toBe("Running · 2 of 4 chunks done");
-    expect(stepDetail(step({ state: "failed", message: "Recording the narration failed (ValueError)" }))).toBe(
-      "Failed · Recording the narration failed (ValueError)",
-    );
+  });
+
+  it("names a failed or stopped step's state only, never the workflow's error", () => {
+    expect(stepDetail(step({ state: "failed", message: "Recording the narration failed (States.TaskFailed)" }))).toBe("Failed");
+    expect(stepDetail(step({ state: "stopped", message: "Recording the narration stopped (States.TaskFailed)" }))).toBe("Stopped");
   });
 });
 
@@ -127,21 +136,53 @@ describe("ProgressView", () => {
     expect(view({ status: "SUCCEEDED", stopped_at: "2026-11-28T10:09:00+00:00" }, { ...RUNNING, percent: 100 })).toContain("<h2>Done</h2>");
   });
 
-  it("shows no percent and no bar once stopped, with the failed step and the error", () => {
+  it("shows no percent and no bar once stopped, with the failed step in plain words", () => {
     const failed: Progress = {
       ...RUNNING,
       percent: null,
-      message: "Recording the narration failed (ValueError)",
-      steps: [step({ state: "failed", message: "Recording the narration failed (ValueError)" })],
-      videos: [{ ...RUNNING.videos[0], percent: null }],
+      message: "Recording the narration failed (States.TaskFailed)",
+      steps: [step({ state: "failed", message: "Recording the narration failed (States.TaskFailed)" })],
+      videos: [{ ...RUNNING.videos[0], percent: null, message: "Recording the narration stopped (States.TaskFailed)" }],
     };
-    const html = view({ status: "FAILED", error: "ValueError", stopped_at: "2026-11-28T10:01:00+00:00" }, failed);
+    const html = view({ status: "FAILED", error: "States.TaskFailed", stopped_at: "2026-11-28T10:01:00+00:00" }, failed);
     expect(html).not.toContain("progressbar");
     expect(html).not.toContain("About");
     expect(html).toContain("Generation stopped");
-    expect(html).toContain("Failed · Recording the narration failed (ValueError)");
-    expect(html).toContain("The generation failed (ValueError).");
+    expect(html).toContain("The narration could not be recorded, so the generation stopped.");
+    expect(html).toContain("Videos that finished are still available.");
+    expect(html).toContain("Upload the document again");
+    expect(html).toContain("Go to your videos");
+    expect(html).toContain("Stopped");
+    expect(html).not.toContain("States.");
     expect(html).toContain("Elapsed 1:00");
+  });
+
+  it("keeps a finished video ready and playable once the generation stopped", () => {
+    const id = RUNNING.videos[0].video_id;
+    const stopped: Progress = { ...RUNNING, percent: null, videos: [{ ...RUNNING.videos[0], percent: null, message: "Ready" }] };
+    const html = view({ status: "FAILED", error: "States.TaskFailed", videos: [{ video_id: id } as GenerationStatus["videos"][number]] }, stopped);
+    expect(html).toContain("100% · Ready");
+    expect(html).toContain(`href="#/videos/${id}"`);
+  });
+
+  it("keeps the last known percent, dimmed, while the connection is lost", () => {
+    const html = view({}, RUNNING, undefined, "lost");
+    expect(html).toContain("About 44%");
+    expect(html).toContain("Last known");
+    expect(html).toContain("Lost contact with the server. The generation may still be running.");
+    expect(html).toContain("Progress shows again when the connection is back.");
+    expect(html).toContain("Try again");
+    expect(html).toMatch(/role="progressbar"[^>]*aria-valuenow="44"/);
+    expect(view({}, RUNNING)).not.toContain("Last known");
+  });
+
+  it("says a generation was not found, with a way out", () => {
+    const html = renderToString(
+      <ProgressView generation={null} progress={null} now={0} connection="not-found" onRetry={() => {}} />,
+    );
+    expect(html).toContain("This generation was not found");
+    expect(html).toContain("The link may be wrong, or it is from an earlier day.");
+    expect(html).toContain('href="#/"');
   });
 
   it("falls back to the workflow step without a progress", () => {
@@ -150,5 +191,96 @@ describe("ProgressView", () => {
     expect(html).toContain("Recording the narration");
     expect(html).not.toContain("progressbar");
     expect(html).not.toContain("Elapsed");
+  });
+});
+
+describe("stopReason", () => {
+  const stoppedAt = (name: string): Progress => ({ ...RUNNING, steps: [step({ step: name, state: "failed" })] });
+
+  it("names the step that failed in plain words", () => {
+    const sentences: Record<string, string> = {
+      ingest: "The document could not be read",
+      plan: "The series could not be planned",
+      script: "The script could not be written",
+      narrate: "The narration could not be recorded",
+      assemble: "The scenes could not be assembled",
+      render: "The video could not be rendered",
+      concat: "The video could not be joined",
+    };
+    for (const [name, sentence] of Object.entries(sentences)) {
+      const reason = stopReason(generation({ status: "FAILED", error: "States.TaskFailed" }), stoppedAt(name));
+      expect(reason.kind).toBe("failed");
+      expect(reason.heading).toBe("Generation stopped");
+      expect(reason.title).toBe(`${sentence}, so the generation stopped.`);
+      expect(reason.detail).toBe("Videos that finished are still available.");
+    }
+  });
+
+  it("falls back to a plain sentence when no step is known", () => {
+    const reason = stopReason(generation({ status: "FAILED", error: "Sandbox.Timedout" }), null);
+    expect(reason.title).toBe("A step failed, so the generation stopped.");
+  });
+
+  it("shows the API's safe message for a rejected document, and what to upload instead", () => {
+    const reason = stopReason(
+      generation({ status: "FAILED", error: "DocumentRejected", message: "The PDF has no text layer. Scanned documents are not supported." }),
+      stoppedAt("ingest"),
+    );
+    expect(reason).toMatchObject({
+      kind: "rejected",
+      heading: "We could not read this document",
+      title: "The PDF has no text layer. Scanned documents are not supported.",
+      detail: "Upload a PDF with selectable text, or a TXT or MD file.",
+    });
+  });
+
+  it("names the spend limit", () => {
+    expect(stopReason(generation({ status: "FAILED", error: "SpendLimitExceeded" }), stoppedAt("script"))).toMatchObject({
+      kind: "spend",
+      title: "The spend limit for this demo was reached, so the generation stopped.",
+      detail: "No new videos can be made until the limit is raised. Videos already made still play.",
+    });
+  });
+
+  it("says a timed out or aborted generation took too long", () => {
+    for (const status of ["TIMED_OUT", "ABORTED"] as const) {
+      expect(stopReason(generation({ status }), null)).toMatchObject({
+        kind: "timeout",
+        title: "The generation took too long, so it was stopped.",
+        detail: "Videos that finished are still available.",
+      });
+    }
+  });
+
+  it("never quotes the workflow's error name", () => {
+    for (const error of ["States.TaskFailed", "StageError", "ChunkMissing", "SpendLimitExceeded"]) {
+      const reason = stopReason(generation({ status: "FAILED", error }), stoppedAt("render"));
+      expect(JSON.stringify(reason)).not.toContain(error);
+    }
+  });
+});
+
+describe("polling", () => {
+  const run = (...outcomes: Parameters<typeof afterPoll>[1][]) => outcomes.reduce(afterPoll, FRESH_POLLING);
+  const times = <T,>(count: number, value: T): T[] => Array.from({ length: count }, () => value);
+
+  it("is fine until three polls fail in a row, then lost", () => {
+    expect(connection(run("failed", "failed"))).toBe("ok");
+    expect(connection(run("failed", "failed", "failed"))).toBe("lost");
+  });
+
+  it("recovers as soon as one poll answers", () => {
+    expect(connection(run("failed", "failed", "failed", "answered"))).toBe("ok");
+    expect(run(...times(29, "failed" as const), "answered")).toEqual(FRESH_POLLING);
+  });
+
+  it("gives up after a minute of failed polls", () => {
+    expect(connection(run(...times(29, "failed" as const)))).toBe("lost");
+    expect(connection(run(...times(30, "failed" as const)))).toBe("gave-up");
+  });
+
+  it("calls a generation not found after five polls read it as missing", () => {
+    expect(connection(run(...times(4, "missing" as const)))).toBe("ok");
+    expect(connection(run(...times(5, "missing" as const)))).toBe("not-found");
   });
 });

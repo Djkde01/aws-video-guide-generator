@@ -67,14 +67,14 @@ test("with no videos, the home page points to the upload", async ({ page }) => {
   await expect(page.getByLabel("Document")).toBeVisible();
 });
 
-test("a home page that cannot load shows the server's message", async ({ page }) => {
+test("a home page that cannot load says so, in plain words", async ({ page }) => {
   await open(page, []);
   await expect(page.getByText("No videos yet")).toBeVisible();
   await page.route("**/videos", (route) => route.fulfill({ status: 500, json: { message: "It broke." } }));
 
   await page.reload();
 
-  await expect(page.getByRole("alert")).toHaveText("It broke.");
+  await expect(page.getByRole("alert")).toContainText("The videos could not be loaded.");
 });
 
 test("a long file name fits a phone without scrolling sideways", async ({ page }) => {

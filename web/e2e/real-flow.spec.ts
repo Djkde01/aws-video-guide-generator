@@ -25,7 +25,7 @@ test("AC-web-real-flow: on the deployed site a wrong code is rejected, and the r
     expect(page.url().startsWith(process.env.E2E_BASE_URL ?? "")).toBe(true);
     await page.getByLabel("Access code").fill(`${CODE}-wrong`);
     await page.getByRole("button", { name: "Enter" }).click();
-    await expect(page.getByRole("alert")).toHaveText("The access code is wrong.", { timeout: API_TIMEOUT });
+    await expect(page.getByRole("alert")).toContainText("That code did not work.", { timeout: API_TIMEOUT });
     await expect(page.getByLabel("Document")).toHaveCount(0);
   });
 

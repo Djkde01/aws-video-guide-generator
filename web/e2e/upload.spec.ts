@@ -178,7 +178,7 @@ test("AC-web-rejects-code: a wrong code shows an error and uploads nothing", asy
   });
 
   await test.step("see the error, with no way to upload", async () => {
-    await expect(page.getByRole("alert")).toHaveText("The access code is wrong.");
+    await expect(page.getByRole("alert")).toContainText("That code did not work.");
     await expect(page.getByLabel("Document")).toHaveCount(0);
     expect(backend.uploadRequests).toEqual([]);
     expect(backend.s3Bodies).toEqual([]);
@@ -194,7 +194,8 @@ test("a document the server refuses shows why, and starts nothing", async ({ pag
   await page.goto("/#/new");
   await enterCode(page, CODE);
 
-  await chooseAndGenerate(page, "virus.exe");
+  // A name the browser's own check lets through, so the API's answer is what refuses it.
+  await chooseAndGenerate(page, "guide.md");
 
   await expect(page.getByRole("alert")).toHaveText("Upload a PDF, TXT or MD file.");
   expect(backend.s3Bodies).toEqual([]);
@@ -225,7 +226,7 @@ test("the daily cap is shown when a start is refused", async ({ page }) => {
 
   await chooseAndGenerate(page);
 
-  await expect(page.getByRole("alert")).toHaveText("The daily limit of generations was reached.");
+  await expect(page.getByRole("alert")).toContainText("Today's limit of 5 generations was reached.");
 });
 
 test("a rejected document ends progress with its reason", async ({ page }) => {
@@ -242,7 +243,7 @@ test("a rejected document ends progress with its reason", async ({ page }) => {
 
   await chooseAndGenerate(page);
 
-  await expect(page.getByRole("alert")).toHaveText("The PDF has no text.");
+  await expect(page.getByRole("alert")).toContainText("The PDF has no text.");
 });
 
 test("the spend limit ends progress with a plain reason", async ({ page }) => {
@@ -253,7 +254,7 @@ test("the spend limit ends progress with a plain reason", async ({ page }) => {
 
   await chooseAndGenerate(page);
 
-  await expect(page.getByRole("alert")).toHaveText("The spend limit was reached, so the generation stopped.");
+  await expect(page.getByRole("alert")).toContainText("The spend limit for this demo was reached, so the generation stopped.");
 });
 
 test("reloading during progress keeps the code and the generation", async ({ page }) => {
@@ -323,7 +324,7 @@ test("moving to another generation drops what the last one showed", async ({ pag
   await page.evaluate((id) => (window.location.hash = `#/generations/${id}`), "b".repeat(32));
 
   // Five polls, 2 seconds apart, because a new generation can briefly read as missing.
-  await expect(page.getByRole("alert")).toHaveText("There is no such generation.", { timeout: 15_000 });
+  await expect(page.getByRole("alert")).toContainText("This generation was not found", { timeout: 15_000 });
   await expect(page.getByRole("heading", { name: "Done" })).toHaveCount(0);
 });
 
@@ -347,7 +348,8 @@ test("polling gives up with an error after repeated failures", async ({ page }) 
     await expect.poll(() => failures).toBeGreaterThan(poll);
   }
 
-  await expect(page.getByRole("alert")).toContainText("Reload the page");
+  await expect(page.getByRole("alert")).toContainText("Lost contact with the server.");
+  await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
   const stopped = failures;
   await page.clock.runFor(30_000);
   expect(failures).toBe(stopped);
@@ -397,7 +399,10 @@ test("one good poll restarts the count of failures", async ({ page }) => {
     await expect.poll(() => polls).toBeGreaterThan(poll);
   }
 
-  await expect(page.getByRole("alert")).toHaveCount(0);
+  // Polling went on past 30 failures in all, because the answer in between restarted the count.
+  const before = polls;
+  await page.clock.runFor(2_000);
+  await expect.poll(() => polls).toBeGreaterThan(before);
 });
 
 test("a page that is not the API does not pass as accepting the code", async ({ page }) => {
@@ -408,6 +413,6 @@ test("a page that is not the API does not pass as accepting the code", async ({ 
 
   await enterCode(page, CODE);
 
-  await expect(page.getByRole("alert")).toContainText("could not answer");
+  await expect(page.getByRole("alert")).toContainText("Video Guide is not answering right now.");
   await expect(page.getByLabel("Access code")).toBeVisible();
 });

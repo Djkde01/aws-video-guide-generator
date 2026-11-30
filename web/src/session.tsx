@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useState, useSyncExternalStore } from "react";
 import { ApiFailure, apiRequest } from "./api";
 
 interface Session {
@@ -48,25 +48,68 @@ export function useApi() {
   );
 }
 
-/** Reads one path once. Its error holds the server's message. */
-export function useLoaded<T>(path: string): { data: T | null; error: string } {
+interface Loaded<T> {
+  data: T | null;
+  failure: ApiFailure | null;
+  /** Reads the path again, keeping what is on screen until the answer. */
+  reload: () => void;
+}
+
+/** Reads one path. After a failure it reads again on its own once the browser is back online. */
+export function useLoaded<T>(path: string): Loaded<T> {
   const api = useApi();
-  const [state, setState] = useState<{ path: string; data: T | null; error: string }>({
+  const [attempt, setAttempt] = useState(0);
+  const [state, setState] = useState<{ path: string; data: T | null; failure: ApiFailure | null }>({
     path,
     data: null,
-    error: "",
+    failure: null,
   });
+  const reload = useCallback(() => {
+    setState((previous) => ({ ...previous, failure: null }));
+    setAttempt((count) => count + 1);
+  }, []);
 
   useEffect(() => {
     let active = true;
     api<T>(path).then(
-      (data) => active && setState({ path, data, error: "" }),
-      (failure: Error) => active && setState({ path, data: null, error: failure.message }),
+      (data) => active && setState({ path, data, failure: null }),
+      (failure: unknown) =>
+        active &&
+        setState((previous) => ({
+          path,
+          data: previous.path === path ? previous.data : null,
+          failure: failure instanceof ApiFailure ? failure : new ApiFailure(0, ""),
+        })),
     );
     return () => {
       active = false;
     };
-  }, [api, path]);
+  }, [api, path, attempt]);
 
-  return state.path === path ? state : { data: null, error: "" };
+  const failed = state.path === path && state.failure !== null;
+  useEffect(() => {
+    if (!failed) return;
+    window.addEventListener("online", reload);
+    return () => window.removeEventListener("online", reload);
+  }, [failed, reload]);
+
+  return state.path === path ? { data: state.data, failure: state.failure, reload } : { data: null, failure: null, reload };
+}
+
+function subscribeToConnection(listener: () => void) {
+  window.addEventListener("online", listener);
+  window.addEventListener("offline", listener);
+  return () => {
+    window.removeEventListener("online", listener);
+    window.removeEventListener("offline", listener);
+  };
+}
+
+/** Whether the browser says it is online; true when rendered outside a browser. */
+export function useOnline(): boolean {
+  return useSyncExternalStore(
+    subscribeToConnection,
+    () => navigator.onLine,
+    () => true,
+  );
 }

@@ -1,16 +1,23 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ApiFailure, type GenerationStatus, type Progress, type ProgressStep, type VideoProgress } from "../api";
 import { formatDuration } from "../format";
 import { Icon, type IconName } from "../Icon";
+import { Callout, StateCard, TryAgain } from "../Notice";
 import { useApi } from "../session";
-import { elapsedSeconds, nextProgress, scoreText, stepDetail } from "./progress";
+import {
+  afterPoll,
+  connection,
+  elapsedSeconds,
+  FRESH_POLLING,
+  nextProgress,
+  type PollOutcome,
+  scoreText,
+  stepDetail,
+  stopReason,
+} from "./progress";
 import stepLabels from "./step-labels.json";
 
 const POLL_MILLISECONDS = 2_000;
-// One minute of failures in a row. The workflow keeps running, so a reload can pick it up again.
-const MAX_FAILED_POLLS = 60_000 / POLL_MILLISECONDS;
-// About ten seconds, because the API's lookup of a new generation is eventually consistent.
-const MAX_MISSING_POLLS = 5;
 
 // One label per task state of the workflow; an infra test fails when the two drift apart.
 const STEP_LABELS: Record<string, string> = stepLabels;
@@ -32,13 +39,6 @@ const STATE_ICONS: Record<ProgressStep["state"], IconName> = {
   failed: "circle-x",
   stopped: "circle-x",
 };
-
-function failureText(generation: GenerationStatus): string {
-  if (generation.message) return generation.message;
-  if (generation.error === "SpendLimitExceeded") return "The spend limit was reached, so the generation stopped.";
-  if (generation.status === "FAILED") return `The generation failed (${generation.error ?? "unknown error"}).`;
-  return "The generation stopped before it finished.";
-}
 
 function Score({ name, step }: { name: string; step?: ProgressStep }) {
   const score = scoreText(step?.evaluator);
@@ -76,9 +76,11 @@ function StepRow({ step }: { step: ProgressStep }) {
 }
 
 function VideoCard({ video, total, ready, stopped }: { video: VideoProgress; total: number; ready: boolean; stopped: boolean }) {
-  const percent = stopped ? null : video.percent;
+  // Once stopped the API sends no percent; a finished video stays whole, the others say they stopped.
+  const percent = stopped ? (ready ? 100 : null) : video.percent;
+  const halted = stopped && !ready;
   return (
-    <li className={ready ? "card video-card ready" : "card video-card"}>
+    <li className={ready ? "card video-card ready" : halted ? "card video-card halted" : "card video-card"}>
       <div className="video-card-top">
         <span className="eyebrow">{`Video ${video.position} of ${total}`}</span>
         <Score name="Script" step={video.steps.find((step) => step.step === "script")} />
@@ -86,7 +88,14 @@ function VideoCard({ video, total, ready, stopped }: { video: VideoProgress; tot
       <p className="video-card-title">{video.title}</p>
       {percent !== null && <Bar value={percent} label={`Video ${video.position} progress`} small />}
       <div className="video-card-meta">
-        <span className="muted">{percent === null ? video.message : `${percent}% · ${video.message}`}</span>
+        {halted ? (
+          <span className="halted-label">
+            <Icon name="circle-x" />
+            Stopped
+          </span>
+        ) : (
+          <span className="muted">{percent === null ? video.message : `${percent}% · ${video.message}`}</span>
+        )}
         {ready && (
           <a className="watch" href={`#/videos/${video.video_id}`} aria-label={`Watch ${video.title}`}>
             Watch <Icon name="play" />
@@ -101,37 +110,90 @@ interface ViewProps {
   generation: GenerationStatus | null;
   progress: Progress | null;
   now: number;
-  error: string;
+  connection: ReturnType<typeof connection>;
+  onRetry: () => void;
 }
 
-export function ProgressView({ generation, progress, now, error }: ViewProps) {
+function StopNotice({ generation, progress }: { generation: GenerationStatus; progress: Progress | null }) {
+  const reason = stopReason(generation, progress);
+  return (
+    <Callout icon={reason.icon} title={reason.title} detail={reason.detail}>
+      {reason.kind !== "spend" && (
+        <a className="button primary" href="#/new">
+          <Icon name="upload" />
+          {reason.kind === "rejected" ? "Upload another document" : "Upload the document again"}
+        </a>
+      )}
+      {reason.kind !== "rejected" && (
+        <a className="button secondary" href="#/">
+          Go to your videos
+        </a>
+      )}
+    </Callout>
+  );
+}
+
+export function ProgressView({ generation, progress, now, connection: link, onRetry }: ViewProps) {
+  if (link === "not-found") {
+    return (
+      <div className="page centered-page">
+        <StateCard icon="search-x" title="This generation was not found" detail="The link may be wrong, or it is from an earlier day.">
+          <a className="button primary" href="#/">
+            <Icon name="arrow-right" />
+            Go to your videos
+          </a>
+        </StateCard>
+      </div>
+    );
+  }
+
   const running = !generation || generation.status === "RUNNING";
   const done = generation?.status === "SUCCEEDED";
   const stopped = Boolean(generation) && !running && !done;
+  // While polls fail, the last answer stays on screen, dimmed and named as the last known one.
+  const lost = running && (link === "lost" || link === "gave-up");
   // Finished only on the status: the percent can read 100 while the last stage still writes.
   const percent = running ? (progress?.percent ?? null) : null;
   const barValue = stopped || !progress ? null : done ? 100 : percent;
   const elapsed = generation ? elapsedSeconds(generation.started_at, generation.stopped_at, now) : null;
   const ready = new Set(generation?.videos.map((video) => video.video_id));
+  const reason = generation && stopped ? stopReason(generation, progress) : null;
 
   let message = "";
   let messageIcon: IconName = "loader-circle";
-  if (progress) {
+  // On a stop the run's message quotes the workflow's error name, so the notice below says it instead.
+  if (progress && !stopped) {
     message = progress.message;
-    messageIcon = stopped ? "circle-x" : done ? "circle-check" : (STEP_ICONS[progress.step ?? ""] ?? "loader-circle");
+    messageIcon = done ? "circle-check" : (STEP_ICONS[progress.step ?? ""] ?? "loader-circle");
   } else if (generation && running) {
     // An older backend reports only the workflow's step.
     message = STEP_LABELS[generation.step ?? ""] ?? "Working";
   }
 
   return (
-    <section className="page progress-page">
+    <section className={`page progress-page${lost ? " lost" : ""}${stopped ? " stopped" : ""}`}>
+      {lost && (
+        <Callout
+          icon="wifi-off"
+          tone="warn"
+          title="Lost contact with the server. The generation may still be running."
+          detail="Progress shows again when the connection is back."
+        >
+          <TryAgain onClick={onRetry} />
+        </Callout>
+      )}
       <div className="overall">
         <div className="overall-top">
           <div className="overall-title">
-            <h2>{done ? "Done" : stopped ? "Generation stopped" : percent !== null ? `About ${percent}%` : "Generating videos"}</h2>
+            <h2>{done ? "Done" : reason ? reason.heading : percent !== null ? `About ${percent}%` : "Generating videos"}</h2>
             {percent !== null && <span className="estimate">estimated</span>}
           </div>
+          {lost && percent !== null && (
+            <p className="last-known">
+              <Icon name="history" />
+              Last known
+            </p>
+          )}
           {elapsed !== null && (
             <p className="elapsed">
               <Icon name="timer" />
@@ -141,7 +203,7 @@ export function ProgressView({ generation, progress, now, error }: ViewProps) {
         </div>
         {barValue !== null && <Bar value={barValue} label="Estimated progress" />}
         {message && (
-          <p className={stopped ? "current-message failed" : "current-message"}>
+          <p className="current-message">
             <Icon name={messageIcon} />
             <span role="status">{message}</span>
           </p>
@@ -151,22 +213,11 @@ export function ProgressView({ generation, progress, now, error }: ViewProps) {
             {generation.videos.length} of {generation.videos_total} videos ready
           </p>
         )}
-        {generation && stopped && (
-          <p role="alert" className="alert">
-            <Icon name="circle-alert" />
-            {failureText(generation)}
-          </p>
-        )}
-        {error && (
-          <p role="alert" className="alert">
-            <Icon name="circle-alert" />
-            {error}
-          </p>
-        )}
+        {generation && stopped && <StopNotice generation={generation} progress={progress} />}
       </div>
 
       {progress && (
-        <div className="progress-columns">
+        <div className={progress.videos.length > 0 ? "progress-columns" : "progress-columns single"}>
           <ol className="card steps" aria-label="Steps">
             {progress.steps.map((step) => (
               <StepRow key={step.step} step={step} />
@@ -208,36 +259,35 @@ export function ProgressPage({ generationId }: { generationId: string }) {
   const api = useApi();
   const [generation, setGeneration] = useState<GenerationStatus | null>(null);
   const [progress, setProgress] = useState<Progress | null>(null);
-  const [error, setError] = useState("");
   const [now, setNow] = useState(Date.now);
+  // Failures in a row outlive a Try again, so one more failure after giving up stops again.
+  const counts = useRef(FRESH_POLLING);
+  const [polling, setPolling] = useState(FRESH_POLLING);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let active = true;
     let timer: ReturnType<typeof setTimeout>;
-    let failedPolls = 0;
 
     async function poll() {
+      let outcome: PollOutcome = "answered";
+      let finished = false;
       try {
         const answer = await api<GenerationStatus>(`/generations/${generationId}`);
         if (!active) return;
         setGeneration(answer);
         setProgress((previous) => nextProgress(previous, answer));
         setNow(Date.now());
-        failedPolls = 0;
-        if (answer.status !== "RUNNING") return;
+        finished = answer.status !== "RUNNING";
       } catch (failure) {
         if (!active) return;
-        failedPolls += 1;
         // The API's lookup is eventually consistent, so a new generation can briefly read as missing.
-        if (failure instanceof ApiFailure && failure.status === 404 && failedPolls >= MAX_MISSING_POLLS) {
-          setError(failure.message);
-          return;
-        }
-        if (failedPolls >= MAX_FAILED_POLLS) {
-          setError("Progress could not be read. The generation may still be running. Reload the page to try again.");
-          return;
-        }
+        outcome = failure instanceof ApiFailure && failure.status === 404 ? "missing" : "failed";
       }
+      counts.current = afterPoll(counts.current, outcome);
+      setPolling(counts.current);
+      const state = connection(counts.current);
+      if (finished || state === "not-found" || state === "gave-up") return;
       timer = setTimeout(poll, POLL_MILLISECONDS);
     }
 
@@ -246,7 +296,7 @@ export function ProgressPage({ generationId }: { generationId: string }) {
       active = false;
       clearTimeout(timer);
     };
-  }, [api, generationId]);
+  }, [api, generationId, attempt]);
 
   const running = generation?.status === "RUNNING";
   useEffect(() => {
@@ -255,5 +305,23 @@ export function ProgressPage({ generationId }: { generationId: string }) {
     return () => clearInterval(ticker);
   }, [running]);
 
-  return <ProgressView generation={generation} progress={progress} now={now} error={error} />;
+  const link = connection(polling);
+  const lost = link === "lost" || link === "gave-up";
+  // Back online, it asks at once instead of waiting for the next poll.
+  useEffect(() => {
+    if (!lost) return;
+    const retry = () => setAttempt((count) => count + 1);
+    window.addEventListener("online", retry);
+    return () => window.removeEventListener("online", retry);
+  }, [lost]);
+
+  return (
+    <ProgressView
+      generation={generation}
+      progress={progress}
+      now={now}
+      connection={link}
+      onRetry={() => setAttempt((count) => count + 1)}
+    />
+  );
 }

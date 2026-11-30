@@ -3,7 +3,7 @@ import { CodeForm } from "./CodeForm";
 import { HomePage } from "./home/HomePage";
 import { Icon } from "./Icon";
 import { PlayerPage } from "./player/PlayerPage";
-import { readStoredCode, SessionContext, storeCode } from "./session";
+import { readStoredCode, SessionContext, storeCode, useOnline } from "./session";
 import { ProgressPage } from "./upload/ProgressPage";
 import { UploadPage } from "./upload/UploadPage";
 
@@ -28,11 +28,30 @@ export function App() {
     () => "",
   );
   const [code, setCode] = useState(readStoredCode);
+  // A code that stops working mid-use means it changed, so the form says why the viewer is back.
+  const [ended, setEnded] = useState(false);
+  const online = useOnline();
   const changeCode = useCallback((next: string) => {
     storeCode(next);
     setCode(next);
   }, []);
-  const session = useMemo(() => ({ code, signOut: () => changeCode("") }), [code, changeCode]);
+  const accept = useCallback(
+    (next: string) => {
+      setEnded(false);
+      changeCode(next);
+    },
+    [changeCode],
+  );
+  const session = useMemo(
+    () => ({
+      code,
+      signOut: () => {
+        setEnded(true);
+        changeCode("");
+      },
+    }),
+    [code, changeCode],
+  );
 
   return (
     <>
@@ -47,13 +66,21 @@ export function App() {
           <p className="tagline">Documents into narrated videos · on AWS</p>
         </div>
       </header>
+      {!online && (
+        <div role="alert" className="offline-banner">
+          <p className="offline-banner-inner">
+            <Icon name="wifi-off" />
+            You are offline. Videos and uploads need the internet; this page reconnects on its own.
+          </p>
+        </div>
+      )}
       <main>
         {code ? (
           <SessionContext.Provider value={session}>
             <Page route={route} />
           </SessionContext.Provider>
         ) : (
-          <CodeForm onAccepted={changeCode} />
+          <CodeForm onAccepted={accept} ended={ended} />
         )}
       </main>
     </>

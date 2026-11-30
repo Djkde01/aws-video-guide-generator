@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { VideoSummary } from "../api";
 import { formatCost, formatDuration } from "../format";
 import { Icon } from "../Icon";
+import { StateCard, TryAgain } from "../Notice";
 import { useLoaded } from "../session";
 
 interface VideoDetails extends VideoSummary {
@@ -10,8 +11,9 @@ interface VideoDetails extends VideoSummary {
 }
 
 export function PlayerPage({ videoId }: { videoId: string }) {
-  const { data: video, error } = useLoaded<VideoDetails>(`/videos/${videoId}`);
-  const [unplayable, setUnplayable] = useState(false);
+  const { data: video, failure, reload } = useLoaded<VideoDetails>(`/videos/${videoId}`);
+  // The video's signed link can expire; reloading the details signs a fresh one.
+  const [failedUrl, setFailedUrl] = useState("");
 
   const back = (
     <a className="back" href="#/">
@@ -19,22 +21,40 @@ export function PlayerPage({ videoId }: { videoId: string }) {
       All videos
     </a>
   );
-  if (error)
+  if (failure?.status === 404)
     return (
       <div className="page player-page">
         {back}
-        <p role="alert" className="alert">
-          <Icon name="circle-alert" />
-          {error}
-        </p>
+        {/* The API answers 404 both for an unknown video and for one still in production. */}
+        <StateCard icon="video-off" title="This video is not available" detail="It may still be in production, or the link is wrong.">
+          <a className="button primary" href="#/">
+            <Icon name="arrow-left" />
+            Back to all videos
+          </a>
+        </StateCard>
+      </div>
+    );
+  if (failure)
+    return (
+      <div className="page player-page">
+        {back}
+        <StateCard icon="circle-alert" tone="error" title="The video could not be loaded." detail="Check the connection and try again.">
+          <TryAgain onClick={reload} />
+        </StateCard>
       </div>
     );
   if (!video)
     return (
-      <p role="status" className="page muted">
-        Loading the video
-      </p>
+      <div className="page player-page">
+        {back}
+        <p className="status-line loading-line">
+          <Icon name="loader-circle" className="spin" />
+          <span role="status">Loading the video</span>
+        </p>
+        <div className="placeholder placeholder-video" aria-hidden="true" />
+      </div>
     );
+  const unplayable = failedUrl === video.video_url;
   return (
     <article className="page player-page">
       {back}
@@ -48,19 +68,24 @@ export function PlayerPage({ videoId }: { videoId: string }) {
         {" · "}
         Cost <span>{formatCost(video.cost_usd)}</span>
       </p>
-      <video
-        controls
-        playsInline
-        aria-label={video.title}
-        src={video.video_url}
-        onError={() => setUnplayable(true)}
-      />
-      {unplayable && (
-        <p role="alert" className="alert">
-          <Icon name="circle-alert" />
-          The video could not load. Its link may have expired. Reload the page.
-        </p>
-      )}
+      <div className="video-frame">
+        <video
+          key={video.video_url}
+          controls
+          playsInline
+          aria-label={video.title}
+          src={video.video_url}
+          onError={() => setFailedUrl(video.video_url)}
+        />
+        {unplayable && (
+          <div role="alert" className="video-failed">
+            <Icon name="circle-alert" className="video-failed-icon" />
+            <p className="video-failed-title">The video could not play.</p>
+            <p>Its link may have expired.</p>
+            <TryAgain onClick={reload} label="Reload the video" />
+          </div>
+        )}
+      </div>
       <h3>Transcript</h3>
       <p className="transcript" lang="es">
         {video.transcript}

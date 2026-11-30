@@ -242,8 +242,9 @@ test("AC-progress-page: the progress page shows the step, message and estimated 
     backend.statuses[FAILING] = failed;
     await nextPoll(page, backend, FAILING);
     await expect(page.getByRole("heading", { name: "Generation stopped" })).toBeVisible();
-    await expect(page.getByRole("alert")).toHaveText("The generation failed (States.TaskFailed).");
-    await expect(steps.getByRole("listitem").nth(5)).toContainText("Failed · Rendering the video failed (States.TaskFailed)");
+    await expect(page.getByRole("alert")).toContainText("The video could not be rendered, so the generation stopped.");
+    await expect(steps.getByRole("listitem").nth(5)).toContainText("Failed");
+    await expect(steps.getByRole("listitem").nth(5)).not.toContainText("States.");
     await expect(page.getByRole("progressbar")).toHaveCount(0);
     await expect(page.getByText(/About \d+%/)).toHaveCount(0);
     await expect(page.getByText("Elapsed 1:01")).toBeVisible();

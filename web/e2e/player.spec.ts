@@ -75,24 +75,25 @@ test("AC-web-player: a finished video plays, with its transcript below and its r
   });
 });
 
-test("an unknown video shows the server's message", async ({ page }) => {
+test("an unknown video says it is not available", async ({ page }) => {
   await page.route(`**/videos/${VIDEO_ID}`, (route) =>
     route.fulfill({ status: 404, json: { message: "There is no such video." } }),
   );
 
   await open(page);
 
-  await expect(page.getByRole("alert")).toHaveText("There is no such video.");
+  await expect(page.getByRole("alert")).toContainText("This video is not available");
   await expect(page.locator("video")).toHaveCount(0);
 });
 
-test("a video that cannot load, such as an expired link, says to reload", async ({ page }) => {
+test("a video that cannot load, such as an expired link, offers to reload it", async ({ page }) => {
   await page.route(`**/videos/${VIDEO_ID}`, (route) => route.fulfill({ json: DETAILS }));
   await page.route(VIDEO_URL, (route) => route.fulfill({ status: 403, body: "expired" }));
 
   await open(page);
 
-  await expect(page.getByRole("alert")).toContainText("Reload the page");
+  await expect(page.getByRole("alert")).toContainText("The video could not play.");
+  await expect(page.getByRole("button", { name: "Reload the video" })).toBeVisible();
   await expect(page.getByText(TRANSCRIPT)).toBeVisible();
 });
 
