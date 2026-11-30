@@ -134,8 +134,11 @@ class PlanCriterion(Closed):
     met: Met
 
 
+# At most one entry per criterion: unbounded, the evaluator wrote entries until max_tokens in 7 of
+# 9 reviews of the bench of 2026-11-29, and a cut answer has no score. Fewer stay valid, since a
+# criterion left out counts as skipped (verdict).
 class PlanReview(Closed):
-    criteria: list[PlanCriterion]
+    criteria: list[PlanCriterion] = Field(max_length=len(PLAN_CRITERIA))
 
 
 def verdict(review: dict, criteria: list[str]) -> dict:
@@ -333,7 +336,7 @@ class ScriptCriterion(Closed):
 
 
 class ScriptReview(Closed):
-    criteria: list[ScriptCriterion]
+    criteria: list[ScriptCriterion] = Field(max_length=len(SCRIPT_CRITERIA))
 
 
 SERIES_SCHEMA = bedrock_schema(series_model())

@@ -384,7 +384,8 @@ def test_binary_score_a_skipped_criterion_counts_as_not_met_and_says_so(fake_bed
 
 
 def test_binary_score_a_criterion_answered_twice_is_met_only_when_both_answers_say_so(fake_bedrock):
-    answer = json.loads(plan_review())
+    # A review holds at most one entry per criterion, so a second answer takes another's place.
+    answer = json.loads(plan_review(skip=("title_names_topic",)))
     answer["criteria"].append(
         {"id": "topic_in_document", "video": 1, "evidence": "No está en el documento.", "met": 0}
     )
@@ -392,7 +393,7 @@ def test_binary_score_a_criterion_answered_twice_is_met_only_when_both_answers_s
 
     result = plan_series(client, ledger(), "doc", "Text", config.DEFAULT_LIMITS)
 
-    assert result.score == {"met": 3, "total": 4}
+    assert result.score == {"met": 2, "total": 4}
     assert result.criteria[0]["evidence"] == "No está en el documento."
 
 

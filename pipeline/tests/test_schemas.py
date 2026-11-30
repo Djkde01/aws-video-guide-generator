@@ -215,3 +215,14 @@ def test_bedrock_limits_a_keyword_outside_the_sent_set_fails_the_generation():
 
     with pytest.raises(ValueError, match="pattern"):
         schemas.bedrock_schema(Patterned)
+
+
+def test_bedrock_limits_a_review_holds_at_most_one_entry_per_criterion():
+    # Unbounded, the evaluator kept writing entries until max_tokens in 7 of 9 reviews of the
+    # bench of 2026-11-29, and a cut answer has no score.
+    for schema, criteria in (
+        (schemas.PLAN_REVIEW_SCHEMA, schemas.PLAN_CRITERIA),
+        (schemas.SCRIPT_REVIEW_SCHEMA, schemas.SCRIPT_CRITERIA),
+    ):
+        entries = schema["properties"]["criteria"]
+        assert entries["maxItems"] == len(criteria)

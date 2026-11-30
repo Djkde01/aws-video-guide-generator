@@ -128,6 +128,9 @@ def test_the_bench_reports_how_many_scripts_the_evaluator_passed_and_their_round
     guide, other = report["documents"]
     assert guide["accepted"] == 2
     assert guide["evaluator_passed"] == 1
+    # Each criterion's answers over the accepted scripts, so a reader sees which one fails.
+    assert guide["evaluator_criteria"]["situation_pictured"] == {"met": 1, "unmet": 1, "skipped": 0}
+    assert guide["evaluator_criteria"]["natural_spanish"] == {"met": 2, "unmet": 0, "skipped": 0}
     assert guide["rounds_per_script"] == 1.5
     # The criteria met over every criterion of the accepted scripts' reviews.
     assert guide["evaluator_score"] == {"met": 9, "total": 10}

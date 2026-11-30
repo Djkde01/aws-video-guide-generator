@@ -77,6 +77,8 @@ def _bench_case(
     score = {"met": 0, "total": 0}
     # Accepted scripts whose review did not match its schema, by the reason it gave.
     unread: Counter = Counter()
+    # Each criterion's answers over the accepted scripts whose review could be read.
+    answers: dict[str, Counter] = {name: Counter() for name in script.SCRIPT_CRITERIA}
     stopped = None
 
     def report() -> dict:
@@ -105,6 +107,10 @@ def _bench_case(
             "evaluator_passed": passed,
             "evaluator_score": dict(score),
             "evaluator_unread": dict(sorted(unread.items())),
+            "evaluator_criteria": {
+                name: {kind: count[kind] for kind in ("met", "unmet", "skipped")}
+                for name, count in answers.items()
+            },
             "rounds_per_script": sum(rounds) / len(rounds) if rounds else None,
             "cost_usd": str(cost),
         }
@@ -148,6 +154,9 @@ def _bench_case(
                 passed += written.passed
                 for key in score:
                     score[key] += written.score[key] if written.score else 0
+                for result in written.criteria:
+                    kind = "met" if result["met"] else "unmet"
+                    answers[result["id"]]["skipped" if result.get("skipped") else kind] += 1
                 unread.update(
                     finding["message"]
                     for finding in written.findings
@@ -249,6 +258,12 @@ def report_markdown(report: dict) -> str:
         score = report.get("evaluator_score")
         evaluated += f", {score['met']} of {score['total']} criteria met." if score else "."
         # The reasons, each said once with how many reviews gave it, name what to fix.
+        for document in report["documents"]:
+            for name, count in document.get("evaluator_criteria", {}).items():
+                evaluated += (
+                    f"\n- {document['name']}, {name}: {count['met']} met, "
+                    f"{count['unmet']} unmet, {count['skipped']} skipped"
+                )
         if report.get("evaluator_unread"):
             evaluated += f" {report['evaluator_unread']} review(s) could not be read:"
             for document in report["documents"]:
