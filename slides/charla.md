@@ -605,7 +605,14 @@ Prototipo en video, todavía no lo genera el producto. Ocho arreglos; las lámin
 </div>
 <div class="qr">
 
-![w:320](assets/qr/enlaces.svg)
+![w:250](assets/qr/repo.svg)
+
+<span class="muted">El repositorio en GitHub</span>
+
+</div>
+<div class="qr">
+
+![w:250](assets/qr/enlaces.svg)
 
 <span class="muted">Enlaces y contacto</span>
 
