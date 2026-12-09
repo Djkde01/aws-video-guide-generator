@@ -75,6 +75,22 @@ def test_beat_visual_a_quoted_concept_card_shows_its_quote_on_its_last_zone(scri
     assert shown[0].card[0]["title"] == concept["name"]
     quote = shown[-1].card[0]
     assert (quote["template"], quote["text"]) == ("quote", concept["quote"])
+
+
+def test_beat_visual_source_the_quote_card_names_the_concept_source(script):
+    script["cycles"][3]["concept"]["source"] = "this guide"
+
+    quote = of(plan_segments(script), "c4-concept-")[-1].card[0]
+
+    assert quote["source"] == "this guide"
+
+
+def test_beat_visual_source_a_script_stored_before_sources_names_its_concept(script):
+    concept = script["cycles"][3]["concept"]
+    del concept["source"]
+
+    quote = of(plan_segments(script), "c4-concept-")[-1].card[0]
+
     assert quote["source"] == concept["name"]
 
 

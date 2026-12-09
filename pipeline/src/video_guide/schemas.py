@@ -259,6 +259,9 @@ class Concept(Closed):
     point: str
     map: Visual
     quote: str
+    # Who or what the document says the quote is from, copied as written, or empty; code keeps it
+    # only when the document names it (quotes.quote_source).
+    source: str
 
 
 class Consequence(Closed):

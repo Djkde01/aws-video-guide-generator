@@ -159,7 +159,9 @@ def _concept_segments(
     else:
         segments = _card_segments(f"{number}-concept", named, _concept_card(concept))
     if len(named) < len(keyed):
-        quote = _card("quote", text=concept["quote"], source=concept["name"])
+        # A script stored before sources named the concept instead.
+        source = concept.get("source", concept["name"])
+        quote = _card("quote", text=concept["quote"], source=source)
         segments += _card_segments(f"{number}-quote", keyed[-1:], quote)
     return segments
 

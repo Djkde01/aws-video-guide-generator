@@ -96,7 +96,14 @@ def test_cycle_shape_the_schema_holds_an_opener_cycles_of_three_beats_and_a_clos
 
     assert list(properties) == ["opener", "terms", "cycles", "closing"]
     assert list(cycle) == ["situation", "concept", "consequence"]
-    assert list(cycle["concept"]["properties"]) == ["name", "narration", "point", "map", "quote"]
+    assert list(cycle["concept"]["properties"]) == [
+        "name",
+        "narration",
+        "point",
+        "map",
+        "quote",
+        "source",
+    ]
     assert list(properties["closing"]["properties"]) == ["summary", "concepts", "kind", "cta"]
     # No named character: nothing names or genders a protagonist.
     assert not {"protagonist", "name", "anecdote_callback", "next_link"} & set(

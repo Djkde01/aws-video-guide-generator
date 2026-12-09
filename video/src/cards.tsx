@@ -177,7 +177,7 @@ const Quote = ({ card, reveals, frame, fps, width = 1400 }: Props) => {
     <Part index={0} progress={progress} style={{ width }}>
       <div style={{ fontSize: 240, lineHeight: 0.6, color: COLORS.accent, fontWeight: 700 }}>“</div>
       <div style={{ fontSize: 68, lineHeight: 1.3, fontWeight: 700 }}>{card.text}</div>
-      <div style={{ fontSize: 44, color: COLORS.cardAccent, marginTop: 36 }}>— {card.source}</div>
+      <div style={{ fontSize: 44, color: COLORS.cardAccent, marginTop: 36, textAlign: "right" }}>{`~ ${card.source}`}</div>
     </Part>
   );
 };

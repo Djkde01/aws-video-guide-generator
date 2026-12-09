@@ -55,7 +55,7 @@ from video_guide.model_call import (
 )
 from video_guide.narration import MAX_ZONE_WORDS, anchor_at, sentences, spoken, zones
 from video_guide.prompts import WRITER, fill, load_keyed, load_prompt
-from video_guide.quotes import MIN_QUOTE_WORDS, quote_in_document
+from video_guide.quotes import MIN_QUOTE_WORDS, quote_in_document, quote_source
 from video_guide.scenes import (
     MAX_CODE_CHARS,
     MAX_CODE_LINES,
@@ -311,6 +311,11 @@ def write_script(
     # Assemble reads the script alone, so it keeps the plan's setting and protagonist, which the
     # model never writes: its schema names neither.
     script = {**kept.script, "setting": video.setting, "protagonist": video.protagonist}
+    for cycle in script["cycles"]:
+        concept = cycle["concept"]
+        concept["source"] = quote_source(
+            concept["quote"], concept["source"], document_text, video.title
+        )
     return dataclasses.replace(kept, script=script)
 
 
