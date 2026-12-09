@@ -257,6 +257,10 @@ class Concept(Closed):
     name: str
     narration: str
     point: str
+    # Optional: a subtitle under the name, and bullets copied from the narration when the concept
+    # lists its parts; code keeps at most 3 non-empty ones (render.concept_bullets).
+    subtitle: str
+    bullets: list[str]
     map: Visual
     quote: str
     # Who or what the document says the quote is from, copied as written, or empty; code keeps it

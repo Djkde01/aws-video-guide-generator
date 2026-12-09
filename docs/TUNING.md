@@ -48,6 +48,7 @@ A measurement in PERFORMANCE.md with no date does not make a value `measured`; t
 | `script.MAX_STATEMENT_WORDS` | `14` | chosen | What a card reads at a glance (comment). No measurement. | Keep. |
 | `script.MAX_HEADING_WORDS` | `8` | chosen | Same as above. | Keep. |
 | `script.MAX_DETAIL_WORDS` | `15` | chosen | Same as above. | Keep. |
+| `render.MAX_BULLETS` | `3` | chosen | The owner's hierarchy sketch, `designs/text-hierarchy.png`, draws 3 bullets and says never to abuse them (PLAN_005 `T-hierarchy-bullets`, 2026-12-09). | Keep until a real run asks for more. |
 | `script.MAX_SUMMARY_CONCEPTS` | `6` | chosen | As many rows as `maps.MAX_STEPS` and `maps.MAX_TABLE_ROWS` show. | Keep; follows the map limits. |
 | `narration.MAX_CHARACTERS` | `3000` | quota | Polly `SynthesizeSpeech`: 3,000 characters per call (PERFORMANCE.md, Quotas). | — |
 | `narration.MAX_ZONE_WORDS` | `20` | chosen | PERFORMANCE.md "Pacing" (undated): in demo-run-6 Pedro read acronyms at 0.486 s a word, so 20 words stay under 10 s. | Keep. Dating the demo-run-6 entry would make it measured. |

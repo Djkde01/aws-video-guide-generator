@@ -100,6 +100,8 @@ def test_cycle_shape_the_schema_holds_an_opener_cycles_of_three_beats_and_a_clos
         "name",
         "narration",
         "point",
+        "subtitle",
+        "bullets",
         "map",
         "quote",
         "source",
