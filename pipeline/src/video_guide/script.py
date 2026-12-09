@@ -9,7 +9,8 @@ mechanical.
 One loop: generate and run the code checks; a blocking finding asks a rewrite, at most
 MAX_REWRITES times. The first script that passes the blocking checks goes to the evaluator, once,
 which answers each rubric criterion with 1 or 0 and its evidence; code computes the score, and
-the unmet criteria ask at most one more rewrite, which is never evaluated. Every rewrite carries
+the unmet criteria, or with every criterion met the unexplained terms alone, ask at most one more
+rewrite, which is never evaluated. Every rewrite carries
 every finding in one feedback message. At most MAX_REWRITES + 2 script calls and one evaluation,
 whose answer, when cut at max_tokens, is asked again at most EVALUATOR_RETRIES times
 (model_call.call_evaluator): an unreadable answer retried, not a second evaluation, so at most
@@ -326,7 +327,8 @@ def _evaluated_once(
     max_tokens is asked again once first (model_call.call_evaluator). Unmet criteria ask
     one rewrite with their evidence, with the code findings still open, which is never
     evaluated: it is kept when it passes the blocking checks, else the evaluated script is.
-    A script the evaluator passed is so never replaced. In the bench of 2026-11-26 the evaluator
+    Every criterion met with unexplained terms open asks that one rewrite with the term findings
+    alone, kept on the same terms. In the bench of 2026-11-26 the evaluator
     passed 0 of 10 scripts in 3 rounds, each round finding new small remarks; the owner cut it to
     one round on 2026-11-27.
     """
@@ -340,12 +342,17 @@ def _evaluated_once(
         return kept
     kept = _kept(script, rounds, found, findings, dropped)
     unmet = unmet_with_evidence(found["criteria"])
-    if not unmet:
-        return kept
-    cycles = len(script["cycles"])
-    remarks = [_remark_finding(result, cycles) for result in unmet]
+    if unmet:
+        cycles = len(script["cycles"])
+        asked = findings + [_remark_finding(result, cycles) for result in unmet]
+    else:
+        # Every criterion met: only unexplained terms ask the rewrite, as "criostato" stayed in
+        # the run of 2026-11-29; the owner made them ask one on 2026-12-09.
+        asked = [finding for finding in findings if finding.rule == "term_unexplained"]
+        if not asked:
+            return kept
     try:
-        _, revised, still = rewritten(answer, findings + remarks)
+        _, revised, still = rewritten(answer, asked)
     except ModelResponseInvalid as error:
         kept.findings.append(unusable("rewrite_invalid", error))
         return kept
