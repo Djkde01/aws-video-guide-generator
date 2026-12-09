@@ -935,6 +935,19 @@ def test_term_a_passed_script_with_an_unexplained_term_asks_one_rewrite_with_onl
     assert result.findings == []
 
 
+def test_term_a_rewrite_that_leaves_the_term_unexplained_keeps_the_passed_script(
+    fake_bedrock, script
+):
+    unexplained = copy.deepcopy(script)
+    unexplained["cycles"][2]["concept"]["narration"] += UNEXPLAINED
+
+    client, result = looped(fake_bedrock, unexplained, unexplained)
+
+    assert (len(client.requests), len(client.review_requests)) == (2, 1)
+    assert (result.passed, result.rounds, result.kept_round, result.revised) == (True, 2, 1, False)
+    assert [finding["rule"] for finding in result.findings] == ["term_unexplained"]
+
+
 def test_term_a_rewrite_that_breaks_a_blocking_check_keeps_the_passed_script(fake_bedrock, script):
     unexplained = copy.deepcopy(script)
     unexplained["cycles"][2]["concept"]["narration"] += UNEXPLAINED

@@ -328,9 +328,9 @@ def _evaluated_once(
     one rewrite with their evidence, with the code findings still open, which is never
     evaluated: it is kept when it passes the blocking checks, else the evaluated script is.
     Every criterion met with unexplained terms open asks that one rewrite with the term findings
-    alone, kept on the same terms. In the bench of 2026-11-26 the evaluator
-    passed 0 of 10 scripts in 3 rounds, each round finding new small remarks; the owner cut it to
-    one round on 2026-11-27.
+    alone, kept only when it passes the blocking checks and leaves fewer terms unexplained. In
+    the bench of 2026-11-26 the evaluator passed 0 of 10 scripts in 3 rounds, each round finding
+    new small remarks; the owner cut it to one round on 2026-11-27.
     """
     answer, script, findings = option
     try:
@@ -356,7 +356,9 @@ def _evaluated_once(
     except ModelResponseInvalid as error:
         kept.findings.append(unusable("rewrite_invalid", error))
         return kept
-    if _blocked(still):
+    # A rewrite asked for terms alone replaces a passed script only when it explains one of them.
+    unexplained = [finding for finding in still if finding.rule == "term_unexplained"]
+    if _blocked(still) or (not unmet and len(unexplained) >= len(asked)):
         return dataclasses.replace(kept, rounds=rounds + 1)
     # A quote emptied before stays emptied only where the rewrite kept that cycle's quote empty.
     empty = [n for n in dropped if n <= len(revised["cycles"])]
