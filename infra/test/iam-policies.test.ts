@@ -127,8 +127,15 @@ describe("operator policy", () => {
     const resources = allows(statements, "bedrock:InvokeModel").flatMap((s) => list(s.Resource));
     expect(resources.sort()).toEqual([
       "arn:aws:bedrock:us-west-2::foundation-model/mistral.mistral-large-3-675b-instruct",
-      "arn:aws:bedrock:us-west-2::foundation-model/stability.stable-image-core-v1:1",
     ]);
+  });
+
+  it.each([
+    ["operator", operator],
+    ["boundary", boundary],
+  ])("grants the %s nothing on DynamoDB, which the stack does not use", (_name, statements) => {
+    const granted = JSON.stringify(statements).toLowerCase();
+    expect(granted).not.toContain("dynamodb");
   });
 });
 

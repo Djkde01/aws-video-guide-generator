@@ -139,16 +139,14 @@
       "Action": [
         "lambda:*",
         "logs:*",
-        "states:*",
-        "dynamodb:*"
+        "states:*"
       ],
       "Resource": [
         "arn:aws:lambda:us-west-2:ACCOUNT_ID:function:VideoGuide*",
         "arn:aws:logs:us-west-2:ACCOUNT_ID:log-group:VideoGuide*",
         "arn:aws:logs:us-west-2:ACCOUNT_ID:log-group:/aws/lambda/VideoGuide*",
         "arn:aws:states:us-west-2:ACCOUNT_ID:stateMachine:VideoGuide*",
-        "arn:aws:states:us-west-2:ACCOUNT_ID:execution:VideoGuide*",
-        "arn:aws:dynamodb:us-west-2:ACCOUNT_ID:table/VideoGuide*"
+        "arn:aws:states:us-west-2:ACCOUNT_ID:execution:VideoGuide*"
       ]
     },
     {
@@ -194,8 +192,7 @@
       "Effect": "Allow",
       "Action": "bedrock:InvokeModel",
       "Resource": [
-        "arn:aws:bedrock:us-west-2::foundation-model/mistral.mistral-large-3-675b-instruct",
-        "arn:aws:bedrock:us-west-2::foundation-model/stability.stable-image-core-v1:1"
+        "arn:aws:bedrock:us-west-2::foundation-model/mistral.mistral-large-3-675b-instruct"
       ]
     },
     {
