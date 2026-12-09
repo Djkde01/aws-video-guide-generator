@@ -1,6 +1,6 @@
 # MVP scope: document to narrated explainer videos on AWS
 
-Upload a document and get 1 to 5 narrated explainer videos in Spanish, in the style of NotebookLM, built only with AWS services. The MVP is demonstrated live at AWS User Group Pereira on **November 30, 2026**. Code freezes after the User Group review of November 28.
+Upload a document and get 1 to 5 narrated explainer videos in Spanish, in the style of NotebookLM, built AWS first: a tool outside AWS enters only through a measured proof of concept that beats the current one in quality or cost, plus a review of what data leaves AWS and what secrets it adds ([SECURITY.md](SECURITY.md#tools-outside-aws)). The MVP is demonstrated live at AWS User Group Pereira on **November 30, 2026**. Code freezes after the User Group review of November 28.
 
 The thesis to prove: **a 5-minute explainer video costs under 1 USD on AWS.** This is a measured acceptance criterion, not a marketing claim.
 

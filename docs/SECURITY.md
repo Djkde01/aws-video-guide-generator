@@ -93,6 +93,14 @@ The media bucket and the site bucket must be emptied by hand before `cdk destroy
 - Do not log document text or signed URLs.
 - The demo document contains no third-party data, and the owner reviews it before it enters the repository.
 
+## Tools outside AWS
+
+The stack is AWS first (owner, 2026-12-09). Before a tool outside AWS replaces one in the pipeline, its proof of concept is measured against the current one, and this review is written down beside it:
+
+- What data leaves AWS: which document text, script, audio or video reaches the tool, and whether the provider keeps or trains on it.
+- What secrets it adds: each API key, where it is stored (never in the repository or a Lambda environment variable in plain text) and which role reads it.
+- What the IAM and network change: new egress, new permissions, and how the stack still deploys from a clean account.
+
 ## Reporting
 
 Report a vulnerability in private, not in a public issue: use GitHub's private vulnerability reporting on this repository (Security, then Report a vulnerability), or write to the maintainer through the contact page at https://sergioestrella.com/enlaces/. Say what you found, how to reproduce it and what it lets someone do. This is a demo project maintained by one person, so expect an answer within a few days.

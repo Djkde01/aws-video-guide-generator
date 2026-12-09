@@ -200,7 +200,7 @@ The progress page names the current step from `web/src/upload/step-labels.json`,
 | pypdf | Text PDFs need no paid extraction | Textract: unnecessary cost, and OCR is out of scope |
 | Remotion for the render, in our own Lambda | Animated cards and smooth motion in React, from one props JSON; the Lambda stays in CDK with the current IAM and permissions boundary, and private outputs | Remotion Lambda: faster through many parallel functions, but deployed outside CDK, public renders by default, and more Lambda concurrency than a new account has. Switching later only changes the caller |
 | The AWS Node 24 base image on x86_64 for the Render Lambda | The runtime client and the AWS SDK come with it, and the image builds natively on the owner's x86 machine. Remotion 4.0.529 downloads its own Amazon Linux 2023 build of Chrome Headless Shell, and its compositor needs glibc 2.31, below the 2.34 there | Debian with the runtime interface client: a native build step and an SDK to pin. ARM64: also supported by Remotion, but needs emulation to build here. Both are one line in the stack and the Dockerfile if x86 fails on Lambda |
-| A plain loop for the script step | The bench shows the rejections come from the schema and the rewrite, which a few lines fix and the bench measures | LangGraph subgraph: new dependencies in the Lambda image, cost hooks to rewire, and no rejection it would fix; revisited after the demo |
+| A plain loop for the script step | The bench shows the rejections come from the schema and the rewrite, which a few lines fix and the bench measures | LangGraph subgraph: new dependencies in the Lambda image, cost hooks to rewire, and no rejection it would fix; revisited after the demo, and kept out on 2026-12-09 (see below) |
 
 The Graphviz figures come from a local test with 7 colored nodes. The render spike also ran Graphviz and ffmpeg on a container-image Lambda; its timings are in [PERFORMANCE.md](PERFORMANCE.md).
 
@@ -215,6 +215,16 @@ Decided by the owner on 2026-11-13, earlier than the planned November 17, once t
 - **Decision.** Keep the write, check and rewrite loop in `script.py`. Give the schema a minimum of moments per beat, and make the rewrite ask only the short beats for more words. Measure both with the bench before the code freeze on November 20.
 - **Why not LangGraph now.** It would add LangGraph and LangChain packages to the Lambda image, need the cost ledger wired to its callbacks, and take 2 to 3 days of the last week before the freeze. Its nodes would call the same model with the same schema, so it would not fix the cause.
 - **How to reverse.** After the demo, LangGraph becomes the first product iteration once the step needs real branches: a quality critic, a check of quotes against the document, several documents, or a person approving in between. It goes in when the bench shows it raises the acceptance rate.
+
+### Decision: LangGraph and LangChain stay out (2026-12-09)
+
+Revisited after the demo, as the decision above planned.
+
+- **Decision.** Neither is adopted in this release. The script step keeps its bounded write, check, evaluate and rewrite loop in `script.py`, and Step Functions keeps the orchestration.
+- **Why.** No step needs what they add yet: of the branches the MVP decision named, the critic and the quote check are now a one-round evaluator and code checks, and no product step asks a person to approve. `langchain-core` also brings `langsmith` into the Lambda image, and the cost ledger would need wiring to their callbacks.
+- **Reopen when** a step needs a human-approval pause that Step Functions' `.waitForTaskToken` cannot cover, a step becomes open-ended and agentic, or a bench shows a gain in acceptance or cost. A reversal touches only the script step's loop.
+- **The owner's word.** "Vamos con esa, pero mientras voy aprendiendo de esas tools por mi cuenta, si veo que valen la pena, hacemos una prueba de concepto." The owner may ask for a proof of concept at any time.
+- **Shared concept map.** The chain map keeps its fallback to concept cards above 9 concepts, where its smallest text drops under 28 px (`maps.MIN_TEXT_PX`; see Render props). The owner: "Si las pruebas nos piden mas conceptos, pues aumentemoslo": the limit is raised when real-run tests ask for more concepts.
 
 ## Generation progress
 

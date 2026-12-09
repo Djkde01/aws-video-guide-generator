@@ -1,6 +1,6 @@
 # AGENTS.md: AWS Video Guide Generator
 
-Turn a document (PDF, TXT, MD) into 1 to 5 narrated explainer videos in Spanish, using only AWS services. This repository is the MVP for a live demo at AWS User Group Pereira on **November 30, 2026**, with a code freeze after the User Group review of November 28.
+Turn a document (PDF, TXT, MD) into 1 to 5 narrated explainer videos in Spanish. The stack is AWS first: a tool outside AWS enters only through a measured proof of concept that beats the current one in quality or cost, plus a review of what data leaves AWS and what secrets it adds ([docs/SECURITY.md](docs/SECURITY.md#tools-outside-aws)). This repository is the MVP for a live demo at AWS User Group Pereira on **November 30, 2026**, with a code freeze after the User Group review of November 28.
 
 DWP standard: 7.0.0 (onboarded 2026-11-04; skill 7.9.0)
 
