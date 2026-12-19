@@ -4,6 +4,7 @@ The bench runs write_script itself, several times per fixed document, so its num
 step the pipeline runs, and comparing two reports compares two configurations.
 """
 
+import json
 import logging
 from collections import Counter
 from collections.abc import Callable, Iterable
@@ -15,6 +16,7 @@ from typing import Any
 from video_guide import script
 from video_guide.cost import CostLedger
 from video_guide.model_call import ModelResponseInvalid
+from video_guide.quotes import quote_in_document
 from video_guide.series import PlannedVideo
 
 LedgerFor = Callable[[str], AbstractContextManager[CostLedger]]
@@ -41,22 +43,43 @@ class _Rejections(logging.Handler):
 
 
 class _CountingClient:
-    """Counts the model calls of one run, and the output tokens of its evaluator calls."""
+    """Counts the model calls of one run, the output tokens of its evaluator calls, and the
+    quotes its script answers gave that the document does not hold."""
 
-    def __init__(self, client: Any) -> None:
+    def __init__(self, client: Any, document_text: str) -> None:
         self.client = client
+        self.document_text = document_text
         self.calls = 0
         self.review_tokens: list[int] = []
+        self.answers = 0
+        self.unfound: list[dict] = []
 
     def converse(self, **request: Any) -> Any:
         self.calls += 1
         response = self.client.converse(**request)
-        # The schema name script.review_script sends; the usage call_structured records as cost.
-        if request["outputConfig"]["textFormat"]["structure"]["jsonSchema"]["name"] == (
-            "script_review"
-        ):
+        # The schema names script.write_script and script.review_script send.
+        name = request["outputConfig"]["textFormat"]["structure"]["jsonSchema"]["name"]
+        if name == "script_review":
+            # The usage call_structured records as cost.
             self.review_tokens.append(response["usage"]["outputTokens"])
+        elif name == "video_script":
+            self.answers += 1
+            self._keep_unfound(response)
         return response
+
+    def _keep_unfound(self, response: Any) -> None:
+        """The answer's quotes as the model wrote them, before the script step cleans them."""
+        text = "".join(block.get("text", "") for block in response["output"]["message"]["content"])
+        try:
+            concepts = [cycle["concept"] for cycle in json.loads(text)["cycles"]]
+        except (ValueError, KeyError, TypeError):
+            return  # An answer outside its schema; write_script reports it.
+        for concept in concepts:
+            quote = concept.get("quote") or ""
+            if quote.strip() and not quote_in_document(quote, self.document_text):
+                self.unfound.append(
+                    {"answer": self.answers, "quote": quote, "source": concept.get("source", "")}
+                )
 
 
 def _tokens(counts: list[int]) -> dict | None:
@@ -91,6 +114,7 @@ def _bench_case(
     deviations, cycles, calls, rounds = [], [], [], []
     cost = Decimal(0)
     done = dropped = passed = 0
+    unfound: list[dict] = []
     # Criteria met over criteria answered, over accepted scripts whose review could be read.
     score = {"met": 0, "total": 0}
     # Accepted scripts whose review did not match its schema, by the reason it gave.
@@ -118,6 +142,8 @@ def _bench_case(
             "failed": dict(sorted(failed.items())),
             # Quotes still not in the document after the last rewrite, emptied in accepted scripts.
             "quotes_dropped": dropped,
+            # Every quote a script answer gave that is not in the document, rewrites included.
+            "quotes_not_found": unfound,
             "words": {
                 "target": target,
                 "mean_deviation": round(sum(deviations) / len(deviations), 3),
@@ -149,7 +175,7 @@ def _bench_case(
     try:
         for run in range(1, runs + 1):
             owner_id = f"bench-{case.name}-{run}"
-            counting = _CountingClient(client)
+            counting = _CountingClient(client, case.document_text)
             rejections.rules.clear()
             with ledger_for(owner_id) as ledger:
                 # The guard refuses any call whose estimate would pass the bench's own budget.
@@ -179,6 +205,7 @@ def _bench_case(
             done += 1
             first.update(rejections.rules)
             calls.append(counting.calls)
+            unfound.extend({"run": run, **quote} for quote in counting.unfound)
             review_tokens.extend(counting.review_tokens)
             retried += len(counting.review_tokens) > 1
             if written is not None:
