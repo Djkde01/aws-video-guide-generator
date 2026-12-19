@@ -2,7 +2,8 @@
 
 Asked in the script prompt, the real model still said "el registro del DWP" and "gate runner"
 unexplained on 2026-11-19. A rule rejecting that would fail most scripts, so the script step asks
-its rewrite to explain them, and never rejects a script for it.
+a rewrite to explain them, beside the evaluator's remarks or, when it met every criterion, alone,
+and never rejects a script for it.
 """
 
 import re

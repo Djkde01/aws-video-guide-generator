@@ -96,7 +96,16 @@ def test_cycle_shape_the_schema_holds_an_opener_cycles_of_three_beats_and_a_clos
 
     assert list(properties) == ["opener", "terms", "cycles", "closing"]
     assert list(cycle) == ["situation", "concept", "consequence"]
-    assert list(cycle["concept"]["properties"]) == ["name", "narration", "point", "map", "quote"]
+    assert list(cycle["concept"]["properties"]) == [
+        "name",
+        "narration",
+        "point",
+        "subtitle",
+        "bullets",
+        "map",
+        "quote",
+        "source",
+    ]
     assert list(properties["closing"]["properties"]) == ["summary", "concepts", "kind", "cta"]
     # No named character: nothing names or genders a protagonist.
     assert not {"protagonist", "name", "anecdote_callback", "next_link"} & set(
@@ -917,17 +926,55 @@ FAILED_REMARK = remark(3, "concept", "El concepto no explica la situación.")
 FAILED = review(FAILED_REMARK)
 
 
-def test_one_round_a_script_the_evaluator_passes_is_kept_with_no_rewrite(fake_bedrock, script):
-    # A term left unexplained is not reason enough: a rewrite would never replace a passed script.
+# AC-term-rewrite: a passed script whose only open findings are unexplained terms asks one
+# rewrite with just those findings, kept only when it passes every blocking check.
+def test_term_a_passed_script_with_an_unexplained_term_asks_one_rewrite_with_only_it(
+    fake_bedrock, script
+):
     unexplained = copy.deepcopy(script)
     unexplained["cycles"][2]["concept"]["narration"] += UNEXPLAINED
 
-    client, result = looped(fake_bedrock, unexplained)
+    client, result = looped(fake_bedrock, unexplained, script)
+
+    assert (len(client.requests), len(client.review_requests)) == (2, 1)
+    feedback = feedback_of(client, 1)
+    assert '"DWP"' in feedback and parts_asked(feedback) == {"cycle 3 concept"}
+    assert result.script["cycles"][2] == script["cycles"][2]
+    assert (result.passed, result.rounds, result.kept_round, result.revised) == (True, 2, 2, True)
+    assert result.findings == []
+
+
+def test_term_a_rewrite_that_leaves_the_term_unexplained_keeps_the_passed_script(
+    fake_bedrock, script
+):
+    unexplained = copy.deepcopy(script)
+    unexplained["cycles"][2]["concept"]["narration"] += UNEXPLAINED
+
+    client, result = looped(fake_bedrock, unexplained, unexplained)
+
+    assert (len(client.requests), len(client.review_requests)) == (2, 1)
+    assert (result.passed, result.rounds, result.kept_round, result.revised) == (True, 2, 1, False)
+    assert [finding["rule"] for finding in result.findings] == ["term_unexplained"]
+
+
+def test_term_a_rewrite_that_breaks_a_blocking_check_keeps_the_passed_script(fake_bedrock, script):
+    unexplained = copy.deepcopy(script)
+    unexplained["cycles"][2]["concept"]["narration"] += UNEXPLAINED
+    long = stretched(copy.deepcopy(script), 3, MAX_CYCLE_WORDS + 1)
+
+    client, result = looped(fake_bedrock, unexplained, long)
+
+    assert (len(client.requests), len(client.review_requests)) == (2, 1)
+    assert result.script["cycles"][2] == unexplained["cycles"][2]
+    assert (result.passed, result.rounds, result.kept_round, result.revised) == (True, 2, 1, False)
+    assert [finding["rule"] for finding in result.findings] == ["term_unexplained"]
+
+
+def test_term_a_passed_script_with_no_term_finding_makes_no_extra_call(fake_bedrock, script):
+    client, result = looped(fake_bedrock, script)
 
     assert (len(client.requests), len(client.review_requests)) == (1, 1)
-    assert (result.passed, result.rounds, result.kept_round, result.revised) == (True, 1, 1, False)
-    assert [finding["rule"] for finding in result.findings] == ["term_unexplained"]
-    assert '"DWP"' in result.findings[0]["message"]
+    assert (result.passed, result.rounds, result.revised, result.findings) == (True, 1, False, [])
 
 
 def test_one_round_remarks_ask_one_rewrite_that_is_kept_and_never_evaluated(fake_bedrock, script):

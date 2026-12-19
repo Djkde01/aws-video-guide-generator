@@ -104,6 +104,30 @@ def test_a_script_kept_with_a_dropped_quote_counts_as_accepted_with_its_drop(
     assert document["quotes_dropped"] == 1
 
 
+def test_the_bench_keeps_each_quote_an_answer_gave_that_is_not_in_the_document(
+    fake_bedrock, recorded
+):
+    good, _ = scripts(recorded)
+    good["cycles"][3]["concept"]["quote"] = "every change keeps two owners"
+    good["cycles"][3]["concept"]["source"] = "The guide"
+    client = fake_bedrock(*[json.dumps(good)] * 3)
+    case = BenchCase(name="guide", document_text=DOCUMENT, video=video(5))
+
+    report = bench_script(client, new_ledger, [case], runs=1)
+
+    [document] = report["documents"]
+    # The first answer and both rewrites gave it; the quotes the document holds are not listed.
+    assert document["quotes_not_found"] == [
+        {
+            "run": 1,
+            "answer": answer,
+            "quote": "every change keeps two owners",
+            "source": "The guide",
+        }
+        for answer in (1, 2, 3)
+    ]
+
+
 def test_the_bench_reports_how_many_scripts_the_evaluator_passed_and_their_rounds(
     fake_bedrock, recorded
 ):

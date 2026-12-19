@@ -75,7 +75,88 @@ def test_beat_visual_a_quoted_concept_card_shows_its_quote_on_its_last_zone(scri
     assert shown[0].card[0]["title"] == concept["name"]
     quote = shown[-1].card[0]
     assert (quote["template"], quote["text"]) == ("quote", concept["quote"])
+
+
+def test_beat_visual_source_the_quote_card_names_the_concept_source(script):
+    script["cycles"][3]["concept"]["source"] = "this guide"
+
+    quote = of(plan_segments(script), "c4-concept-")[-1].card[0]
+
+    assert quote["source"] == "this guide"
+
+
+def test_beat_visual_source_a_script_stored_before_sources_names_its_concept(script):
+    concept = script["cycles"][3]["concept"]
+    del concept["source"]
+
+    quote = of(plan_segments(script), "c4-concept-")[-1].card[0]
+
     assert quote["source"] == concept["name"]
+
+
+# AC-hierarchy-bullets: a concept card carries an optional subtitle and up to 3 bullets, each shown
+# from the zone whose narration names it.
+SUPLENTE = ["conoce la parte", "tiene permiso para revisar", "evita que el trabajo se detenga"]
+
+
+def bulleted(script, bullets, subtitle=""):
+    """The zones of cycle 8's concept card, the Suplente, given these bullets and subtitle."""
+    concept = script["cycles"][7]["concept"]
+    concept["bullets"], concept["subtitle"] = bullets, subtitle
+    return of(plan_segments(script), "c8-concept-")
+
+
+def zone_showing(segments, part):
+    """The index of the first zone whose card shows this part (0 is the name)."""
+    return next(index for index, segment in enumerate(segments) if segment.card[1] >= part)
+
+
+def test_bullet_a_card_without_bullets_shows_only_its_name_and_point(script):
+    shown = bulleted(script, [])
+
+    card = shown[0].card[0]
+    assert (card["title"], card["subtitle"], card["bullets"]) == ("Suplente", "", [])
+
+
+def test_bullet_the_subtitle_shows_under_the_name(script):
+    card = bulleted(script, [], subtitle="Rol de respaldo")[0].card[0]
+
+    assert card["subtitle"] == "Rol de respaldo"
+
+
+def test_bullet_one_bullet_shows_from_the_zone_that_names_it(script):
+    shown = bulleted(script, ["tiene permiso para revisar"])
+
+    assert shown[-1].card[0]["bullets"] == ["tiene permiso para revisar"]
+    assert shown[0].card[1] == 0
+    assert shown[zone_showing(shown, 1)].text.startswith("tiene permiso para revisar")
+
+
+def test_bullet_three_bullets_each_show_from_the_zone_that_names_them(script):
+    shown = bulleted(script, list(SUPLENTE))
+
+    assert shown[-1].card[0]["bullets"] == SUPLENTE
+    for part, bullet in enumerate(SUPLENTE, start=1):
+        assert bullet in shown[zone_showing(shown, part)].text
+    # The narration is recorded by the same zones the card is shown over.
+    read = [key for key, _ in narrated_zones(script) if key.startswith("c8-concept-")]
+    assert read == [segment.key for segment in shown]
+
+
+def test_bullet_a_fourth_bullet_and_empty_ones_are_dropped(script):
+    shown = bulleted(script, ["conoce la parte", " ", *SUPLENTE[1:], "cuando el dueño no está"])
+
+    assert shown[-1].card[0]["bullets"] == SUPLENTE
+
+
+def test_bullet_a_bullet_the_narration_never_names_still_shows_before_the_next_one(script):
+    # Never read, it takes a phrase between the name and the next bullet, so it shows in order.
+    bullets = ["Un apoyo que nunca nombra", "evita que el trabajo se detenga"]
+
+    shown = bulleted(script, bullets)
+
+    assert shown[-1].card[0]["bullets"] == bullets
+    assert zone_showing(shown, 1) < zone_showing(shown, 2)
 
 
 def test_beat_visual_a_quoted_concept_read_in_one_zone_shows_only_its_card(script):

@@ -68,7 +68,15 @@ export type MapShot = {
   reveals: number[];
   highlights: { at: number; part: number }[];
 };
-export type Shot = CardShot | SceneShot | MapShot;
+// One scene per pulse: the setting's backdrop (with an optional figure and props) and one to three
+// panels on it, by a fixed layout (composed.tsx). A panel holds a card or a map; with more than one,
+// each comes into focus in turn, at focusAt (frames from the shot's start) or evenly spread.
+export type ComposedLayout = "band-top" | "band-bottom" | "panel-left" | "panel-right" | "columns-2" | "full" | "bands-2" | "columns-3";
+export type ComposedPanel =
+  | { card: Card; reveals: number[]; focusAt?: number }
+  | { map: Visual; caption: string; layout: MapLayout | null; reveals: number[]; highlights: MapShot["highlights"]; focusAt?: number };
+export type ComposedShot = { kind: "composed"; from: number; frames: number; layout: ComposedLayout; setting: string; scene?: Scene | null; panels: ComposedPanel[] };
+export type Shot = CardShot | SceneShot | MapShot | ComposedShot;
 export type AudioSlot = { src: string; from: number; frames: number };
 
 export type RenderProps = {

@@ -4,7 +4,8 @@ import type { Card } from "./props";
 import { COLORS, entered } from "./theme";
 
 // Presentational: every card draws from the frame it is given, so tests render it at any frame.
-type Props = { card: Card; reveals: number[]; frame: number; fps: number };
+// width fits a card into a narrower box than the frame (a composed scene's panel); none keeps its own.
+type Props = { card: Card; reveals: number[]; frame: number; fps: number; width?: number };
 
 const clamp = { extrapolateLeft: "clamp", extrapolateRight: "clamp" } as const;
 // The title's accent bar draws this many frames after the title starts to enter.
@@ -40,10 +41,10 @@ const Title = ({ text, progress, frame, at, fps }: { text: string; progress: num
   );
 };
 
-const Hierarchy = ({ card, reveals, frame, fps }: Props) => {
+const Hierarchy = ({ card, reveals, frame, fps, width = 1300 }: Props) => {
   const first = entered(frame, reveals[0], fps);
   return (
-    <div style={{ width: 1300 }}>
+    <div style={{ width }}>
       <Part index={0} progress={first}>
         <Title text={card.title} progress={1} frame={frame} at={reveals[0]} fps={fps} />
         {card.subtitle && (
@@ -74,11 +75,11 @@ const Hierarchy = ({ card, reveals, frame, fps }: Props) => {
   );
 };
 
-const Sections = ({ card, reveals, frame, fps }: Props) => {
+const Sections = ({ card, reveals, frame, fps, width = 1400 }: Props) => {
   // The newest section stands out; the ones before it step back.
   const current = reveals.filter((at) => at <= frame).length - 1;
   return (
-    <div style={{ width: 1400 }}>
+    <div style={{ width }}>
       <Title text={card.title} progress={entered(frame, reveals[0], fps)} frame={frame} at={reveals[0]} fps={fps} />
       {card.sections.map((section, index) => (
         <Part key={index} index={index} progress={entered(frame, reveals[index] + (index === 0 ? FIRST_SECTION_DELAY : 0), fps)}>
@@ -110,13 +111,13 @@ const Sections = ({ card, reveals, frame, fps }: Props) => {
   );
 };
 
-const Statement = ({ card, reveals, frame, fps }: Props) => {
+const Statement = ({ card, reveals, frame, fps, width = 1500 }: Props) => {
   const words = card.text.split(/\s+/).filter(Boolean);
   const start = reveals[0];
   const sweep = interpolate(frame - start - words.length * WORD_STAGGER, [0, UNDERLINE_SWEEP], [0, 1], { ...clamp, easing: Easing.out(Easing.cubic) });
   return (
     <Part index={0} progress={entered(frame, start, fps, 30)} style={{ transform: "none" }}>
-      <div style={{ width: 1500, textAlign: "center", fontSize: 92, fontWeight: 700, lineHeight: 1.2 }}>
+      <div style={{ width, textAlign: "center", fontSize: 92, fontWeight: 700, lineHeight: 1.2 }}>
         {words.map((word, index) => {
           const progress = interpolate(frame - start - index * WORD_STAGGER, [0, WORD_FADE], [0, 1], clamp);
           return (
@@ -155,12 +156,13 @@ const NumberCard = ({ card, reveals, frame, fps }: Props) => {
   );
 };
 
-const Comparison = ({ card, reveals, frame, fps }: Props) => (
-  <div style={{ display: "flex", gap: 120, alignItems: "center" }}>
+const Comparison = ({ card, reveals, frame, fps, width }: Props) => (
+  // In a box narrower than both figures side by side, they stack.
+  <div style={{ display: "flex", gap: 120, alignItems: "center", ...(width && { width, flexWrap: "wrap", justifyContent: "center", rowGap: 60 }) }}>
     {card.numbers.map((entry, index) => {
       const progress = entered(frame, reveals[index], fps, 30);
       return (
-        <Part key={index} index={index} progress={progress} style={{ textAlign: "center", width: 640 }}>
+        <Part key={index} index={index} progress={progress} style={{ textAlign: "center", width: Math.min(640, width ?? 640) }}>
           <Figure value={entry.value} progress={progress} />
           <div style={{ fontSize: 56, fontWeight: 700, marginTop: 24 }}>{entry.label}</div>
         </Part>
@@ -169,13 +171,13 @@ const Comparison = ({ card, reveals, frame, fps }: Props) => (
   </div>
 );
 
-const Quote = ({ card, reveals, frame, fps }: Props) => {
+const Quote = ({ card, reveals, frame, fps, width = 1400 }: Props) => {
   const progress = entered(frame, reveals[0], fps, 30);
   return (
-    <Part index={0} progress={progress} style={{ width: 1400 }}>
+    <Part index={0} progress={progress} style={{ width }}>
       <div style={{ fontSize: 240, lineHeight: 0.6, color: COLORS.accent, fontWeight: 700 }}>“</div>
       <div style={{ fontSize: 68, lineHeight: 1.3, fontWeight: 700 }}>{card.text}</div>
-      <div style={{ fontSize: 44, color: COLORS.cardAccent, marginTop: 36 }}>— {card.source}</div>
+      <div style={{ fontSize: 44, color: COLORS.cardAccent, marginTop: 36, textAlign: "right" }}>{`~ ${card.source}`}</div>
     </Part>
   );
 };

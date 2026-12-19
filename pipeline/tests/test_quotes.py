@@ -98,6 +98,42 @@ def test_a_script_with_no_quote_at_all_is_refused(fake_bedrock, recorded):
     assert any("No concept has a quote" in message for message in refused.value.messages)
 
 
+# AC-quote-source-checked: a quote names the source the document gives for it, copied as written,
+# else the video's planned title, since no document title reaches the script step.
+
+
+def sourced(cycle, source, quote=None):
+    def change(cycles):
+        cycles[cycle]["concept"]["source"] = source
+        if quote is not None:
+            cycles[cycle]["concept"]["quote"] = quote
+
+    return change
+
+
+def source_of(result, cycle):
+    return result.script["cycles"][cycle]["concept"]["source"]
+
+
+def test_source_the_document_names_is_kept(fake_bedrock, recorded):
+    _, result = written(fake_bedrock, recorded, sourced(0, "this guide"))
+
+    assert source_of(result, 0) == "this guide"
+
+
+@pytest.mark.parametrize("source", ["Kent Beck", "", "   "])
+def test_source_the_document_never_names_becomes_the_video_title(fake_bedrock, recorded, source):
+    _, result = written(fake_bedrock, recorded, sourced(0, source))
+
+    assert source_of(result, 0) == "El ciclo"
+
+
+def test_source_of_a_concept_without_a_quote_is_empty(fake_bedrock, recorded):
+    _, result = written(fake_bedrock, recorded, sourced(1, "this guide", quote=""))
+
+    assert source_of(result, 1) == ""
+
+
 # AC-quote-dropped: a quote still not found after the last rewrite is dropped, not blocking.
 
 INVENTED = "every change keeps two owners"

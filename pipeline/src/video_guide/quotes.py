@@ -26,3 +26,14 @@ def text_in_document(text: str, document_text: str) -> bool:
 
 def quote_in_document(quote: str, document_text: str) -> bool:
     return len(quote.split()) >= MIN_QUOTE_WORDS and text_in_document(quote, document_text)
+
+
+def quote_source(quote: str, source: str, document_text: str, title: str) -> str:
+    """Who a quote is from: the source the model gave when the document names it, else the title.
+
+    No document title reaches the script step, so the title is the video's, from the plan. A
+    concept with no quote has no source.
+    """
+    if not quote.strip():
+        return ""
+    return source if text_in_document(source, document_text) else title

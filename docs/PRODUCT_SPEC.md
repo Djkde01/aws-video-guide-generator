@@ -1,6 +1,6 @@
 # Product spec
 
-You upload a document and get back short narrated videos that explain it, each telling a story around its concepts. It works like the video overviews in NotebookLM, but you run it in your own AWS account and see exactly what each video cost.
+You upload a document and get back short narrated videos that explain it, each telling a story around its concepts. It works like the video overviews in NotebookLM, but you run it in your own AWS account and see exactly what each video cost. It is built AWS first: a tool outside AWS enters only through a measured proof of concept that beats the current one in quality or cost, plus a review of what data leaves AWS and what secrets it adds ([SECURITY.md](SECURITY.md#tools-outside-aws)). A voice from ElevenLabs in place of Polly is one such idea for later, not planned.
 
 ## The problem
 

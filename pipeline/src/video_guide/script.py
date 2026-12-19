@@ -9,7 +9,8 @@ mechanical.
 One loop: generate and run the code checks; a blocking finding asks a rewrite, at most
 MAX_REWRITES times. The first script that passes the blocking checks goes to the evaluator, once,
 which answers each rubric criterion with 1 or 0 and its evidence; code computes the score, and
-the unmet criteria ask at most one more rewrite, which is never evaluated. Every rewrite carries
+the unmet criteria, or with every criterion met the unexplained terms alone, ask at most one more
+rewrite, which is never evaluated. Every rewrite carries
 every finding in one feedback message. At most MAX_REWRITES + 2 script calls and one evaluation,
 whose answer, when cut at max_tokens, is asked again at most EVALUATOR_RETRIES times
 (model_call.call_evaluator): an unreadable answer retried, not a second evaluation, so at most
@@ -54,7 +55,7 @@ from video_guide.model_call import (
 )
 from video_guide.narration import MAX_ZONE_WORDS, anchor_at, sentences, spoken, zones
 from video_guide.prompts import WRITER, fill, load_keyed, load_prompt
-from video_guide.quotes import MIN_QUOTE_WORDS, quote_in_document
+from video_guide.quotes import MIN_QUOTE_WORDS, quote_in_document, quote_source
 from video_guide.scenes import (
     MAX_CODE_CHARS,
     MAX_CODE_LINES,
@@ -310,6 +311,11 @@ def write_script(
     # Assemble reads the script alone, so it keeps the plan's setting and protagonist, which the
     # model never writes: its schema names neither.
     script = {**kept.script, "setting": video.setting, "protagonist": video.protagonist}
+    for cycle in script["cycles"]:
+        concept = cycle["concept"]
+        concept["source"] = quote_source(
+            concept["quote"], concept["source"], document_text, video.title
+        )
     return dataclasses.replace(kept, script=script)
 
 
@@ -326,9 +332,10 @@ def _evaluated_once(
     max_tokens is asked again once first (model_call.call_evaluator). Unmet criteria ask
     one rewrite with their evidence, with the code findings still open, which is never
     evaluated: it is kept when it passes the blocking checks, else the evaluated script is.
-    A script the evaluator passed is so never replaced. In the bench of 2026-11-26 the evaluator
-    passed 0 of 10 scripts in 3 rounds, each round finding new small remarks; the owner cut it to
-    one round on 2026-11-27.
+    Every criterion met with unexplained terms open asks that one rewrite with the term findings
+    alone, kept only when it passes the blocking checks and leaves fewer terms unexplained. In
+    the bench of 2026-11-26 the evaluator passed 0 of 10 scripts in 3 rounds, each round finding
+    new small remarks; the owner cut it to one round on 2026-11-27.
     """
     answer, script, findings = option
     try:
@@ -340,16 +347,23 @@ def _evaluated_once(
         return kept
     kept = _kept(script, rounds, found, findings, dropped)
     unmet = unmet_with_evidence(found["criteria"])
-    if not unmet:
-        return kept
-    cycles = len(script["cycles"])
-    remarks = [_remark_finding(result, cycles) for result in unmet]
+    if unmet:
+        cycles = len(script["cycles"])
+        asked = findings + [_remark_finding(result, cycles) for result in unmet]
+    else:
+        # Every criterion met: only unexplained terms ask the rewrite, as "criostato" stayed in
+        # the run of 2026-11-29; the owner made them ask one on 2026-12-09.
+        asked = [finding for finding in findings if finding.rule == "term_unexplained"]
+        if not asked:
+            return kept
     try:
-        _, revised, still = rewritten(answer, findings + remarks)
+        _, revised, still = rewritten(answer, asked)
     except ModelResponseInvalid as error:
         kept.findings.append(unusable("rewrite_invalid", error))
         return kept
-    if _blocked(still):
+    # A rewrite asked for terms alone replaces a passed script only when it explains one of them.
+    unexplained = [finding for finding in still if finding.rule == "term_unexplained"]
+    if _blocked(still) or (not unmet and len(unexplained) >= len(asked)):
         return dataclasses.replace(kept, rounds=rounds + 1)
     # A quote emptied before stays emptied only where the rewrite kept that cycle's quote empty.
     empty = [n for n in dropped if n <= len(revised["cycles"])]

@@ -11,8 +11,11 @@
         "name": "Desarrollo guiado por pruebas",
         "narration": "Eso tiene un nombre: el desarrollo guiado por pruebas, o test-first, es decir, primero la prueba. Empiezas con una prueba que falla, porque describe lo que todavía no existe. Después escribes el código mínimo que la hace pasar. Y al final mejoras ese código sin romper la prueba, que te avisa si algo se rompe. Así cada cambio llega con su evidencia, y no con tu memoria.",
         "point": "Primero la prueba que falla, luego el código que la pasa",
+        "subtitle": "",
+        "bullets": [],
         "map": {"kind": "graph", "nodes": [{"id": "n1", "label": "Prueba que falla", "stage": 1, "anchor": "una prueba que falla"}, {"id": "n2", "label": "Código mínimo", "stage": 2, "anchor": "el código mínimo"}, {"id": "n3", "label": "Mejora segura", "stage": 3, "anchor": "mejoras ese código"}], "edges": [{"source": "n1", "target": "n2"}, {"source": "n2", "target": "n3"}], "columns": [], "rows": []},
-        "quote": "Tests come first in this guide"
+        "quote": "Tests come first in this guide",
+        "source": "El ciclo"
       },
       "consequence": {
         "narration": "Pero si solo tú corres esas pruebas, un día alguien olvida correrlas y el error llega igual.",
@@ -28,8 +31,11 @@
         "name": "Integración continua",
         "narration": "Esa máquina es la integración continua, o CI, Continuous Integration, es decir, integración continua del código. Compara dos formas de trabajar. A mano, cada persona decide cuándo probar y nadie ve el resultado. Con CI, cada cambio dispara las pruebas y todo el equipo ve si pasan. El error aparece minutos después de escribirlo, no semanas.",
         "point": "Un servidor corre las pruebas de cada cambio y avisa",
+        "subtitle": "",
+        "bullets": [],
         "map": {"kind": "table", "nodes": [], "edges": [], "columns": ["Forma", "Quién prueba"], "rows": [{"cells": ["A mano", "Cada persona"], "stage": 1, "anchor": "A mano"}, {"cells": ["Con CI", "Una máquina"], "stage": 2, "anchor": "Con CI"}]},
-        "quote": ""
+        "quote": "",
+        "source": ""
       },
       "consequence": {
         "narration": "Pero si las pruebas tardan media hora, dejas de esperar el resultado y subes cambios a ciegas.",
@@ -45,8 +51,11 @@
         "name": "Pirámide de pruebas",
         "narration": "Eso se llama la pirámide de pruebas: en la base van muchas pruebas pequeñas y rápidas, y arriba pocas pruebas grandes y lentas.",
         "point": "Muchas pruebas pequeñas y rápidas, pocas grandes y lentas",
+        "subtitle": "",
+        "bullets": [],
         "map": {"kind": "graph", "nodes": [], "edges": [], "columns": [], "rows": []},
-        "quote": ""
+        "quote": "",
+        "source": ""
       },
       "consequence": {
         "narration": "Pero una prueba rápida que pasa no te dice si cerraste lo que prometiste.",
@@ -62,8 +71,11 @@
         "name": "Criterio de aceptación",
         "narration": "Eso es un criterio de aceptación: una condición concreta y comprobable. Si la prueba del criterio pasa, el trabajo está hecho; si no, todavía no.",
         "point": "Una condición comprobable que dice cuándo el trabajo está hecho",
+        "subtitle": "",
+        "bullets": [],
         "map": {"kind": "graph", "nodes": [], "edges": [], "columns": [], "rows": []},
-        "quote": "every change keeps its evidence"
+        "quote": "every change keeps its evidence",
+        "source": "El ciclo"
       },
       "consequence": {
         "narration": "Pero si nadie guarda esa prueba, un mes después no puedes demostrar que el criterio se cumplió.",
@@ -79,8 +91,11 @@
         "name": "Evidencia",
         "narration": "Esa salida guardada es la evidencia: el registro que demuestra, sin depender de nadie, que el criterio se cumplió en ese cambio.",
         "point": "El registro que prueba que un criterio se cumplió",
+        "subtitle": "",
+        "bullets": [],
         "map": {"kind": "graph", "nodes": [], "edges": [], "columns": [], "rows": []},
-        "quote": ""
+        "quote": "",
+        "source": ""
       },
       "consequence": {
         "narration": "Pero si cualquiera puede cambiar el código sin revisarlo, la evidencia llega tarde a los errores de diseño.",
@@ -96,8 +111,11 @@
         "name": "Revisión de código",
         "narration": "Esa lectura es la revisión de código, y sigue unos pasos. Primero abres una solicitud con tu cambio. Luego alguien lo revisa y deja comentarios. Corriges lo que te pidieron. Y solo entonces el cambio se une al proyecto con un commit, es decir, el registro del cambio.",
         "point": "Otra persona lee el cambio antes de unirlo",
+        "subtitle": "",
+        "bullets": [],
         "map": {"kind": "steps", "nodes": [{"id": "s1", "label": "Abrir la solicitud", "stage": 1, "anchor": "abres una solicitud"}, {"id": "s2", "label": "Revisar", "stage": 2, "anchor": "lo revisa"}, {"id": "s3", "label": "Corregir", "stage": 3, "anchor": "Corriges"}, {"id": "s4", "label": "Unir el cambio", "stage": 4, "anchor": "se une"}], "edges": [], "columns": [], "rows": []},
-        "quote": ""
+        "quote": "",
+        "source": ""
       },
       "consequence": {
         "narration": "Pero cuando una sola persona revisa todo, se vuelve el cuello de botella del equipo.",
@@ -113,8 +131,11 @@
         "name": "Dueño único",
         "narration": "Esa persona es el dueño único de su parte: decide sobre ella y revisa sus cambios, así nadie carga con todo.",
         "point": "Cada parte tiene una sola persona responsable",
+        "subtitle": "",
+        "bullets": [],
         "map": {"kind": "graph", "nodes": [], "edges": [], "columns": [], "rows": []},
-        "quote": ""
+        "quote": "",
+        "source": ""
       },
       "consequence": {
         "narration": "Pero si el dueño se va de vacaciones, los cambios de su parte se quedan esperando.",
@@ -130,8 +151,11 @@
         "name": "Suplente",
         "narration": "Esa segunda persona es el suplente: conoce la parte, tiene permiso para revisar y evita que el trabajo se detenga cuando el dueño no está.",
         "point": "Una segunda persona que revisa cuando el dueño no está",
+        "subtitle": "",
+        "bullets": [],
         "map": {"kind": "graph", "nodes": [], "edges": [], "columns": [], "rows": []},
-        "quote": ""
+        "quote": "",
+        "source": ""
       },
       "consequence": {
         "narration": "Pero cuantas más personas revisan, más fácil es que cada una aplique reglas distintas.",
@@ -147,8 +171,11 @@
         "name": "Guía de estilo",
         "narration": "Ese documento es la guía de estilo: las reglas escritas que todo el equipo aplica igual, para que dos revisiones del mismo cambio lleguen a lo mismo.",
         "point": "Las reglas escritas que todo el equipo aplica al revisar",
+        "subtitle": "",
+        "bullets": [],
         "map": {"kind": "graph", "nodes": [], "edges": [], "columns": [], "rows": []},
-        "quote": ""
+        "quote": "",
+        "source": ""
       },
       "consequence": {
         "narration": "Pero una guía que nadie actualiza termina describiendo un proyecto que ya no existe.",

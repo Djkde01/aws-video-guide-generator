@@ -88,4 +88,11 @@ describe("CardView", () => {
     expect(done).toContain(">40 %<");
     expect(early).toContain(">1.200<");
   });
+
+  it("draws a quote's source right-aligned after a tilde", () => {
+    const markup = renderToStaticMarkup(<CardView card={CARDS.quote} reveals={[0]} frame={300} fps={FPS} />);
+    const source = markup.match(/<div style="([^"]*)">~ Way of Working<\/div>/);
+    expect(source?.[1]).toContain("text-align:right");
+    expect(markup).not.toContain("—");
+  });
 });

@@ -1,6 +1,6 @@
 # AWS Video Guide Generator
 
-Turn a document (PDF, TXT or MD) into 1 to 5 short narrated explainer videos in Spanish, using only AWS services.
+Turn a document (PDF, TXT or MD) into 1 to 5 short narrated explainer videos in Spanish, on AWS. The stack is AWS first: a tool outside AWS enters only when a measured proof of concept shows it beats the current one in quality or cost, and its data and secrets are reviewed ([docs/SECURITY.md](docs/SECURITY.md#tools-outside-aws)).
 
 It was built as a demo for AWS User Group Pereira (November 30, 2026). A 4-minute video takes about 5 minutes to generate and costs about 0.16 USD.
 

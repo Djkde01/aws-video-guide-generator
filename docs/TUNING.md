@@ -48,6 +48,7 @@ A measurement in PERFORMANCE.md with no date does not make a value `measured`; t
 | `script.MAX_STATEMENT_WORDS` | `14` | chosen | What a card reads at a glance (comment). No measurement. | Keep. |
 | `script.MAX_HEADING_WORDS` | `8` | chosen | Same as above. | Keep. |
 | `script.MAX_DETAIL_WORDS` | `15` | chosen | Same as above. | Keep. |
+| `render.MAX_BULLETS` | `3` | chosen | The owner's hierarchy sketch, `designs/text-hierarchy.png`, draws 3 bullets and says never to abuse them (PLAN_005 `T-hierarchy-bullets`, 2026-12-09). | Keep until a real run asks for more. |
 | `script.MAX_SUMMARY_CONCEPTS` | `6` | chosen | As many rows as `maps.MAX_STEPS` and `maps.MAX_TABLE_ROWS` show. | Keep; follows the map limits. |
 | `narration.MAX_CHARACTERS` | `3000` | quota | Polly `SynthesizeSpeech`: 3,000 characters per call (PERFORMANCE.md, Quotas). | — |
 | `narration.MAX_ZONE_WORDS` | `20` | chosen | PERFORMANCE.md "Pacing" (undated): in demo-run-6 Pedro read acronyms at 0.486 s a word, so 20 words stay under 10 s. | Keep. Dating the demo-run-6 entry would make it measured. |
@@ -112,20 +113,20 @@ A step's weight is its mean measured seconds over the total of the means, so the
 
 | Constant | Value | Source | Evidence | Recommendation |
 |----------|-------|--------|----------|----------------|
-| `progress.MEASURED_SECONDS.ingest` | `(8, 7)` | measured | The two real runs of 2026-11-26 (PERFORMANCE.md, "Staged workflow, first real run" and "first run with a setting"). | — |
-| `progress.MEASURED_SECONDS.plan` | `(15, 4)` | measured | Same runs, 2026-11-26. | — |
-| `progress.MEASURED_SECONDS.script` | `(80, 54)` | measured | Same runs, 2026-11-26. | — |
-| `progress.MEASURED_SECONDS.narrate` | `(35, 25)` | measured | Same runs, 2026-11-26; Narrate is the slower side of its branch. | — |
-| `progress.MEASURED_SECONDS.assemble` | `(4, 2)` | measured | Same runs, 2026-11-26. | — |
-| `progress.MEASURED_SECONDS.render` | `(183, 184)` | measured | Same runs, 2026-11-26. | — |
-| `progress.MEASURED_SECONDS.concat` | `(27, 34)` | measured | Same runs, 2026-11-26. | — |
-| `progress.WEIGHTS.ingest` | `0.022658610271903322` | measured | Derived from the 2026-11-26 seconds above. | — |
-| `progress.WEIGHTS.plan` | `0.028700906344410877` | measured | Derived from the 2026-11-26 seconds above. | — |
-| `progress.WEIGHTS.script` | `0.20241691842900303` | measured | Derived from the 2026-11-26 seconds above. | — |
-| `progress.WEIGHTS.narrate` | `0.09063444108761329` | measured | Derived from the 2026-11-26 seconds above. | — |
-| `progress.WEIGHTS.assemble` | `0.00906344410876133` | measured | Derived from the 2026-11-26 seconds above. | — |
-| `progress.WEIGHTS.render` | `0.554380664652568` | measured | Derived from the 2026-11-26 seconds above. | — |
-| `progress.WEIGHTS.concat` | `0.09214501510574018` | measured | Derived from the 2026-11-26 seconds above. | — |
+| `progress.MEASURED_SECONDS.ingest` | `(10,)` | measured | The real run of 2026-11-29 (PERFORMANCE.md, "Staged workflow, run with the review feedback"): Ingest 6 s plus Sanitize 4 s, which writes the ingest fragment. | — |
+| `progress.MEASURED_SECONDS.plan` | `(5,)` | measured | Same run, 2026-11-29. | — |
+| `progress.MEASURED_SECONDS.script` | `(18,)` | measured | Same run, 2026-11-29. | — |
+| `progress.MEASURED_SECONDS.narrate` | `(37,)` | measured | Same run, 2026-11-29; Narrate is the slower side of its branch (Map layout 6 s). | — |
+| `progress.MEASURED_SECONDS.assemble` | `(3,)` | measured | Same run, 2026-11-29. | — |
+| `progress.MEASURED_SECONDS.render` | `(215,)` | measured | Same run, 2026-11-29. | — |
+| `progress.MEASURED_SECONDS.concat` | `(37,)` | measured | Same run, 2026-11-29. | — |
+| `progress.WEIGHTS.ingest` | `0.03076923076923077` | measured | Derived from the 2026-11-29 seconds above. | — |
+| `progress.WEIGHTS.plan` | `0.015384615384615385` | measured | Derived from the 2026-11-29 seconds above. | — |
+| `progress.WEIGHTS.script` | `0.055384615384615386` | measured | Derived from the 2026-11-29 seconds above. | — |
+| `progress.WEIGHTS.narrate` | `0.11384615384615385` | measured | Derived from the 2026-11-29 seconds above. | — |
+| `progress.WEIGHTS.assemble` | `0.009230769230769232` | measured | Derived from the 2026-11-29 seconds above. | — |
+| `progress.WEIGHTS.render` | `0.6615384615384615` | measured | Derived from the 2026-11-29 seconds above. | — |
+| `progress.WEIGHTS.concat` | `0.11384615384615385` | measured | Derived from the 2026-11-29 seconds above. | — |
 
 ### Prices and units
 

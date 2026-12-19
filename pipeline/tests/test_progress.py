@@ -64,25 +64,25 @@ def report(keys, status="RUNNING", error=None, videos=1):
     return progress.report(DOC, set(keys), lambda key: fragments[key], status, error)
 
 
-# One video of 4 chunks, as a run writes it. The weights are the mean seconds of the two runs of
-# 2026-11-26: ingest 7.5, plan 9.5, script 67, narrate 30, assemble 3, render 183.5, concat 30.5,
-# 331 in all.
+# One video of 4 chunks, as a run writes it. The weights are the seconds of the run of 2026-11-29:
+# ingest 10 (with Sanitize's 4), plan 5, script 18, narrate 37, assemble 3, render 215, concat 37,
+# 325 in all.
 ONE_VIDEO_RUN = [
     (set(), 0, "ingest", "Reading the document"),
-    ({f"documents/{DOC}/meta/ingest.json"}, 2, "plan", "Planning the series"),
-    (SHARED, 5, "script", "Writing the script"),
-    (SHARED | video_keys(V1, "script"), 25, "narrate", "Recording the narration"),
+    ({f"documents/{DOC}/meta/ingest.json"}, 3, "plan", "Planning the series"),
+    (SHARED, 4, "script", "Writing the script"),
+    (SHARED | video_keys(V1, "script"), 10, "narrate", "Recording the narration"),
     # Narrate is done but the Map layout beside it is not, so the branch is still running.
-    (SHARED | video_keys(V1, "narrate"), 25, "narrate", "Recording the narration"),
-    (SHARED | video_keys(V1, "layout"), 34, "assemble", "Assembling the scenes"),
-    (SHARED | video_keys(V1, "assemble"), 35, "render", "Rendering the video, 0 of 4 chunks done"),
+    (SHARED | video_keys(V1, "narrate"), 10, "narrate", "Recording the narration"),
+    (SHARED | video_keys(V1, "layout"), 21, "assemble", "Assembling the scenes"),
+    (SHARED | video_keys(V1, "assemble"), 22, "render", "Rendering the video, 0 of 4 chunks done"),
     (
         SHARED | video_keys(V1, "assemble", chunks_done=2),
-        63,
+        55,
         "render",
         "Rendering the video, 2 of 4 chunks done",
     ),
-    (SHARED | video_keys(V1, "render", chunks_done=4), 90, "concat", "Joining the video"),
+    (SHARED | video_keys(V1, "render", chunks_done=4), 88, "concat", "Joining the video"),
     (SHARED | video_keys(V1, "concat", chunks_done=4), 100, None, "The video is ready"),
 ]
 
@@ -114,19 +114,19 @@ def test_render_advances_by_finished_chunk_and_lists_them():
 def test_several_videos_take_the_mean_after_the_shared_steps():
     keys = SHARED | video_keys(V1, "assemble", chunks_done=2) | video_keys(V2, "script")
     answer = report(keys, videos=2)
-    # 17 shared + the mean of 191.75 and 67, over 331.
-    assert answer["percent"] == 44
+    # 15 shared + the mean of 165.5 and 18, over 325.
+    assert answer["percent"] == 32
     assert answer["step"] == "narrate"
     assert answer["message"] == "Recording the narration, video 2 of 2"
     assert [(v["video_id"], v["step"], v["percent"]) for v in answer["videos"]] == [
-        (V1, "render", 61),
-        (V2, "narrate", 21),
+        (V1, "render", 53),
+        (V2, "narrate", 5),
     ]
 
 
 def test_only_the_last_concat_fragment_makes_one_hundred():
     keys = SHARED | video_keys(V1, "concat", 4) | video_keys(V2, "render", 4)
-    assert report(keys, videos=2)["percent"] == 95
+    assert report(keys, videos=2)["percent"] == 94
     assert report(keys | video_keys(V2, "concat", 4), "SUCCEEDED", videos=2)["percent"] == 100
 
 
@@ -138,7 +138,7 @@ def test_a_later_fragment_counts_every_earlier_step_as_done():
 
 def test_a_replay_of_a_video_is_not_part_of_its_generation():
     replay = video_keys(f"{V1}-replay-abc", "concat", 4)
-    assert report(SHARED | replay)["percent"] == 5
+    assert report(SHARED | replay)["percent"] == 4
 
 
 def test_a_failure_names_its_step_and_error_and_has_no_percent():
@@ -197,7 +197,7 @@ def test_the_status_route_adds_progress_and_keeps_its_fields(s3, states):  # noq
 
     assert {"status", "step", "videos", "videos_total"} <= result.keys()
     assert result["started_at"] == states.executions[DOC]["startDate"].isoformat()
-    assert (result["progress"]["percent"], result["progress"]["step"]) == (25, "narrate")
+    assert (result["progress"]["percent"], result["progress"]["step"]) == (10, "narrate")
 
 
 def test_the_status_route_hides_progress_it_cannot_read(s3, states):  # noqa: F811

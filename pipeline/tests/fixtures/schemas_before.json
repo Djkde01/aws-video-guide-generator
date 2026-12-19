@@ -807,6 +807,15 @@
          "point": {
           "type": "string"
          },
+         "subtitle": {
+          "type": "string"
+         },
+         "bullets": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         },
          "map": {
           "type": "object",
           "properties": {
@@ -908,14 +917,20 @@
          },
          "quote": {
           "type": "string"
+         },
+         "source": {
+          "type": "string"
          }
         },
         "required": [
          "name",
          "narration",
          "point",
+         "subtitle",
+         "bullets",
          "map",
-         "quote"
+         "quote",
+         "source"
         ],
         "additionalProperties": false
        },
@@ -1111,6 +1126,15 @@
          "point": {
           "type": "string"
          },
+         "subtitle": {
+          "type": "string"
+         },
+         "bullets": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         },
          "map": {
           "type": "object",
           "properties": {
@@ -1212,14 +1236,20 @@
          },
          "quote": {
           "type": "string"
+         },
+         "source": {
+          "type": "string"
          }
         },
         "required": [
          "name",
          "narration",
          "point",
+         "subtitle",
+         "bullets",
          "map",
-         "quote"
+         "quote",
+         "source"
         ],
         "additionalProperties": false
        },
@@ -1413,6 +1443,15 @@
          "point": {
           "type": "string"
          },
+         "subtitle": {
+          "type": "string"
+         },
+         "bullets": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         },
          "map": {
           "type": "object",
           "properties": {
@@ -1514,14 +1553,20 @@
          },
          "quote": {
           "type": "string"
+         },
+         "source": {
+          "type": "string"
          }
         },
         "required": [
          "name",
          "narration",
          "point",
+         "subtitle",
+         "bullets",
          "map",
-         "quote"
+         "quote",
+         "source"
         ],
         "additionalProperties": false
        },
@@ -1718,6 +1763,15 @@
          "point": {
           "type": "string"
          },
+         "subtitle": {
+          "type": "string"
+         },
+         "bullets": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         },
          "map": {
           "type": "object",
           "properties": {
@@ -1819,14 +1873,20 @@
          },
          "quote": {
           "type": "string"
+         },
+         "source": {
+          "type": "string"
          }
         },
         "required": [
          "name",
          "narration",
          "point",
+         "subtitle",
+         "bullets",
          "map",
-         "quote"
+         "quote",
+         "source"
         ],
         "additionalProperties": false
        },
@@ -2024,6 +2084,15 @@
          "point": {
           "type": "string"
          },
+         "subtitle": {
+          "type": "string"
+         },
+         "bullets": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         },
          "map": {
           "type": "object",
           "properties": {
@@ -2125,14 +2194,20 @@
          },
          "quote": {
           "type": "string"
+         },
+         "source": {
+          "type": "string"
          }
         },
         "required": [
          "name",
          "narration",
          "point",
+         "subtitle",
+         "bullets",
          "map",
-         "quote"
+         "quote",
+         "source"
         ],
         "additionalProperties": false
        },
@@ -2329,6 +2404,15 @@
          "point": {
           "type": "string"
          },
+         "subtitle": {
+          "type": "string"
+         },
+         "bullets": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         },
          "map": {
           "type": "object",
           "properties": {
@@ -2430,14 +2514,20 @@
          },
          "quote": {
           "type": "string"
+         },
+         "source": {
+          "type": "string"
          }
         },
         "required": [
          "name",
          "narration",
          "point",
+         "subtitle",
+         "bullets",
          "map",
-         "quote"
+         "quote",
+         "source"
         ],
         "additionalProperties": false
        },
@@ -2707,6 +2797,15 @@
          "point": {
           "type": "string"
          },
+         "subtitle": {
+          "type": "string"
+         },
+         "bullets": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         },
          "map": {
           "type": "object",
           "properties": {
@@ -2808,14 +2907,20 @@
          },
          "quote": {
           "type": "string"
+         },
+         "source": {
+          "type": "string"
          }
         },
         "required": [
          "name",
          "narration",
          "point",
+         "subtitle",
+         "bullets",
          "map",
-         "quote"
+         "quote",
+         "source"
         ],
         "additionalProperties": false
        },

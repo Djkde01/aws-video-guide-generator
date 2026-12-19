@@ -23,10 +23,14 @@ from video_guide.script import (
     MAX_DETAIL_WORDS,
     MAX_HEADING_WORDS,
     MAX_STATEMENT_WORDS,
+    aligned,
     shows_map,
     summary_concepts,
 )
 from video_guide.stage import StageError
+
+# A concept card holds at most this many bullets, the most the owner's sketch draws.
+MAX_BULLETS = 3
 
 
 @dataclass(frozen=True)
@@ -60,11 +64,32 @@ def statement(text: str) -> dict:
     return _card("statement", text=text)
 
 
+def concept_bullets(concept: dict) -> list[str]:
+    """The bullets a concept card shows: at most MAX_BULLETS, empty ones dropped, none on a map.
+
+    Bedrock refuses length keywords in a schema, so code keeps the limit. A script stored before
+    bullets has none.
+    """
+    if shows_map(concept):
+        return []
+    return [bullet for bullet in concept.get("bullets", []) if bullet.strip()][:MAX_BULLETS]
+
+
+def _bullet_anchors(concept: dict) -> list[str]:
+    """Where the narration reads each bullet; one it never reads gets a phrase between its
+    neighbours, so it still shows in order."""
+    bullets = concept_bullets(concept)
+    return aligned(concept["narration"], bullets, in_order=True)[0] if bullets else []
+
+
 def _concept_card(concept: dict) -> dict:
-    """The concept's name, and the few words that restate it while they fit the card."""
+    """The concept's name, its subtitle, the few words that restate it while they fit the card,
+    and its bullets."""
     point = concept["point"] if len(concept["point"].split()) <= MAX_DETAIL_WORDS else ""
     title = " ".join(concept["name"].split()[:MAX_HEADING_WORDS])
-    return _card("hierarchy", title=title, text=point)
+    subtitle = " ".join(concept.get("subtitle", "").split()[:MAX_HEADING_WORDS])
+    bullets = concept_bullets(concept)
+    return _card("hierarchy", title=title, subtitle=subtitle, text=point, bullets=bullets)
 
 
 def _spread(index: int, count: int, total: int) -> int:
@@ -85,7 +110,7 @@ def _cycle_zones(number: int, cycle: dict) -> dict[str, list[tuple[str, str]]]:
         beat: _keyed(
             f"c{number}-{beat}",
             cycle[beat]["narration"],
-            _map_anchors(cycle[beat]) if beat == "concept" else [],
+            _map_anchors(cycle[beat]) or _bullet_anchors(cycle[beat]) if beat == "concept" else [],
         )
         for beat in BEATS
     }
@@ -157,9 +182,12 @@ def _concept_segments(
             Segment(key, piece, f"chain-{number}-0", map=shows, chain=True) for key, piece in named
         ]
     else:
-        segments = _card_segments(f"{number}-concept", named, _concept_card(concept))
+        card, anchors = _concept_card(concept), _bullet_anchors(concept)
+        segments = _card_segments(f"{number}-concept", named, card, anchors)
     if len(named) < len(keyed):
-        quote = _card("quote", text=concept["quote"], source=concept["name"])
+        # A script stored before sources named the concept instead.
+        source = concept.get("source", concept["name"])
+        quote = _card("quote", text=concept["quote"], source=source)
         segments += _card_segments(f"{number}-quote", keyed[-1:], quote)
     return segments
 

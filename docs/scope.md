@@ -1,6 +1,6 @@
 # MVP scope: document to narrated explainer videos on AWS
 
-Upload a document and get 1 to 5 narrated explainer videos in Spanish, in the style of NotebookLM, built only with AWS services. The MVP is demonstrated live at AWS User Group Pereira on **November 30, 2026**. Code freezes after the User Group review of November 28.
+Upload a document and get 1 to 5 narrated explainer videos in Spanish, in the style of NotebookLM, built AWS first: a tool outside AWS enters only through a measured proof of concept that beats the current one in quality or cost, plus a review of what data leaves AWS and what secrets it adds ([SECURITY.md](SECURITY.md#tools-outside-aws)). The MVP is demonstrated live at AWS User Group Pereira on **November 30, 2026**. Code freezes after the User Group review of November 28.
 
 The thesis to prove: **a 5-minute explainer video costs under 1 USD on AWS.** This is a measured acceptance criterion, not a marketing claim.
 
@@ -40,8 +40,8 @@ Each video opens with a hook, then tells short chained cycles of situation, conc
 
 Rules:
 
-- The script invents no character and attributes nothing to real people or companies. Technical facts come only from the document.
-- A concept may carry a literal quote from the document, in its original language, shown on screen and never read aloud, and every video holds at least one. Code verifies that each quote exists, and a rewrite replaces one that does not. A quote still not found after the last rewrite is removed from its concept, which then shows no quote card, as long as the video keeps a verified quote; a script with none left fails.
+- The script invents no character and attributes nothing to real people or companies on its own. Technical facts come only from the document. A quote's source names only what the document itself names for it; otherwise it is the video's title.
+- A concept may carry a literal quote from the document, in its original language, shown on screen and never read aloud, and every video holds at least one. Code verifies that each quote exists, and a rewrite replaces one that does not. A quote still not found after the last rewrite is removed from its concept, which then shows no quote card, as long as the video keeps a verified quote; a script with none left fails. The quote card names its source after a "~", right-aligned under the quote.
 - Multiple videos form a series: a prior pass splits the topics, each video stands alone, and each opens with a line placing it in the set.
 
 ### Web application

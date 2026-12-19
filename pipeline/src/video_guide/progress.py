@@ -14,17 +14,18 @@ import re
 from collections.abc import Callable
 from typing import Any
 
-# Seconds per step in the two real runs of 2026-11-26, in docs/PERFORMANCE.md ("Staged workflow,
-# first real run" and "first run with a setting"). A step's weight is its mean over their total.
-# Narrate runs beside Map layout (4 and 3 s), so that branch counts its slower side, Narrate.
+# Seconds per step in the run of 2026-11-29, in docs/PERFORMANCE.md ("Staged workflow, run with
+# the review feedback"); a step's weight is its mean over the runs listed, out of their total.
+# Sanitize (4 s) writes the ingest fragment, so the status cannot see it apart: its seconds join
+# Ingest's 6. Narrate runs beside Map layout (6 s), so that branch counts its slower side, Narrate.
 MEASURED_SECONDS = {
-    "ingest": (8, 7),
-    "plan": (15, 4),
-    "script": (80, 54),
-    "narrate": (35, 25),
-    "assemble": (4, 2),
-    "render": (183, 184),
-    "concat": (27, 34),
+    "ingest": (10,),
+    "plan": (5,),
+    "script": (18,),
+    "narrate": (37,),
+    "assemble": (3,),
+    "render": (215,),
+    "concat": (37,),
 }
 _MEAN = {step: sum(runs) / len(runs) for step, runs in MEASURED_SECONDS.items()}
 WEIGHTS = {step: seconds / sum(_MEAN.values()) for step, seconds in _MEAN.items()}
